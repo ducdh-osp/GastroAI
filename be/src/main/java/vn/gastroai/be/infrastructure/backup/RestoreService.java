@@ -27,10 +27,37 @@ public class RestoreService {
     }
 
     public RestoreResult restoreAll() {
+        // Kiểm tra đủ cả 2 bản sao lưu TRƯỚC khi ghi đè bất cứ thứ gì: khôi phục 1 CSDL rồi
+        // mới phát hiện CSDL kia không có bản sao lưu sẽ để 2 CSDL lệch thời điểm với nhau.
+        Path postgresBackup;
+        Path mysqlBackup;
+        try {
+            postgresBackup = findLatestBackup("postgres_");
+            mysqlBackup = findLatestBackup("mysql_");
+        } catch (IllegalStateException e) {
+            log.error("Khong doc duoc thu muc sao luu, khong khoi phuc gi", e);
+            return new RestoreResult(false, e.getMessage(), false, e.getMessage());
+        }
+        if (postgresBackup == null || mysqlBackup == null) {
+            String postgresError = postgresBackup == null
+                    ? "Không tìm thấy bản sao lưu PostgreSQL (postgres_*.sql) trong " + backupDirectory()
+                    : "Chưa khôi phục vì thiếu bản sao lưu MySQL";
+            String mysqlError = mysqlBackup == null
+                    ? "Không tìm thấy bản sao lưu MySQL (mysql_*.sql) trong " + backupDirectory()
+                    : "Chưa khôi phục vì thiếu bản sao lưu PostgreSQL";
+            log.error("Thieu ban sao luu, khong khoi phuc gi. postgres={}, mysql={}", postgresBackup, mysqlBackup);
+            return new RestoreResult(false, postgresError, false, mysqlError);
+        }
+        if (!backupDay(postgresBackup).equals(backupDay(mysqlBackup))) {
+            // Vd hôm qua MySQL sao lưu lỗi: 2 bản mới nhất khác ngày, dữ liệu 2 bên sẽ lệch nhau.
+            log.warn("Hai ban sao luu moi nhat khac ngay: {} va {}. Du lieu 2 CSDL se lech thoi diem.",
+                    postgresBackup.getFileName(), mysqlBackup.getFileName());
+        }
+
         boolean postgresOk = true;
         String postgresError = null;
         try {
-            restorePostgres();
+            restorePostgres(postgresBackup);
         } catch (Exception e) {
             log.error("PostgreSQL restore failed", e);
             postgresOk = false;
@@ -40,7 +67,7 @@ public class RestoreService {
         boolean mysqlOk = true;
         String mysqlError = null;
         try {
-            restoreMysql();
+            restoreMysql(mysqlBackup);
         } catch (Exception e) {
             log.error("MySQL restore failed", e);
             mysqlOk = false;
@@ -52,15 +79,18 @@ public class RestoreService {
         return new RestoreResult(postgresOk, postgresError, mysqlOk, mysqlError);
     }
 
+    private Path backupDirectory() {
+        return Path.of(backupProperties.directory()).toAbsolutePath();
+    }
 
-    private void restorePostgres() {
-        Path backupFile = findLatestBackup("postgres_");
+    /** "postgres_20261127_020000.sql" -> "20261127". */
+    private static String backupDay(Path backupFile) {
+        String name = backupFile.getFileName().toString();
+        int start = name.indexOf('_') + 1;
+        return name.length() >= start + 8 ? name.substring(start, start + 8) : name;
+    }
 
-        if (backupFile == null) {
-            log.info("No PostgreSQL backup found. Skip restore.");
-            return;
-        }
-
+    private void restorePostgres(Path backupFile) {
         var postgres = backupProperties.postgres();
 
         Path filteredFile = filterExtensionStatements(backupFile);
@@ -114,14 +144,7 @@ public class RestoreService {
     }
 
 
-    private void restoreMysql() {
-        Path backupFile = findLatestBackup("mysql_");
-
-        if (backupFile == null) {
-            log.info("No MySQL backup found. Skip restore.");
-            return;
-        }
-
+    private void restoreMysql(Path backupFile) {
         var mysql = backupProperties.mysql();
 
         ProcessBuilder processBuilder = new ProcessBuilder(
@@ -159,7 +182,7 @@ public class RestoreService {
                     .orElse(null);
         } catch (Exception e) {
             throw new IllegalStateException(
-                    "Cannot list backup directory",
+                    "Không đọc được thư mục sao lưu " + backupDirectory(),
                     e
             );
         }

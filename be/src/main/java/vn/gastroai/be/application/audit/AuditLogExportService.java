@@ -116,6 +116,7 @@ public class AuditLogExportService {
             case DOCUMENT_UNPUBLISH -> "Gỡ tài liệu";
             case DOCUMENT_DELETE_VERSION -> "Xoá phiên bản";
             case DOCUMENT_DELETE -> "Xoá tài liệu";
+            case DOCUMENT_RETRY -> "Thử xử lý lại tài liệu";
             case RBAC_ROLE_CHANGE -> "Đổi vai trò";
             case CMS_ACCOUNT_CREATE -> "Tạo tài khoản CMS";
             case CMS_ACCOUNT_LOCK -> "Khoá tài khoản CMS";
@@ -125,7 +126,12 @@ public class AuditLogExportService {
             case PATIENT_DATA_VIEW -> "Xem dữ liệu bệnh nhân";
             case PASSWORD_CHANGE -> "Đổi mật khẩu";
             case CMS_LOGIN -> "Đăng nhập CMS";
+            case CMS_LOGIN_FAILED -> "Đăng nhập CMS thất bại";
+            case CMS_LOGOUT -> "Đăng xuất CMS";
             case SYSTEM_RESTORE -> "Khôi phục dữ liệu";
+            case SYSTEM_RESTORE_FAILED -> "Khôi phục dữ liệu thất bại";
+            case SYSTEM_BACKUP -> "Sao lưu tự động";
+            case SYSTEM_BACKUP_FAILED -> "Sao lưu tự động thất bại";
             case ANOMALY_DETECTED -> "Cảnh báo bất thường";
             case ANOMALY_RULE_UPDATE -> "Sửa quy tắc cảnh báo";
             case AUDIT_LOG_EXPORT -> "Xuất nhật ký";

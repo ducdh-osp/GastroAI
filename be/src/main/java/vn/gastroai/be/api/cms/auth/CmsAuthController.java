@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,6 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.gastroai.be.api.auth.ChangePasswordRequest;
 import vn.gastroai.be.api.auth.LoginHistoryResponse;
 import vn.gastroai.be.application.audit.AuditLogService;
+import vn.gastroai.be.application.auth.AccountDisabledException;
+import vn.gastroai.be.application.auth.AccountLockedException;
 import vn.gastroai.be.application.auth.CmsAuthService;
 import vn.gastroai.be.application.commands.CmsLoginCommand;
 import vn.gastroai.be.application.readmodel.CmsAuthResult;
@@ -46,7 +49,16 @@ public class CmsAuthController {
 
     @PostMapping("/api/v1/cms/auth/login")
     public CmsAuthResult login(@Valid @RequestBody CmsLoginRequest request, HttpServletRequest httpRequest) {
-        CmsAuthResult result = cmsAuthService.login(new CmsLoginCommand(request.email(), request.password()), httpRequest);
+        CmsAuthResult result;
+        try {
+            result = cmsAuthService.login(new CmsLoginCommand(request.email(), request.password()), httpRequest);
+        } catch (BadCredentialsException | AccountLockedException | AccountDisabledException exception) {
+            // Lần đăng nhập hỏng cũng vào nhật ký hệ thống (UC0052). Không ghi mã tài khoản: câu
+            // trả lời cho người dùng giữ nguyên, nhật ký chỉ có email đã gõ và lý do chung.
+            auditLogService.record(AuditAction.CMS_LOGIN_FAILED, "ADMIN", null,
+                    "email=" + truncate(request.email(), 254) + "; lý do: " + failureReason(exception));
+            throw exception;
+        }
         // Ghi vào nhật ký để quy tắc MULTI_IP phát hiện được đăng nhập từ nhiều nơi (UC0063).
         auditLogService.record(AuditAction.CMS_LOGIN, "ADMIN", result.userId(), null);
         return result;
@@ -55,7 +67,26 @@ public class CmsAuthController {
     @PostMapping("/api/v1/cms/auth/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(HttpServletRequest request) {
+        // Ghi trước khi huỷ phiên: AuditLogService lấy người thực hiện từ chính phiên này.
+        Long accountId = CmsAuthService.sessionUserId(request.getSession(false));
+        if (accountId != null) {
+            auditLogService.record(AuditAction.CMS_LOGOUT, "ADMIN", accountId, null);
+        }
         cmsAuthService.logout(request);
+    }
+
+    private static String failureReason(RuntimeException exception) {
+        if (exception instanceof AccountLockedException) {
+            return "đang tạm khoá do sai nhiều lần";
+        }
+        if (exception instanceof AccountDisabledException) {
+            return "tài khoản bị Admin khoá";
+        }
+        return "sai email hoặc mật khẩu";
+    }
+
+    private static String truncate(String value, int max) {
+        return value == null || value.length() <= max ? value : value.substring(0, max);
     }
 
     @GetMapping("/api/v1/cms/auth/me")
