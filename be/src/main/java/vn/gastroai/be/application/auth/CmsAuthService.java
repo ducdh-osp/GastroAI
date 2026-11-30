@@ -50,6 +50,7 @@ public class CmsAuthService {
     private final LoginSecurityPolicy loginSecurityPolicy;
     private final ClientRequestInfoResolver clientRequestInfoResolver;
     private final IpLocationService ipLocationService;
+    private final UnknownEmailLoginThrottle unknownEmailThrottle;
 
     public CmsAuthService(
             AdminRepository adminRepository,
@@ -58,7 +59,8 @@ public class CmsAuthService {
             PasswordEncoder passwordEncoder,
             LoginSecurityPolicy loginSecurityPolicy,
             ClientRequestInfoResolver clientRequestInfoResolver,
-            IpLocationService ipLocationService) {
+            IpLocationService ipLocationService,
+            UnknownEmailLoginThrottle unknownEmailThrottle) {
         this.adminRepository = adminRepository;
         this.loginHistoryRepository = loginHistoryRepository;
         this.passwordHistoryRepository = passwordHistoryRepository;
@@ -66,6 +68,7 @@ public class CmsAuthService {
         this.loginSecurityPolicy = loginSecurityPolicy;
         this.clientRequestInfoResolver = clientRequestInfoResolver;
         this.ipLocationService = ipLocationService;
+        this.unknownEmailThrottle = unknownEmailThrottle;
     }
 
     @Transactional(value = "mysqlTransactionManager", noRollbackFor = {
@@ -73,21 +76,23 @@ public class CmsAuthService {
     })
     public CmsAuthResult login(CmsLoginCommand command, HttpServletRequest request) {
         Optional<Admin> found = adminRepository.findByEmailForUpdate(command.email());
+        Instant now = Instant.now();
 
         if (found.isEmpty()) {
+            // Email không có tài khoản cũng đi đúng vòng "sai đủ số lần thì bị khoá tạm" như email
+            // thật, để không ai dò ra email nào là tài khoản CMS qua mã 401/423 (SCR-AD-01).
+            Optional<Instant> fakeLockedUntil = unknownEmailThrottle.lockedUntil(command.email(), now);
+            if (fakeLockedUntil.isPresent()) {
+                throw new AccountLockedException(fakeLockedUntil.get());
+            }
             // Vẫn chạy BCrypt với mã băm giả để thời gian phản hồi giống trường hợp sai mật khẩu,
             // không để lộ email nào có tài khoản qua việc đo thời gian.
             passwordEncoder.matches(command.password(), DUMMY_BCRYPT_HASH);
+            unknownEmailThrottle.registerFailure(command.email(), now);
             throw new BadCredentialsException(INVALID_CREDENTIALS);
         }
 
         Admin user = found.get();
-        Instant now = Instant.now();
-
-        if (user.isAdminLocked()) {
-            saveHistory(user, now, LoginOutcome.BLOCKED, "Tài khoản bị Admin khóa", request);
-            throw new AccountDisabledException();
-        }
 
         if (isLocked(user, now)) {
             saveHistory(user, now, LoginOutcome.BLOCKED, "Tài khoản đang bị khóa", request);
@@ -101,6 +106,13 @@ public class CmsAuthService {
                             : "Sai email hoặc mật khẩu",
                     request);
             throw new BadCredentialsException(INVALID_CREDENTIALS);
+        }
+
+        // Chỉ báo "bị Admin khoá" sau khi mật khẩu đúng: báo trước bước kiểm tra mật khẩu thì
+        // ai gõ đúng email cũng biết email đó là tài khoản CMS.
+        if (user.isAdminLocked()) {
+            saveHistory(user, now, LoginOutcome.BLOCKED, "Tài khoản bị Admin khóa", request);
+            throw new AccountDisabledException();
         }
 
         user.setFailedLoginAttempts(0);

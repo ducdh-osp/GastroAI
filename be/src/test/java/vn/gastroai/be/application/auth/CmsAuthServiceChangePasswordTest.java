@@ -48,7 +48,8 @@ class CmsAuthServiceChangePasswordTest {
         // Toi da 5 lan sai, khoa 10 phut - giong cau hinh mac dinh.
         service = new CmsAuthService(adminRepository, adminLoginHistoryRepository, passwordHistoryRepository,
                 passwordEncoder, new LoginSecurityPolicy(5, 10, 90),
-                new ClientRequestInfoResolver(""), mock(IpLocationService.class));
+                new ClientRequestInfoResolver(""), mock(IpLocationService.class),
+                new UnknownEmailLoginThrottle(new LoginSecurityPolicy(5, 10, 90)));
     }
 
     private Admin admin() {
