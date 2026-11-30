@@ -36,7 +36,19 @@ class RestoreCommandRunnerTest {
 
         assertEquals(1, runner.restore());
 
-        verify(auditLogService).record(eq(AuditAction.SYSTEM_RESTORE), eq("SYSTEM"), isNull(),
+        verify(auditLogService).record(eq(AuditAction.SYSTEM_RESTORE_FAILED), eq("SYSTEM"), isNull(),
                 contains("mysqlOk=false"));
+    }
+
+    @Test
+    void missingBackupExitsWithOneAndAuditsTheReason() {
+        when(restoreService.restoreAll()).thenReturn(new RestoreResult(
+                false, "Không tìm thấy bản sao lưu PostgreSQL (postgres_*.sql) trong /backups",
+                false, "Không tìm thấy bản sao lưu MySQL (mysql_*.sql) trong /backups"));
+
+        assertEquals(1, runner.restore());
+
+        verify(auditLogService).record(eq(AuditAction.SYSTEM_RESTORE_FAILED), eq("SYSTEM"), isNull(),
+                contains("Không tìm thấy bản sao lưu PostgreSQL"));
     }
 }

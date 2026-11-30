@@ -78,6 +78,7 @@ public class DocumentUploadController {
     @PostMapping("/{documentId}/retry")
     public ResponseEntity<DocumentStatusResponse> retry(@PathVariable Long documentId) {
         Document document = documentStatusService.retry(documentId);
+        auditLogService.record(AuditAction.DOCUMENT_RETRY, "DOCUMENT", documentId, null);
         return ResponseEntity.accepted().body(toResponse(document));
     }
 

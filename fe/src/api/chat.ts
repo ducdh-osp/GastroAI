@@ -57,6 +57,11 @@ export interface SendMessageRequest {
   isRetry?: boolean
   /** sessionId để tiếp tục phiên hiện tại. null = bắt đầu phiên mới. */
   sessionId?: number | null
+  /**
+   * Mã riêng của tin nhắn, "Gửi lại" dùng lại đúng mã này để BE trả câu trả lời của lần gửi
+   * trước (nếu đã có) thay vì sinh và lưu thêm một câu trả lời trùng.
+   */
+  clientRequestId?: string
 }
 
 export interface ChatService {
@@ -239,10 +244,16 @@ export async function streamMessage(
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   }
 
+  const requestJson = JSON.stringify({
+    content: request.content,
+    sessionId: request.sessionId ?? null,
+    clientRequestId: request.clientRequestId ?? null,
+  })
+
   if (filesToSend.length === 0) {
     url = `${baseURL}/chat/messages/stream`
     headers['Content-Type'] = 'application/json'
-    body = JSON.stringify({ content: request.content, sessionId: request.sessionId ?? null })
+    body = requestJson
   } else {
     url = `${baseURL}/chat/messages/stream-with-attachments`
     // KHONG tu dat Content-Type: trinh duyet tu sinh "multipart/form-data; boundary=..."
@@ -250,7 +261,7 @@ export async function streamMessage(
     const formData = new FormData()
     formData.append(
       'request',
-      new Blob([JSON.stringify({ content: request.content, sessionId: request.sessionId ?? null })], {
+      new Blob([requestJson], {
         type: 'application/json',
       }),
     )

@@ -11,6 +11,8 @@ public enum AuditAction {
     DOCUMENT_UNPUBLISH,
     DOCUMENT_DELETE_VERSION,
     DOCUMENT_DELETE,
+    /** Bấm "Thử xử lý lại" một tài liệu bị lỗi số hoá. */
+    DOCUMENT_RETRY,
     RBAC_ROLE_CHANGE,
     CMS_ACCOUNT_CREATE,
     CMS_ACCOUNT_LOCK,
@@ -20,7 +22,14 @@ public enum AuditAction {
     PATIENT_DATA_VIEW,
     PASSWORD_CHANGE,
     CMS_LOGIN,
+    /** Đăng nhập CMS không thành công (sai mật khẩu, email không tồn tại, tài khoản đang khoá). */
+    CMS_LOGIN_FAILED,
+    CMS_LOGOUT,
     SYSTEM_RESTORE,
+    SYSTEM_RESTORE_FAILED,
+    /** UC0057 - mỗi lần chạy sao lưu tự động. */
+    SYSTEM_BACKUP,
+    SYSTEM_BACKUP_FAILED,
     ANOMALY_DETECTED,
     ANOMALY_RULE_UPDATE,
     AUDIT_LOG_EXPORT,

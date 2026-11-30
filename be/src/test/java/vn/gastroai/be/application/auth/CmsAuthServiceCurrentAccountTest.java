@@ -35,7 +35,8 @@ class CmsAuthServiceCurrentAccountTest {
     void setUp() {
         service = new CmsAuthService(adminRepository, adminLoginHistoryRepository, passwordHistoryRepository,
                 passwordEncoder, new LoginSecurityPolicy(5, 10, 90),
-                new ClientRequestInfoResolver(""), mock(IpLocationService.class));
+                new ClientRequestInfoResolver(""), mock(IpLocationService.class),
+                new UnknownEmailLoginThrottle(new LoginSecurityPolicy(5, 10, 90)));
     }
 
     @Test

@@ -157,6 +157,7 @@ class DocumentUploadControllerTest {
                                 .post("/api/v1/documents/42/retry"))
                                 .andExpect(status().isAccepted())
                                 .andExpect(jsonPath("$.status").value("PENDING"));
+                verify(auditLogService).record(AuditAction.DOCUMENT_RETRY, "DOCUMENT", 42L, null);
         }
 
         @Test

@@ -164,6 +164,40 @@ class AuditAnomalyDetectorTest {
     }
 
     @Test
+    void failedRestoreAlertsWithFailureTitle() {
+        when(notificationService.createAuditAnomalyAlert(anyString(), anyString(), anyString()))
+                .thenReturn(Optional.of(mock(NotificationResponse.class)));
+
+        detector.check(log(AuditAction.SYSTEM_RESTORE_FAILED, null));
+
+        verify(notificationService).createAuditAnomalyAlert(
+                eq("Cảnh báo: khôi phục dữ liệu thất bại"), anyString(),
+                eq("AUDIT_ANOMALY:SYSTEM_RESTORE_FAILED:99"));
+        verify(ruleRepository, never()).findByEnabledTrue();
+        verify(auditLogRepository).save(any(AuditLog.class));
+    }
+
+    @Test
+    void failedBackupAlertsEvenWithoutActor() {
+        when(notificationService.createAuditAnomalyAlert(anyString(), anyString(), anyString()))
+                .thenReturn(Optional.of(mock(NotificationResponse.class)));
+
+        detector.check(log(AuditAction.SYSTEM_BACKUP_FAILED, null));
+
+        verify(notificationService).createAuditAnomalyAlert(
+                eq("Cảnh báo: sao lưu tự động thất bại"), anyString(),
+                eq("AUDIT_ANOMALY:SYSTEM_BACKUP_FAILED:99"));
+        verify(ruleRepository, never()).findByEnabledTrue();
+    }
+
+    @Test
+    void successfulBackupDoesNotAlert() {
+        detector.check(log(AuditAction.SYSTEM_BACKUP, null));
+
+        verify(notificationService, never()).createAuditAnomalyAlert(anyString(), anyString(), anyString());
+    }
+
+    @Test
     void detectorErrorsNeverBubbleUp() {
         when(ruleRepository.findByEnabledTrue()).thenThrow(new RuntimeException("MySQL down"));
 
