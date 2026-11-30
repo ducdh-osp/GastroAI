@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../lib/apiBaseUrl'
 import { apiClient, getAuthToken } from '../lib/axios'
 import { downloadFile } from '../lib/download'
 export type SenderType = 'patient' | 'assistant' | 'system'
@@ -227,7 +228,7 @@ export async function streamMessage(
   { onAccepted, onToken, onDone, onError }: StreamMessageCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
-  const baseURL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api/v1'
+  const baseURL = API_BASE_URL
   const token = getAuthToken()
   const filesToSend = (request.attachments ?? []).map((a) => a.file).filter((f): f is File => f != null)
 

@@ -146,6 +146,8 @@ app:
     dir: ./storage
     max-file-size: 20971520
   cors:
+    # Origin của FE được gọi API + mở WebSocket. Nhiều giá trị cách nhau dấu phẩy, cho phép mẫu *,
+    # vd CORS_ALLOWED_ORIGIN=http://localhost:5173,http://192.168.1.*:5173 khi test từ máy khác trong LAN.
     allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
   # Đọc bởi LoggingFilterConfig -> AccessLogFilter: request chạy lâu hơn ngưỡng này (ms) ghi WARN "CHAM".
   logging:
