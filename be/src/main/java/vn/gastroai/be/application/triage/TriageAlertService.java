@@ -13,17 +13,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.gastroai.be.application.notification.AppNotificationService;
 import vn.gastroai.be.application.support.ResourceNotFoundException;
+import vn.gastroai.be.domain.admin.Admin;
 import vn.gastroai.be.domain.auth.Patient;
 import vn.gastroai.be.domain.triage.TriageAlert;
 import vn.gastroai.be.domain.triage.TriageAlertAction;
 import vn.gastroai.be.domain.triage.TriageAlertActionType;
 import vn.gastroai.be.domain.triage.TriageAlertActivityEvent;
+import vn.gastroai.be.domain.triage.TriageAlertMessage;
 import vn.gastroai.be.domain.triage.TriageAlertEvent;
 import vn.gastroai.be.domain.triage.TriageAlertOutcome;
 import vn.gastroai.be.domain.triage.TriageAlertStatus;
 import vn.gastroai.be.domain.triage.TriageAlertStatusChangedEvent;
 import vn.gastroai.be.domain.triage.TriageContactResult;
 import vn.gastroai.be.domain.triage.TriagePatientResponse;
+import vn.gastroai.be.infrastructure.persistence.mysql.AdminRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.PatientRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.MedicalProfileRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.TriageAlertActionRepository;
@@ -32,13 +35,17 @@ import vn.gastroai.be.infrastructure.persistence.postgres.TriageAlertRepository;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 public class TriageAlertService {
@@ -74,6 +81,7 @@ public class TriageAlertService {
     private final AppNotificationService appNotificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final AdminRepository adminRepository;
 
     public TriageAlertService(
             TriageAlertRepository triageAlertRepository,
@@ -83,7 +91,8 @@ public class TriageAlertService {
             MedicalProfileRepository medicalProfileRepository,
             AppNotificationService appNotificationService,
             ApplicationEventPublisher eventPublisher,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            AdminRepository adminRepository) {
         this.triageAlertRepository = triageAlertRepository;
         this.actionRepository = actionRepository;
         this.messageRepository = messageRepository;
@@ -92,6 +101,7 @@ public class TriageAlertService {
         this.appNotificationService = appNotificationService;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
+        this.adminRepository = adminRepository;
     }
 
     /**
@@ -239,26 +249,33 @@ public class TriageAlertService {
             alert = findAlertOrThrow(alertId);
         }
 
-        List<TriageAlertDetailResponse.ActionItem> actions = actionRepository
-                .findByAlertIdOrderByCreatedAtAscIdAsc(alertId).stream()
+        List<TriageAlertAction> actionRows = actionRepository.findByAlertIdOrderByCreatedAtAscIdAsc(alertId);
+        List<TriageAlertMessage> messageRows = messageRepository.findByAlertIdOrderByCreatedAtAscIdAsc(alertId);
+        Map<Long, String> names = staffNames(Stream.concat(
+                actionRows.stream().map(action -> staffId(action.getActorType(), action.getActorId())),
+                messageRows.stream().map(message -> staffId(message.getSenderType(), message.getSenderId())))
+                .toList());
+
+        List<TriageAlertDetailResponse.ActionItem> actions = actionRows.stream()
                 .map(action -> new TriageAlertDetailResponse.ActionItem(
                         action.getId(),
                         action.getActionType().name(),
                         action.getActorType(),
                         action.getActorId(),
                         action.getDetail(),
-                        action.getCreatedAt()))
+                        action.getCreatedAt(),
+                        nameOf(names, action.getActorType(), action.getActorId())))
                 .toList();
 
-        List<TriageAlertDetailResponse.MessageItem> messages = messageRepository
-                .findByAlertIdOrderByCreatedAtAscIdAsc(alertId).stream()
+        List<TriageAlertDetailResponse.MessageItem> messages = messageRows.stream()
                 .map(message -> new TriageAlertDetailResponse.MessageItem(
                         message.getId(),
                         message.getSenderType(),
                         message.getSenderId(),
                         message.getContent(),
                         message.getReadAt(),
-                        message.getCreatedAt()))
+                        message.getCreatedAt(),
+                        nameOf(names, message.getSenderType(), message.getSenderId())))
                 .toList();
 
         TriageAlertDetailResponse.EmergencyContact contact = null;
@@ -404,7 +421,10 @@ public class TriageAlertService {
         if (claimerId.equals(alert.getClaimedById()) && claimerType.equals(alert.getClaimedByType())) {
             return toResponse(alert);
         }
-        throw new IllegalStateException("Admin #" + alert.getClaimedById() + " đang liên hệ cho ca này");
+        // singletonList (không phải List.of) vì claimedById có thể null.
+        String claimer = nameOf(staffNames(Collections.singletonList(alert.getClaimedById())),
+                alert.getClaimedByType(), alert.getClaimedById());
+        throw new IllegalStateException((claimer != null ? claimer : "Nhân sự khác") + " đang liên hệ cho ca này");
     }
 
     /** Bo "Toi dang lien he" - dong ho failsafe tinh lai tu luc tra. Nhan su khac duoc tra lai ho. */
@@ -586,6 +606,10 @@ public class TriageAlertService {
                 .collect(Collectors.toMap(
                         TriageAlertRepository.PatientAlertCount::getPatientId,
                         TriageAlertRepository.PatientAlertCount::getTotal));
+        // 1 truy vấn cho cả trang, không N+1.
+        Map<Long, String> claimerNames = staffNames(alerts.stream()
+                .map(alert -> staffId(alert.getClaimedByType(), alert.getClaimedById()))
+                .toList());
 
         return alerts.stream().map(alert -> {
             // "Truoc day": khong tinh chinh canh bao nay neu no cung la bao nham.
@@ -619,8 +643,43 @@ public class TriageAlertService {
                     alert.getAcknowledgedAt(),
                     alert.getFailsafeAt(),
                     alert.getPatientResponse() == null ? null : alert.getPatientResponse().name(),
-                    alert.getPatientRespondedAt());
+                    alert.getPatientRespondedAt(),
+                    nameOf(claimerNames, alert.getClaimedByType(), alert.getClaimedById()));
         }).toList();
+    }
+
+    /**
+     * Họ tên nhân sự CMS (bảng admins bên MySQL) theo id, để màn cảnh báo hiện tên người đang liên hệ
+     * thay vì "Admin #id" - nhiều Admin cùng trực thì "Admin #1" không cho biết đó là ai.
+     */
+    private Map<Long, String> staffNames(Collection<Long> staffIds) {
+        Set<Long> ids = staffIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            return adminRepository.findAllById(ids).stream()
+                    .collect(Collectors.toMap(Admin::getId, TriageAlertService::displayName));
+        } catch (RuntimeException exception) {
+            // Không tra được tên thì FE vẫn hiện "Admin #id" như trước, không làm hỏng cả màn cảnh báo.
+            log.warn("Khong tra duoc ten nhan su CMS cho man canh bao: {}", exception.getMessage());
+            return Map.of();
+        }
+    }
+
+    private static String displayName(Admin admin) {
+        String fullName = admin.getFullName();
+        return fullName != null && !fullName.isBlank() ? fullName : admin.getEmail();
+    }
+
+    /** Chỉ nhân sự CMS mới tra tên; bệnh nhân/hệ thống trả null. */
+    private static Long staffId(String type, Long id) {
+        return ACTOR_STAFF.equals(type) ? id : null;
+    }
+
+    private static String nameOf(Map<Long, String> names, String type, Long id) {
+        Long staffId = staffId(type, id);
+        return staffId == null ? null : names.get(staffId);
     }
 
     private static String normalizeOptional(String value) {

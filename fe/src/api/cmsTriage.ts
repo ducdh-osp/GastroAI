@@ -78,6 +78,8 @@ export interface TriageAlert {
   failsafeAt: string | null
   patientResponse: TriagePatientResponse | null
   patientRespondedAt: string | null
+  /** Họ tên người đang liên hệ; null nếu chưa ai nhận hoặc BE không tra được. */
+  claimedByName?: string | null
 }
 
 export interface TriageAlertPage {
@@ -95,6 +97,8 @@ export interface TriageAlertActionItem {
   actorId: number | null
   detail: string | null
   createdAt: string
+  /** Họ tên nhân sự CMS thực hiện; null với bệnh nhân/hệ thống. */
+  actorName?: string | null
 }
 
 export interface TriageAlertMessageItem {
@@ -104,6 +108,8 @@ export interface TriageAlertMessageItem {
   content: string
   readAt: string | null
   createdAt: string
+  /** Họ tên nhân sự CMS đã nhắn; null khi bệnh nhân nhắn. */
+  senderName?: string | null
 }
 
 export interface TriageAlertDetail {

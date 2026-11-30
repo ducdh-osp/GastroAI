@@ -115,11 +115,12 @@ function callScript(contactName: string, patientName: string, signs: string | nu
 }
 const MAX_NOTE_LENGTH = 1000
 
-function describeActor(type: string | null, id: number | null): string | null {
+function describeActor(type: string | null, id: number | null, name?: string | null): string | null {
   if (!type) return null
   if (type === 'PATIENT') return 'Bệnh nhân'
   if (type === 'SYSTEM') return 'Hệ thống'
-  return `${STAFF_LABELS[type] ?? type} #${id}`
+  // Có họ tên thì hiện tên; BE không tra được tên mới rơi về "Admin #id".
+  return name || `${STAFF_LABELS[type] ?? type} #${id}`
 }
 
 type DialogKind = 'resolve' | 'falseAlarm'
@@ -267,7 +268,7 @@ export function TriageAlertDetailDrawer({ alertId, reloadKey, onClose, onAlertCh
   }
 
   const timelineItems = (detail?.actions ?? []).map((action: TriageAlertActionItem) => {
-    const actor = describeActor(action.actorType, action.actorId)
+    const actor = describeActor(action.actorType, action.actorId, action.actorName)
     return {
       key: action.id,
       color: ACTION_COLORS[action.actionType] ?? 'blue',
@@ -351,7 +352,7 @@ export function TriageAlertDetailDrawer({ alertId, reloadKey, onClose, onAlertCh
                   )}
                   {alert.claimedByType && alert.status !== 'RESOLVED' && (
                     <Text type="secondary">
-                      {STAFF_LABELS[alert.claimedByType]} #{alert.claimedById} đang liên hệ
+                      {describeActor(alert.claimedByType, alert.claimedById, alert.claimedByName)} đang liên hệ
                     </Text>
                   )}
                 </Space>
@@ -486,7 +487,7 @@ export function TriageAlertDetailDrawer({ alertId, reloadKey, onClose, onAlertCh
                         <div className={`mt-1 break-words text-xs ${fromPatient ? 'text-slate-500 dark:text-slate-400' : 'text-white/80'}`}>
                           {fromPatient
                             ? alert.patientFullName ?? 'Bệnh nhân'
-                            : describeActor(item.senderType, item.senderId)}
+                            : describeActor(item.senderType, item.senderId, item.senderName)}
                           {' · '}{formatDateTime(item.createdAt)}
                           {!fromPatient && item.readAt && ' · Đã xem'}
                         </div>
