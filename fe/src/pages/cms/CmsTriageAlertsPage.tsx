@@ -355,7 +355,7 @@ function StatusCell({ alert, now }: { alert: TriageAlert; now: number }) {
       </div>
       <Text type="secondary" className="text-xs tabular-nums">
         {alert.claimedById !== null
-          ? `${CLAIMER_TYPE_LABELS[alert.claimedByType ?? ''] ?? alert.claimedByType} #${alert.claimedById} đang liên hệ`
+          ? `${alert.claimedByName || `${CLAIMER_TYPE_LABELS[alert.claimedByType ?? ''] ?? alert.claimedByType} #${alert.claimedById}`} đang liên hệ`
           : alert.acknowledgedAt
             ? 'Đã có Admin xử lý'
             : failsafeIn !== null

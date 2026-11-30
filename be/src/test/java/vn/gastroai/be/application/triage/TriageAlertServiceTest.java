@@ -6,6 +6,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import vn.gastroai.be.application.notification.AppNotificationService;
+import vn.gastroai.be.domain.admin.Admin;
 import vn.gastroai.be.domain.auth.Patient;
 import vn.gastroai.be.domain.patient.MedicalProfile;
 import vn.gastroai.be.domain.triage.TriageAlert;
@@ -17,6 +18,7 @@ import vn.gastroai.be.domain.triage.TriageAlertStatus;
 import vn.gastroai.be.domain.triage.TriageAlertStatusChangedEvent;
 import vn.gastroai.be.domain.triage.TriageContactResult;
 import vn.gastroai.be.domain.triage.TriagePatientResponse;
+import vn.gastroai.be.infrastructure.persistence.mysql.AdminRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.PatientRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.MedicalProfileRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.TriageAlertActionRepository;
@@ -54,9 +56,11 @@ class TriageAlertServiceTest {
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    private final AdminRepository adminRepository = mock(AdminRepository.class);
+
     private final TriageAlertService service = new TriageAlertService(
             triageAlertRepository, actionRepository, messageRepository, patientRepository, medicalProfileRepository,
-            appNotificationService, eventPublisher, objectMapper);
+            appNotificationService, eventPublisher, objectMapper, adminRepository);
 
     private Patient patient(Long id, String fullName, String phone) {
         Patient patient = new Patient();
@@ -566,14 +570,45 @@ class TriageAlertServiceTest {
     }
 
     @Test
-    void claimThrowsWhenAnotherAdminIsAlreadyContacting() {
+    void claimThrowsWithTheNameOfTheAdminAlreadyContacting() {
         interventionAlert(9L, "ADMIN");
         when(triageAlertRepository.claimIfOpen(eq(10L), eq(5L), eq("ADMIN"), any())).thenReturn(0);
+        when(adminRepository.findAllById(any())).thenReturn(List.of(staff(9L, "Trần Thị Trực", "truc@gastroai.vn")));
 
         IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> service.claim(10L, 5L, "ADMIN"));
 
-        assertEquals("Admin #9 đang liên hệ cho ca này", exception.getMessage());
+        assertEquals("Trần Thị Trực đang liên hệ cho ca này", exception.getMessage());
+    }
+
+    @Test
+    void claimConflictStillReadsWellWhenTheNameCannotBeFound() {
+        interventionAlert(9L, "ADMIN");
+        when(triageAlertRepository.claimIfOpen(eq(10L), eq(5L), eq("ADMIN"), any())).thenReturn(0);
+        when(adminRepository.findAllById(any())).thenReturn(List.of());
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service.claim(10L, 5L, "ADMIN"));
+
+        assertEquals("Nhân sự khác đang liên hệ cho ca này", exception.getMessage());
+    }
+
+    @Test
+    void alertResponseCarriesTheClaimerNameAndFallsBackToEmail() {
+        interventionAlert(9L, "ADMIN");
+        when(adminRepository.findAllById(any())).thenReturn(List.of(staff(9L, " ", "truc@gastroai.vn")));
+
+        TriageAlertDetailResponse detail = service.getDetail(10L, 5L);
+
+        assertEquals("truc@gastroai.vn", detail.alert().claimedByName());
+    }
+
+    private static Admin staff(Long id, String fullName, String email) {
+        Admin admin = new Admin();
+        admin.setId(id);
+        admin.setFullName(fullName);
+        admin.setEmail(email);
+        return admin;
     }
 
     @Test

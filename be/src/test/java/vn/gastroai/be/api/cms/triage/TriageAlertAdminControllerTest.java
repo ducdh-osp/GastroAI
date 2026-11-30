@@ -69,7 +69,7 @@ class TriageAlertAdminControllerTest {
                 "RESOLVED".equals(status) ? "HANDLED" : null, null, 0, null, null, 0, 0, 0,
                 "AUTO_HANDLING".equals(status) ? null : Instant.parse("2026-09-30T00:03:00Z"),
                 claimedById == null ? null : Instant.parse("2026-09-30T00:05:00Z"),
-                null, null, null);
+                null, null, null, null);
     }
 
     @Test
