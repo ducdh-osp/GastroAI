@@ -2,11 +2,7 @@ import { Client, type IMessage } from '@stomp/stompjs'
 import SockJS from 'sockjs-client'
 import { useEffect, useRef } from 'react'
 import type { AppNotification, NotificationAudience } from '../api/notifications'
-
-function apiOrigin() {
-  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api/v1'
-  return apiBaseUrl.replace(/\/api\/v1\/?$/, '')
-}
+import { API_ORIGIN } from '../lib/apiBaseUrl'
 
 function patientIdFromToken(token: string) {
   try {
@@ -39,8 +35,8 @@ export function useNotificationSocket({ audience, enabled, token, onNotification
     if (audience === 'patient' && (!token || !patientId)) return
 
     const url = audience === 'patient'
-      ? `${apiOrigin()}/ws/patient?access_token=${encodeURIComponent(token!)}`
-      : `${apiOrigin()}/ws`
+      ? `${API_ORIGIN}/ws/patient?access_token=${encodeURIComponent(token!)}`
+      : `${API_ORIGIN}/ws`
     const destination = audience === 'patient'
       ? `/topic/notifications/patient/${patientId}`
       : '/topic/notifications/admin'

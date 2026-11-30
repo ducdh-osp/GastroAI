@@ -90,6 +90,11 @@ Nếu máy đã có Postgres/MySQL chạy port khác 5432/3306 (vd trùng port v
 
 ### Chạy app
 
+> **Test từ máy khác trong LAN**: đặt `CORS_ALLOWED_ORIGIN` gồm cả origin của FE theo IP LAN, ví dụ
+> `CORS_ALLOWED_ORIGIN=http://localhost:5173,http://192.168.1.10:5173` (nhiều giá trị cách nhau dấu phẩy, được dùng
+> mẫu `*` như `http://192.168.1.*:5173`, không được để `*` một mình). Giá trị này áp dụng cho cả CORS lẫn WebSocket
+> `/ws`, `/ws/patient`. Các bước phía FE xem `fe/README.md`, mục "Thử từ máy khác trong mạng LAN".
+
 #### Email xác thực, đặt lại mật khẩu và nhắc thuốc offline
 
 Email được ghi vào bảng `email_outbox` trước, sau đó worker gửi bất đồng bộ qua SMTP. Vì vậy lỗi

@@ -2,10 +2,10 @@ import axios from 'axios'
 import type { CmsAuthResponse } from '../api/cmsAuth'
 import { canAccessCmsPath, isRoleRestrictedCmsPath } from '../components/cms/cmsNav'
 import { CMS_AUTH_STORAGE_KEY } from '../stores/cmsAuthStore'
+import { API_BASE_URL } from './apiBaseUrl'
 import { CMS_FORBIDDEN_MESSAGE, setCmsFlash } from './cmsFlash'
 
-const baseURL =
-  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api/v1'
+const baseURL = API_BASE_URL
 
 export const cmsApiClient = axios.create({
   baseURL,

@@ -2,6 +2,7 @@ import { Client, type IMessage } from '@stomp/stompjs'
 import SockJS from 'sockjs-client'
 import { useEffect, useRef, useState } from 'react'
 import type { TriageActorType, TriageAlertStatus } from '../api/cmsTriage'
+import { API_ORIGIN } from '../lib/apiBaseUrl'
 
 
 export interface TriageAlertSocketEvent {
@@ -65,8 +66,7 @@ const ACTIVITY_DESTINATION = '/topic/triage-alerts-activity'
 
 
 function resolveWsUrl(): string {
-  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api/v1'
-  return `${new URL(apiBaseUrl).origin}/ws`
+  return `${API_ORIGIN}/ws`
 }
 
 
