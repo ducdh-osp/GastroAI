@@ -235,7 +235,8 @@ export function ChatContainer() {
 
     try {
       await streamMessage(
-        { ...request, sessionId: currentSessionId },
+        // Gửi lại dùng đúng mã của tin nhắn cũ để BE không trả lời và lưu trùng.
+        { ...request, sessionId: currentSessionId, clientRequestId: patientMessage.id },
         {
           onAccepted: () => updateMessage(patientMessage.id, { status: 'sent' }),
           onToken: (text) => {

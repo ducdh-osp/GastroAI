@@ -26,6 +26,7 @@ import vn.gastroai.be.application.triage.TriageAlertService;
 import vn.gastroai.be.infrastructure.ai.ImagePart;
 
 import java.security.Principal;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Objects;
@@ -37,11 +38,19 @@ public class ChatController {
 
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
+    /**
+     * Thời gian tối đa của một luồng SSE. Trước đây 120 giây: khi Gemini chậm hoặc phải thử lại
+     * vì hết hạn mức, câu trả lời chưa xong đã bị cắt, FE báo mất kết nối dù BE vẫn lưu được.
+     */
+    static final long STREAM_TIMEOUT_MS = 300_000L;
+
     private final ChatService chatService;
     private final ChatHistoryService chatHistoryService;
     private final StreamingRagQueryService streamingRagQueryService;
     private final TriageAlertService triageAlertService;
     private final ChatAttachmentProcessor attachmentProcessor;
+    // Không phải bean riêng: controller là singleton nên một registry dùng chung cả ứng dụng.
+    private final ChatStreamRegistry streamRegistry = new ChatStreamRegistry();
 
     public ChatController(
             ChatService chatService,
@@ -289,7 +298,24 @@ public class ChatController {
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("Cache-Control", "no-cache");
 
-        SseEmitter emitter = new SseEmitter(120_000L);
+        ChatStreamRegistry.Key registryKey = request.clientRequestId() == null || request.clientRequestId().isBlank()
+                ? null
+                : new ChatStreamRegistry.Key(patientId, request.clientRequestId());
+        if (registryKey != null) {
+            ChatStreamRegistry.Entry firstAttempt = streamRegistry.startOrJoin(registryKey, Instant.now());
+            if (firstAttempt != null) {
+                // "Gửi lại" đúng tin nhắn cũ: không sinh câu trả lời mới, không lưu lần hai -
+                // nhận câu trả lời của lần đầu. File đính kèm lần này không dùng đến nên xoá.
+                if (!attachments.isEmpty()) {
+                    attachmentProcessor.discard(attachments);
+                }
+                SseEmitter retryEmitter = new SseEmitter(STREAM_TIMEOUT_MS);
+                streamRegistry.join(firstAttempt, retryEmitter);
+                return retryEmitter;
+            }
+        }
+
+        SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
 
         // Bat len khi client ngat ket noi giua chung (dong tab, mat mang...). Dung
         // AtomicBoolean vi co nay duoc ghi tu thread cua Tomcat (qua onError/onTimeout, hoac
@@ -369,19 +395,29 @@ public class ChatController {
                     }
                 }
 
+                StreamingDoneEvent doneEvent = new StreamingDoneEvent(
+                        result.sources(),
+                        result.relatedQuestions(),
+                        result.emergency(),
+                        result.matchedGroups(),
+                        saved != null ? saved.sessionId() : request.sessionId(),
+                        saved != null ? saved.assistantMessageId() : null);
+
+                if (registryKey != null) {
+                    // Chỉ nhớ câu trả lời đã lưu được; không lưu được thì gửi lại phải sinh mới.
+                    if (saved != null) {
+                        streamRegistry.complete(registryKey, result.answer(), doneEvent);
+                    } else {
+                        streamRegistry.fail(registryKey);
+                    }
+                }
+
                 if (!clientGone.get()) {
                     try {
                         emitter.send(
                                 SseEmitter.event()
                                         .name("done")
-                                        .data(
-                                                new StreamingDoneEvent(
-                                                        result.sources(),
-                                                        result.relatedQuestions(),
-                                                        result.emergency(),
-                                                        result.matchedGroups(),
-                                                        saved != null ? saved.sessionId() : request.sessionId(),
-                                                        saved != null ? saved.assistantMessageId() : null)));
+                                        .data(doneEvent));
                     } catch (Exception exception) {
                         // Client vua ngat dung luc gui done - bo qua.
                     }
@@ -393,6 +429,9 @@ public class ChatController {
                 }
 
             } catch (Exception exception) {
+                if (registryKey != null) {
+                    streamRegistry.fail(registryKey);
+                }
                 if (!clientGone.get()) {
                     try {
                         emitter.send(
