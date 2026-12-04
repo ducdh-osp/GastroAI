@@ -2,6 +2,8 @@ package vn.gastroai.be.application.document;
 
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
+
 import vn.gastroai.be.domain.rag.Chunk;
 import vn.gastroai.be.domain.rag.Document;
 import vn.gastroai.be.infrastructure.ai.GeminiEmbeddingClient;
@@ -78,7 +80,16 @@ public class DocumentProcessingWorker {
             step = Step.EMBEDDING;
             documentStatusService.markEmbedding(documentId);
             for (Chunk chunk : chunks) {
-                float[] vector = embeddingClient.embed(chunk.getContent());
+                 float[] vector;
+                for (int lan = 0; ; lan++) {
+                    try {
+                        vector = embeddingClient.embed(chunk.getContent());
+                        break;
+                    } catch (HttpClientErrorException.TooManyRequests e) {
+                        if (lan >= 3) throw e;
+                        Thread.sleep(65_000);
+                    }
+                }
                 embeddingStore.save(chunk.getId(), vector, EMBEDDING_MODEL);
             }
 
