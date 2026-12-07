@@ -17,10 +17,13 @@ export const cmsApiClient = axios.create({
 // "nhớ" đã đăng nhập nhờ localStorage (xem cmsAuthStore). Khi đó API báo mất phiên, xoá luôn trạng
 // thái đăng nhập cục bộ và đưa về màn login thay vì để trang hiện lỗi chung chung khó hiểu.
 // Dùng window.location thay vì useNavigate vì interceptor chạy ngoài cây React component.
-// 403 ROLE_FORBIDDEN: lấy lại vai trò; chỉ về /cms khi vai trò đã đổi hoặc trang không còn được phép.
+// Kiểm tra lại vai trò với BE. Gọi khi gặp 403 ROLE_FORBIDDEN và định kỳ từ CmsAppShell
+// (RB-04: Biên tập/Cộng tác viên không có kết nối realtime nên không tự biết mình bị đổi vai trò).
+// Trang hiện tại không còn được phép -> về /cms kèm thông báo; vai trò đổi nhưng trang vẫn được
+// phép -> tải lại để menu/nút theo vai trò mới.
 let checkingRole = false
 
-async function handleRoleForbidden() {
+export async function checkCmsRole() {
   if (checkingRole) return
   checkingRole = true
   try {
@@ -36,6 +39,10 @@ async function handleRoleForbidden() {
     const path = window.location.pathname
     const pageAllowed = !isRoleRestrictedCmsPath(path) || canAccessCmsPath(fresh.userType, path)
     if (stored?.userType === fresh.userType && pageAllowed) return
+    if (pageAllowed) {
+      window.location.reload()
+      return
+    }
     setCmsFlash(CMS_FORBIDDEN_MESSAGE)
     window.location.href = '/cms'
   } catch {
@@ -56,7 +63,7 @@ cmsApiClient.interceptors.response.use(
     const status = err?.response?.status
     const errorCode = err.response?.data?.code
     if (status === 403 && errorCode === 'ROLE_FORBIDDEN') {
-      void handleRoleForbidden()
+      void checkCmsRole()
     }
     if (status === 401 && window.location.pathname !== '/cms/login') {
       try {

@@ -177,3 +177,4 @@ Link xác thực tài khoản có thể "sống" lâu hơn (người dùng có t
 | v2.1 | 2026-11-17 | Bỏ vai trò "Bác sĩ" khỏi cổng CMS (xem lý do ở `04-QuanTri-AdminCMS/00-TongQuan.md`) — chỉ còn "Admin" ở ma trận phân quyền §5 | BA |
 | v2.2 | 2026-11-19 | Điểm đến sau đăng nhập đổi thành Trang chủ (`SCR-PT-00`/`SCR-AD-00`) thay vì "vào thẳng app" — đổi mật khẩu/đăng xuất/lịch sử đăng nhập giờ truy cập qua dropdown tài khoản trên header, không còn sidebar | BA |
 | v2.3 | 2026-11-20 | Bỏ chức năng xem lịch sử đăng nhập khỏi Patient; tiếp tục ghi log nội bộ và giữ màn lịch sử cho CMS | BA |
+| v2.4 | 2026-12-07 | `SCR-AUTH-06` §3: tách hành vi "Đổi mật khẩu thành công" theo cổng — bệnh nhân vẫn bị đăng xuất và về màn Đăng nhập; CMS giữ phiên hiện tại (cấp mã phiên mới), chỉ đăng xuất các phiên khác của tài khoản | Thăng |
