@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.gastroai.be.application.admin.CmsRbacService;
 import vn.gastroai.be.domain.audit.AuditAction;
 import vn.gastroai.be.application.audit.AuditLogService;
+import vn.gastroai.be.infrastructure.security.AdminWebSocketSessionRegistry;
 
 /** UC0047 - chi ADMIN duoc xem va cap nhat vai tro CMS. */
 @RestController
@@ -23,10 +24,13 @@ public class CmsRbacAdminController {
 
     private final CmsRbacService service;
     private final AuditLogService auditLogService;
+    private final AdminWebSocketSessionRegistry webSocketSessions;
 
-    public CmsRbacAdminController(CmsRbacService service, AuditLogService auditLogService) {
+    public CmsRbacAdminController(CmsRbacService service, AuditLogService auditLogService,
+                                  AdminWebSocketSessionRegistry webSocketSessions) {
         this.service = service;
         this.auditLogService = auditLogService;
+        this.webSocketSessions = webSocketSessions;
     }
 
     @GetMapping
@@ -45,6 +49,9 @@ public class CmsRbacAdminController {
         CmsAccountResponse response = service.assignRole(accountId, request.role());
         auditLogService.record(AuditAction.RBAC_ROLE_CHANGE, AUDIT_TARGET, accountId,
                 "Vai trò mới: " + request.role());
+        // BUG-11: kenh realtime chi kiem tra quyen luc ket noi - dong lai de nguoi vua bi doi vai tro
+        // khong nhan tiep su kien cua vai tro cu (giong doi mat khau). Goi sau khi service da commit.
+        webSocketSessions.closeSessionsOfAccount(accountId);
         return response;
     }
 

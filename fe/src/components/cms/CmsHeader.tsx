@@ -7,7 +7,7 @@ import {
   KeyOutlined,
   LogoutOutlined,
 } from '@ant-design/icons'
-import { Badge, Dropdown, message, notification, Switch } from 'antd'
+import { Badge, Dropdown, message, Modal, notification, Switch } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '../brand/Logo'
@@ -48,6 +48,17 @@ export function CmsHeader() {
   const { mode, toggle: toggleTheme } = useTheme()
   const [unreadCount, setUnreadCount] = useState(0)
   const navGroups = filterCmsNavGroups(user?.userType)
+
+  // Xác nhận nhẹ trước khi đăng xuất, tránh bấm nhầm (01-XacThuc-TaiKhoan/00-TongQuan.md §3 mục 5).
+  const confirmLogout = () => {
+    Modal.confirm({
+      title: 'Bạn có chắc muốn đăng xuất?',
+      okText: 'Đăng xuất',
+      okButtonProps: { danger: true },
+      cancelText: 'Huỷ',
+      onOk: logout,
+    })
+  }
 
   useEffect(() => {
     const flash = takeCmsFlash()
@@ -239,7 +250,7 @@ export function CmsHeader() {
               { key: 'login-history', icon: <HistoryOutlined />, label: 'Lịch sử đăng nhập', onClick: () => navigate('/cms/login-history') },
               { key: 'change-password', icon: <KeyOutlined />, label: 'Đổi mật khẩu', onClick: () => navigate('/cms/change-password') },
               { type: 'divider' },
-              { key: 'logout', icon: <LogoutOutlined />, label: 'Đăng xuất', danger: true, onClick: logout },
+              { key: 'logout', icon: <LogoutOutlined />, label: 'Đăng xuất', danger: true, onClick: confirmLogout },
             ],
           }}
           trigger={['click']}

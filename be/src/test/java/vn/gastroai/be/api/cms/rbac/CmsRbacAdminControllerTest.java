@@ -11,6 +11,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.gastroai.be.application.admin.CmsRbacService;
 import vn.gastroai.be.application.audit.AuditLogService;
+import vn.gastroai.be.infrastructure.security.AdminWebSocketSessionRegistry;
 import vn.gastroai.be.config.SecurityConfig;
 import vn.gastroai.be.domain.admin.CmsRole;
 import vn.gastroai.be.domain.audit.AuditAction;
@@ -34,6 +35,7 @@ class CmsRbacAdminControllerTest {
     @Autowired private MockMvc mockMvc;
     @MockitoBean private CmsRbacService service;
     @MockitoBean private AuditLogService auditLogService;
+    @MockitoBean private AdminWebSocketSessionRegistry webSocketSessions;
     @MockitoBean private JwtService jwt;
     @MockitoBean private PatientRepository patients;
     @MockitoBean private RevokedTokenRepository revoked;
@@ -48,6 +50,8 @@ class CmsRbacAdminControllerTest {
         verify(service).assignRole(9L, CmsRole.CONTENT_EDITOR);
         verify(auditLogService).record(eq(AuditAction.RBAC_ROLE_CHANGE), eq("ADMIN"), eq(9L),
                 eq("Vai trò mới: CONTENT_EDITOR"));
+        // BUG-11: doi vai tro thi dong ket noi realtime cua tai khoan do.
+        verify(webSocketSessions).closeSessionsOfAccount(9L);
     }
 
     @Test
@@ -59,6 +63,7 @@ class CmsRbacAdminControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ROLE_FORBIDDEN"));
         verify(auditLogService, never()).record(any(), any(), any(), any());
+        verify(webSocketSessions, never()).closeSessionsOfAccount(any());
     }
 
     @Test
