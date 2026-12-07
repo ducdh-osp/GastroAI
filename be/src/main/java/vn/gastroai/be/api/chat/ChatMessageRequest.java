@@ -9,9 +9,10 @@ import jakarta.validation.constraints.Size;
  * "Gui lai" dung lai dung ma cu de BE khong tra loi va luu trung - xem ChatStreamRegistry.
  */
 public record ChatMessageRequest(
-        @NotBlank @Size(max = 1000, message = "noi dung toi da 1000 ky tu") String content,
+        @NotBlank(message = "Vui lòng nhập nội dung tin nhắn")
+        @Size(max = 1000, message = "Nội dung tối đa 1000 ký tự") String content,
         Long sessionId,
-        @Size(max = 64, message = "ma tin nhan toi da 64 ky tu") String clientRequestId
+        @Size(max = 64, message = "Mã tin nhắn tối đa 64 ký tự") String clientRequestId
 ) {
     public ChatMessageRequest(String content, Long sessionId) {
         this(content, sessionId, null);
