@@ -141,7 +141,7 @@ function ArticleDetail({ slug }: { slug: string }) {
         Quay lại thư viện
       </Button>
       {loading && <div className="py-20 text-center"><Spin size="large" /></div>}
-      {error && <Alert type="error" showIcon message={error} />}
+      {error && <Alert type="error" showIcon title={error} />}
       {article && (
         <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
           <Title level={2} className="mb-2! mt-1!">{cleanTitle(article.title)}</Title>
@@ -175,8 +175,7 @@ function ArticleDetail({ slug }: { slug: string }) {
             <p className="mb-1 mt-2"><a href={article.sourceUrl} target="_blank" rel="noreferrer" className="text-teal-700 underline dark:text-teal-400">{article.sourceName}</a></p>
             <Text type="secondary">Đường dẫn nguồn được kiểm tra ngày {new Intl.DateTimeFormat('vi-VN').format(new Date(`${article.sourceCheckedAt}T00:00:00`))}.</Text>
           </div>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-300">Nội dung tham khảo từ tài liệu y khoa đã công bố; không phải thẩm định của bác sĩ hành nghề.</p>
-          <p className="mb-0 mt-4 text-xs text-slate-500 dark:text-white">Thông tin tham khảo không thay thế chẩn đoán hoặc tư vấn của nhân viên y tế.</p>
+          <p className="mb-0 mt-4 text-xs text-slate-500 dark:text-white">Nội dung tham khảo từ tài liệu y khoa đã công bố; không thay thế chẩn đoán hoặc tư vấn của nhân viên y tế.</p>
           <div className="mt-5 text-right">
             <Link to="/chat" state={{ initialQuestion: `Tôi vừa đọc bài "${cleanTitle(article.title)}" trong thư viện kiến thức. Hãy giải thích thêm về chủ đề này trong trường hợp của tôi.` }}>
               <Button type="primary">Hỏi AI về chủ đề này</Button>
@@ -300,7 +299,7 @@ export default function KnowledgeLibraryPage() {
               </Button>
             ))}
           </div>
-          {error && <Alert type="error" showIcon message={error} className="mb-4!" />}
+          {error && <Alert type="error" showIcon title={error} className="mb-4!" />}
           {loading ? <div className="py-20 text-center"><Spin size="large" /></div> : articles.length === 0 ? (
             <Empty image={<FileSearchOutlined className="text-4xl text-slate-300" />} description="Không tìm thấy bài viết phù hợp." />
           ) : (

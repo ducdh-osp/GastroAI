@@ -6,7 +6,7 @@ interface CmsAuthState {
   isAuthenticated: boolean
   setUser: (user: CmsAuthResponse) => void
   clearUser: () => void
-  logout: () => void
+  logout: () => Promise<void>
 }
 
 // Export để cmsAxios.ts (interceptor 401) xoá đúng key khi session BE hết hạn/mất mà
@@ -46,10 +46,15 @@ export function CmsAuthProvider({ children }: { children: ReactNode }) {
     setUserState(null)
   }
 
-  function logout() {
-    // Gọi BE để huỷ session (cookie) — không chặn việc xoá state phía client dù request lỗi.
-    void cmsLogout().catch(() => {})
-    clearUser()
+  async function logout() {
+    // Đợi BE huỷ JSESSIONID trước khi xoá state client, tránh race khi người dùng đăng nhập lại ngay.
+    try {
+      await cmsLogout()
+    } catch {
+      // vẫn đăng xuất phía client dù request lỗi
+    } finally {
+      clearUser()
+    }
   }
 
   return (

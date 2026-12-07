@@ -16,6 +16,7 @@ import vn.gastroai.be.domain.admin.CmsRole;
 import vn.gastroai.be.infrastructure.persistence.mysql.AdminRepository;
 
 import java.time.Instant;
+import java.util.Locale;
 
 /** UC0047/UC0077 - RBAC va tao tai khoan cho cac tai khoan CMS. */
 @Service
@@ -40,8 +41,20 @@ public class CmsRbacService {
 
     @Transactional("mysqlTransactionManager")
     public CmsAccountResponse assignRole(Long accountId, CmsRole role) {
+        return assignRole(accountId, role, null);
+    }
+
+    @Transactional("mysqlTransactionManager")
+    public CmsAccountResponse assignRole(Long accountId, CmsRole role, Long actorAccountId) {
         Admin admin = admins.findByIdForUpdate(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay tai khoan CMS"));
+        if (actorAccountId != null && actorAccountId.equals(accountId) && role != admin.getRole()) {
+            throw new IllegalArgumentException("Khong the tu thay doi vai tro cua chinh minh");
+        }
+        if (admin.getRole() == CmsRole.ADMIN && role != CmsRole.ADMIN && !admin.isAdminLocked()
+                && admins.countByRoleAndAdminLockedAtIsNull(CmsRole.ADMIN) <= 1) {
+            throw new IllegalArgumentException("Phai giu lai it nhat 1 tai khoan ADMIN dang hoat dong");
+        }
         admin.setRole(role);
         return from(admin);
     }
@@ -49,14 +62,15 @@ public class CmsRbacService {
     /** SCR-AD-14 - chi tao o bang admins; 4 vai tro moi (SCR-AD-03 v1.2) deu nam o bang nay. */
     @Transactional("mysqlTransactionManager")
     public CmsAccountResponse createAccount(CreateCmsAccountRequest request) {
-        if (admins.findByEmail(request.email()).isPresent()) {
+        String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
+        if (admins.findByEmail(normalizedEmail).isPresent()) {
             throw new IllegalArgumentException("Email nay da co tai khoan CMS");
         }
         PasswordPolicy.validate(request.password());
 
         Admin admin = new Admin();
-        admin.setEmail(request.email());
-        admin.setFullName(request.fullName());
+        admin.setEmail(normalizedEmail);
+        admin.setFullName(request.fullName().trim());
         admin.setPasswordHash(passwordEncoder.encode(request.password()));
         admin.setRole(request.role());
         admins.save(admin);
@@ -66,9 +80,21 @@ public class CmsRbacService {
     /** SCR-AD-14 Section 10 / SCR-AD-03: khoa tai khoan nhan su CMS - chi bang admins. */
     @Transactional("mysqlTransactionManager")
     public CmsAccountResponse lock(Long accountId) {
+        return lock(accountId, null);
+    }
+
+    @Transactional("mysqlTransactionManager")
+    public CmsAccountResponse lock(Long accountId, Long actorAccountId) {
         Admin admin = admins.findByIdForUpdate(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay tai khoan CMS"));
+        if (actorAccountId != null && actorAccountId.equals(accountId)) {
+            throw new IllegalArgumentException("Khong the tu khoa tai khoan cua chinh minh");
+        }
         if (!admin.isAdminLocked()) {
+            if (admin.getRole() == CmsRole.ADMIN
+                    && admins.countByRoleAndAdminLockedAtIsNull(CmsRole.ADMIN) <= 1) {
+                throw new IllegalArgumentException("Khong the khoa tai khoan ADMIN hoat dong cuoi cung");
+            }
             admin.setAdminLockedAt(Instant.now());
             // Thu hoi ngay phien dang nhap hien tai, giong het AdminPatientManagementService.lock().
             admin.setSessionVersion(admin.getSessionVersion() + 1);

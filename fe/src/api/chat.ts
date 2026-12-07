@@ -204,13 +204,13 @@ export interface StreamMessageCallbacks {
 }
 
 /** Tách 1 sự kiện SSE trọn vẹn (đã bỏ \n\n cuối) thành tên sự kiện + nội dung data đã nối dòng. */
-function parseSseEvent(rawEvent: string): { eventName: string; data: string } {
+function parseSseEvent(rawEvent: string): { eventName: string; data: string; hasData: boolean } {
   let eventName = ''
   const dataLines: string[] = []
 
   for (const line of rawEvent.split('\n')) {
     if (line.startsWith('event:')) {
-      eventName = line.slice('event:'.length)
+      eventName = line.slice('event:'.length).trim()
     } else if (line.startsWith('data:')) {
       // Khong trim(): Spring ghi "data:" khong co dau cach phia sau, va token Gemini
       // thuong bat dau bang dau cach (vd " bung") - trim se lam chu dinh lien vao nhau.
@@ -220,7 +220,7 @@ function parseSseEvent(rawEvent: string): { eventName: string; data: string } {
 
   // Cau tra loi co markdown nen co xuong dong - Spring tach 1 token co xuong dong thanh
   // nhieu dong "data:" rieng, phai noi lai bang \n de khong lam dinh danh sach/doan van.
-  return { eventName, data: dataLines.join('\n') }
+  return { eventName, data: dataLines.join('\n'), hasData: dataLines.length > 0 }
 }
 
 /**
@@ -325,7 +325,7 @@ export async function streamMessage(
         buffer = buffer.slice(separatorIndex + 2)
 
         if (rawEvent) {
-          const { eventName, data } = parseSseEvent(rawEvent)
+          const { eventName, data, hasData } = parseSseEvent(rawEvent)
 
           if (eventName === 'done') {
             finished = true
@@ -341,7 +341,7 @@ export async function streamMessage(
             finished = true
             onError(data || 'Không thể nhận được câu trả lời từ AI. Vui lòng thử lại.')
             return
-          } else {
+          } else if (hasData) {
             onToken(data)
           }
         }
@@ -359,7 +359,11 @@ export async function streamMessage(
       const { eventName, data } = parseSseEvent(buffer)
       if (eventName === 'done') {
         finished = true
-        onDone(JSON.parse(data) as StreamingDone)
+        try {
+          onDone(JSON.parse(data) as StreamingDone)
+        } catch {
+          onError('Không đọc được phản hồi từ AI. Vui lòng thử lại.')
+        }
       } else if (eventName === 'error') {
         finished = true
         onError(data || 'Không thể nhận được câu trả lời từ AI. Vui lòng thử lại.')

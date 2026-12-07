@@ -108,6 +108,7 @@ class CmsAuthServiceChangePasswordTest {
 
         assertEquals(5, admin.getFailedLoginAttempts());
         assertNotNull(admin.getLockedUntil());
+        assertEquals(1, admin.getSessionVersion());
     }
 
     @Test

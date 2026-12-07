@@ -15,6 +15,7 @@ import vn.gastroai.be.application.chat.ChatHistoryService;
 import vn.gastroai.be.application.chat.ChatService;
 import vn.gastroai.be.application.rag.StreamingRagQueryService;
 import vn.gastroai.be.application.triage.TriageAlertService;
+import vn.gastroai.be.application.support.ResourceNotFoundException;
 import vn.gastroai.be.config.SecurityConfig;
 import vn.gastroai.be.domain.triage.TriageResult;
 import vn.gastroai.be.infrastructure.ai.ImagePart;
@@ -25,6 +26,7 @@ import vn.gastroai.be.infrastructure.security.JwtService;
 import java.util.List;
 import java.util.function.Consumer;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -188,15 +190,51 @@ class ChatControllerStreamingTest {
 
         mvcResult.getAsyncResult();
 
-        try {
-            mockMvc.perform(asyncDispatch(mvcResult));
-        } catch (Exception expected) {
-            // Gia lap Gemini loi -> emitter.completeWithError(...) -> MockMvc lan truyen loi
-            // nay len day. Day la hanh vi dung (client se nhan duoc event "error" qua SSE),
-            // khong phai that bai cua test - chi can bo qua, cai can kiem tra la discard() ben duoi.
-        }
+        mockMvc.perform(asyncDispatch(mvcResult))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("event:error")));
 
         verify(attachmentProcessor, timeout(2000)).discard(eq(processed.attachments()));
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void streamMessageCompletesCleanlyWithErrorEventWhenStreamingFails() throws Exception {
+        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any()))
+                .thenThrow(new RuntimeException("503 Service Unavailable"));
+
+        MvcResult mvcResult = mockMvc.perform(post("/api/v1/chat/messages/stream")
+                        .with(csrf())
+                        .accept(MediaType.TEXT_EVENT_STREAM)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"Toi bi dau bung\"}"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mvcResult.getAsyncResult();
+
+        mockMvc.perform(asyncDispatch(mvcResult))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("event:error")))
+                .andExpect(content().string(containsString("Khong the nhan duoc cau tra loi tu AI")));
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void streamMessageRejectsForeignSessionBeforeCallingAi() throws Exception {
+        when(chatHistoryService.getOwnedSession(1L, 999L))
+                .thenThrow(new ResourceNotFoundException("Khong tim thay phien chat hoac ban khong co quyen truy cap"));
+
+        mockMvc.perform(post("/api/v1/chat/messages/stream")
+                        .with(csrf())
+                        .accept(MediaType.TEXT_EVENT_STREAM)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"Xin chao\",\"sessionId\":999}"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").value("Khong tim thay phien chat hoac ban khong co quyen truy cap"));
+
+        verify(streamingRagQueryService, never()).streamAnswer(anyString(), any(), any(), any(), any());
     }
 
     // BUG-06: FE luon gui "Accept: text/event-stream" (chat.ts). Loi validation van phai tra

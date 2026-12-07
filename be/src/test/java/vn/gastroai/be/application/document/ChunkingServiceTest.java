@@ -101,6 +101,16 @@ class ChunkingServiceTest {
     }
 
     @Test
+    void preservesMarkdownH3AndPlainDoubleHashWithoutTrailingSpace() {
+        List<Chunk> chunks = chunk("### Muc nho\n" + body("muc nho", 2) + "##khong-cach\n");
+
+        assertEquals(1, chunks.size());
+        String content = chunks.get(0).getContent();
+        assertTrue(content.contains("### Muc nho"));
+        assertTrue(content.contains("##khong-cach"));
+    }
+
+    @Test
     void dropsTableOfContentsLines() {
         List<Chunk> chunks = chunk("""
                 MUC LUC

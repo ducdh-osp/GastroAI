@@ -13,6 +13,7 @@ import vn.gastroai.be.application.admin.CmsRbacService;
 import vn.gastroai.be.application.audit.AuditLogService;
 import vn.gastroai.be.infrastructure.persistence.postgres.PatientRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.RevokedTokenRepository;
+import vn.gastroai.be.infrastructure.security.AdminWebSocketSessionRegistry;
 import vn.gastroai.be.infrastructure.security.JwtService;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -26,6 +27,7 @@ class CorsAllowedOriginsTest {
     @Autowired private MockMvc mockMvc;
     @MockitoBean private CmsRbacService service;
     @MockitoBean private AuditLogService auditLogService;
+    @MockitoBean private AdminWebSocketSessionRegistry webSocketSessions;
     @MockitoBean private JwtService jwt;
     @MockitoBean private PatientRepository patients;
     @MockitoBean private RevokedTokenRepository revoked;

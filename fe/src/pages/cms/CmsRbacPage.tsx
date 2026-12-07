@@ -165,13 +165,13 @@ export default function CmsRbacPage() {
       <div>
         <Text type="secondary">Người dùng</Text>
         <Title level={2} className="mb-1! mt-1!"><SafetyCertificateOutlined className="mr-2" />Phân quyền RBAC</Title>
-        <Text type="secondary">4 vai trò nội bộ: Admin, Biên tập chuyên môn y khoa, Cộng tác viên nội dung, Giám sát vận hành. Tài khoản Bác sĩ (cũ) luôn giữ nguyên vai trò. Thay đổi có hiệu lực ngay ở request kế tiếp.</Text>
+        <Text type="secondary">4 vai trò nội bộ: Admin, Biên tập chuyên môn y khoa, Cộng tác viên nội dung, Giám sát vận hành. Thay đổi có hiệu lực ngay ở request kế tiếp.</Text>
       </div>
       <Link to="/cms/rbac/new">
         <Button type="primary" icon={<UserAddOutlined />}>Tạo tài khoản mới</Button>
       </Link>
     </div>
-    {error && <Alert type="error" message={error} showIcon className="mb-4" closable onClose={() => setError(null)} />}
+    {error && <Alert type="error" title={error} showIcon className="mb-4" closable onClose={() => setError(null)} />}
     <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
       <Space className="mb-4" wrap><Input.Search placeholder="Tìm theo tên hoặc email" allowClear value={query} onChange={(e) => setQuery(e.target.value)} onSearch={() => void reload(1)} style={{ width: 300 }} /></Space>
       <Table<CmsAccount> rowKey={(a) => a.id} loading={loading} columns={columns} dataSource={data} pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false, onChange: (next) => void reload(next) }} />

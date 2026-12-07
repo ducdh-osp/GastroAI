@@ -10,13 +10,13 @@ import {
 } from '@ant-design/icons'
 import {
   Alert,
+  App,
   Button,
   Card,
   Descriptions,
   Form,
   Input,
   Modal,
-  notification,
   Radio,
   Select,
   Space,
@@ -57,6 +57,7 @@ function targetGroupLabel(group?: string): string {
 }
 
 export function CmsBroadcastPage() {
+  const { modal, notification } = App.useApp()
   const [data, setData] = useState<BroadcastAnnouncement[]>([])
   const [loading, setLoading] = useState(false)
   const [page, setPage] = useState(0)
@@ -101,27 +102,25 @@ export function CmsBroadcastPage() {
     }
   }, [createModalOpen, watchedTargetGroup])
 
-  const loadData = useCallback(async (targetPage = page, targetSize = pageSize) => {
+  const loadData = useCallback(async (targetPage: number, targetSize: number) => {
     setLoading(true)
     try {
       const res = await getBroadcastAnnouncements(targetPage, targetSize)
       setData(res.content ?? res.items ?? [])
       setTotalElements(res.totalElements ?? 0)
-      setPage(res.number ?? res.page ?? targetPage)
-      setPageSize(res.size ?? targetSize)
     } catch (err) {
       notification.error({
-        message: 'Lỗi tải danh sách',
+        title: 'Lỗi tải danh sách',
         description: extractErrorMessage(err, 'Không thể tải lịch sử thông báo broadcast').message,
       })
     } finally {
       setLoading(false)
     }
-  }, [page, pageSize])
+  }, [notification])
 
   useEffect(() => {
-    loadData(0, pageSize)
-  }, [loadData, pageSize])
+    void loadData(page, pageSize)
+  }, [loadData, page, pageSize])
 
   const handleOpenCreateModal = () => {
     form.resetFields()
@@ -138,14 +137,18 @@ export function CmsBroadcastPage() {
     try {
       const created = await sendBroadcastNotification(values)
       notification.success({
-        message: 'Gửi broadcast thành công',
+        title: 'Gửi broadcast thành công',
         description: `Đã gửi thông báo tới ${created.recipientCount} bệnh nhân.`,
       })
       setCreateModalOpen(false)
-      loadData(0, pageSize)
+      if (page === 0) {
+        void loadData(0, pageSize)
+      } else {
+        setPage(0)
+      }
     } catch (err) {
       notification.error({
-        message: 'Gửi thất bại',
+        title: 'Gửi thất bại',
         description: extractErrorMessage(err, 'Không thể gửi thông báo broadcast').message,
       })
     } finally {
@@ -158,7 +161,7 @@ export function CmsBroadcastPage() {
     const countText = estimate
       ? `${estimate.estimatedRecipients.toLocaleString('vi-VN')} bệnh nhân`
       : 'toàn bộ bệnh nhân thuộc nhóm đã chọn'
-    Modal.confirm({
+    modal.confirm({
       title: 'Xác nhận gửi broadcast',
       content: (
         <div className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
@@ -318,7 +321,7 @@ export function CmsBroadcastPage() {
         </div>
 
         {/* Announcements Table */}
-        <Card className="rounded-xl border-slate-200/80 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!" bodyStyle={{ padding: 0 }}>
+        <Card className="rounded-xl border-slate-200/80 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!" styles={{ body: { padding: 0 } }}>
           <Table
             columns={columns}
             dataSource={data}
@@ -331,9 +334,8 @@ export function CmsBroadcastPage() {
               showSizeChanger: true,
               pageSizeOptions: ['10', '20', '50'],
               onChange: (p, s) => {
-                setPage(p - 1)
+                setPage(s !== pageSize ? 0 : p - 1)
                 setPageSize(s)
-                loadData(p - 1, s)
               },
             }}
           />
@@ -351,7 +353,7 @@ export function CmsBroadcastPage() {
           onCancel={() => !submitting && setCreateModalOpen(false)}
           footer={null}
           width={720}
-          destroyOnClose
+          destroyOnHidden
           centered
         >
           <Form
@@ -371,7 +373,8 @@ export function CmsBroadcastPage() {
                   name="title"
                   label={<span className="font-medium text-slate-700 dark:text-slate-300">Tiêu đề thông báo</span>}
                   rules={[
-                    { required: true, message: 'Vui lòng nhập tiêu đề thông báo' },
+                    { required: true, whitespace: true, message: 'Vui lòng nhập tiêu đề thông báo' },
+                    { min: 5, message: 'Tiêu đề tối thiểu 5 ký tự' },
                     { max: 160, message: 'Tiêu đề tối đa 160 ký tự' },
                   ]}
                 >
@@ -382,7 +385,8 @@ export function CmsBroadcastPage() {
                   name="message"
                   label={<span className="font-medium text-slate-700 dark:text-slate-300">Nội dung thông báo</span>}
                   rules={[
-                    { required: true, message: 'Vui lòng nhập nội dung thông báo' },
+                    { required: true, whitespace: true, message: 'Vui lòng nhập nội dung thông báo' },
+                    { min: 10, message: 'Nội dung tối thiểu 10 ký tự' },
                     { max: 2000, message: 'Nội dung tối đa 2000 ký tự' },
                   ]}
                 >
@@ -423,7 +427,7 @@ export function CmsBroadcastPage() {
                   type="info"
                   showIcon
                   className="mb-6! text-xs"
-                  message={
+                  title={
                     estimateLoading
                       ? 'Đang ước tính số bệnh nhân nhận thông báo...'
                       : estimate
@@ -444,6 +448,15 @@ export function CmsBroadcastPage() {
                       Đường dẫn liên kết (tùy chọn)
                     </span>
                   }
+                  rules={[
+                    { max: 255, message: 'Đường dẫn tối đa 255 ký tự' },
+                    {
+                      validator: (_, value: string) =>
+                        !value || !value.trim() || /^(\/[^/\s].*|https?:\/\/\S+)$/.test(value.trim())
+                          ? Promise.resolve()
+                          : Promise.reject(new Error('Đường dẫn phải bắt đầu bằng /, http:// hoặc https://')),
+                    },
+                  ]}
                 >
                   <Input
                     prefix={<LinkOutlined className="text-slate-400" />}
@@ -497,7 +510,7 @@ export function CmsBroadcastPage() {
                   type="info"
                   showIcon
                   className="mt-4! text-xs"
-                  message="Lưu ý về quyền riêng tư"
+                  title="Lưu ý về quyền riêng tư"
                   description="Bệnh nhân đã tắt mục 'Thông báo hệ thống' trong phần Cài đặt cá nhân sẽ tự động được bỏ qua theo quy định UC0073."
                 />
               </div>

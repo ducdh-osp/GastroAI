@@ -3,6 +3,7 @@ package vn.gastroai.be.api.cms.rbac;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,8 +46,12 @@ public class CmsRbacAdminController {
     @PutMapping("/{accountId}/role")
     public CmsAccountResponse assignRole(
             @PathVariable Long accountId,
-            @Valid @RequestBody UpdateCmsAccountRoleRequest request) {
-        CmsAccountResponse response = service.assignRole(accountId, request.role());
+            @Valid @RequestBody UpdateCmsAccountRoleRequest request,
+            Authentication authentication) {
+        Long actorId = resolveAccountId(authentication);
+        CmsAccountResponse response = actorId != null
+                ? service.assignRole(accountId, request.role(), actorId)
+                : service.assignRole(accountId, request.role());
         auditLogService.record(AuditAction.RBAC_ROLE_CHANGE, AUDIT_TARGET, accountId,
                 "Vai trò mới: " + request.role());
         // BUG-11: kenh realtime chi kiem tra quyen luc ket noi - dong lai de nguoi vua bi doi vai tro
@@ -66,8 +71,11 @@ public class CmsRbacAdminController {
 
     /** SCR-AD-03/SCR-AD-14 - khoa/mo tai khoan nhan su CMS (chi bang admins). */
     @PutMapping("/{accountId}/lock")
-    public CmsAccountResponse lock(@PathVariable Long accountId) {
-        CmsAccountResponse response = service.lock(accountId);
+    public CmsAccountResponse lock(@PathVariable Long accountId, Authentication authentication) {
+        Long actorId = resolveAccountId(authentication);
+        CmsAccountResponse response = actorId != null
+                ? service.lock(accountId, actorId)
+                : service.lock(accountId);
         auditLogService.record(AuditAction.CMS_ACCOUNT_LOCK, AUDIT_TARGET, accountId, null);
         return response;
     }
@@ -82,6 +90,17 @@ public class CmsRbacAdminController {
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("page >= 0 va size trong khoang 1..100");
+        }
+    }
+
+    private static Long resolveAccountId(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            return null;
+        }
+        try {
+            return Long.valueOf(authentication.getName());
+        } catch (NumberFormatException ignored) {
+            return null;
         }
     }
 }

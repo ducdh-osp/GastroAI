@@ -155,10 +155,10 @@ export function CmsHeader() {
         <Logo variant="light" />
       </Link>
 
-      <nav className="hidden min-w-0 flex-1 items-center gap-1 md:flex">
+      <nav className="hidden min-w-0 flex-1 items-center gap-1 lg:flex">
         <Link
           to="/cms"
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+          className={`flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors ${
             location.pathname === '/cms' ? 'bg-white/10 text-white' : 'text-white/75 hover:bg-white/5 hover:text-white'
           }`}
         >
@@ -186,7 +186,7 @@ export function CmsHeader() {
             >
               <button
                 type="button"
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+                className={`flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors ${
                   active ? 'bg-white/10 text-white' : 'text-white/75 hover:bg-white/5 hover:text-white'
                 }`}
               >
@@ -202,7 +202,7 @@ export function CmsHeader() {
       </nav>
 
       {/* Menu rút gọn cho màn hình nhỏ — gộp Trang chủ + các nhóm vào 1 dropdown duy nhất. */}
-      <div className="flex-1 md:hidden">
+      <div className="flex-1 lg:hidden">
         <Dropdown
           trigger={['click']}
           menu={{

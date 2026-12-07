@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import vn.gastroai.be.domain.admin.Admin;
+import vn.gastroai.be.domain.admin.CmsRole;
 
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +17,8 @@ import java.util.Optional;
 public interface AdminRepository extends JpaRepository<Admin, Long> {
 
     Optional<Admin> findByEmail(String email);
+
+    long countByRoleAndAdminLockedAtIsNull(CmsRole role);
 
     /** Danh sach id moi Admin - dung de danh dau da doc thong bao broadcast cho tung nguoi. */
     @Query("select a.id from Admin a")

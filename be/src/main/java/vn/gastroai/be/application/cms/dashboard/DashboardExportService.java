@@ -47,8 +47,16 @@ public class DashboardExportService {
                 "Cảnh báo cần can thiệp", String.valueOf(stats.summary().newAlerts())
         });
         summaryRows.add(new String[]{
+                "Cảnh báo đang tự xử lý", String.valueOf(stats.summary().inProgressAlerts()),
+                "Cảnh báo đã xử lý", String.valueOf(stats.summary().resolvedAlerts())
+        });
+        summaryRows.add(new String[]{
                 "Đánh giá AI hữu ích", String.valueOf(stats.summary().helpfulRatings()),
-                "Tỷ lệ hài lòng người dùng", stats.summary().satisfactionRate() + "%"
+                "Đánh giá AI không hữu ích", String.valueOf(stats.summary().unhelpfulRatings())
+        });
+        summaryRows.add(new String[]{
+                "Tỷ lệ hài lòng người dùng", stats.summary().satisfactionRate() + "%",
+                "", ""
         });
         builder.table(summaryHeaders, summaryWidths, summaryRows);
 
@@ -70,8 +78,8 @@ public class DashboardExportService {
 
         // 3. Triệu chứng phổ biến
         builder.section("3. PHÂN BỐ TRIỆU CHỨNG TIÊU HÓA PHỔ BIẾN");
-        String[] symptomHeaders = {"STT", "Triệu chứng tiêu hóa", "Mã", "Số ca", "Tỷ lệ (%)"};
-        float[] symptomWidths = {10f, 40f, 25f, 12f, 13f};
+        String[] symptomHeaders = {"STT", "Triệu chứng tiêu hóa", "Mã", "Số ca", "Khẩn cấp", "Tỷ lệ (%)"};
+        float[] symptomWidths = {8f, 36f, 22f, 11f, 11f, 12f};
         List<String[]> symptomRows = new ArrayList<>();
         int sIdx = 1;
         for (SymptomMetric s : stats.topSymptoms()) {
@@ -80,6 +88,7 @@ public class DashboardExportService {
                     s.symptomName(),
                     s.symptomCode(),
                     String.valueOf(s.totalCount()),
+                    String.valueOf(s.emergencyCount()),
                     s.percentage() + "%"
             });
         }

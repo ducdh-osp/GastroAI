@@ -260,6 +260,27 @@ class FaqAdminControllerTest {
     }
 
     @Test
+    @WithMockUser(username = "9", roles = "CONTENT_AUTHOR")
+    void updateOrDeletePublishedFaqForbiddenForContentAuthor() throws Exception {
+        CmsFaqRequest request = new CmsFaqRequest(
+                "Câu hỏi", "Câu trả lời", "Dạ dày", 10, false, null, 1L);
+        when(service.get(5L)).thenReturn(response(5L, "Câu hỏi đã duyệt", true, "BS. Duyệt", 1L));
+
+        mockMvc.perform(put("/api/v1/cms/faqs/5")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/cms/faqs/5").with(csrf()))
+                .andExpect(status().isForbidden());
+
+        verify(service, never()).update(any(), any());
+        verify(service, never()).delete(any());
+        verifyNoInteractions(auditLogService);
+    }
+
+    @Test
     @WithMockUser(username = "8", roles = "CONTENT_EDITOR")
     void updateWithStaleVersionReturnsConflictAndIsNotAudited() throws Exception {
         CmsFaqRequest request = new CmsFaqRequest("Câu hỏi", "Câu trả lời", "Dạ dày", 10, false, null, 1L);

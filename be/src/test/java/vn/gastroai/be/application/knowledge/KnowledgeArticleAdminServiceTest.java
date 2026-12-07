@@ -324,6 +324,18 @@ class KnowledgeArticleAdminServiceTest {
     }
 
     @Test
+    void setPublishedRejectsInvalidatedReviewEvenWhenPreviousReviewerNameRemains() {
+        KnowledgeArticle existing = sampleArticle(1L, "slug-1", "Tiêu đề", "Dạ dày", false);
+        existing.setStatus(ArticleStatus.PENDING_REVIEW);
+        existing.setMedicalReviewer("BS. Đã Duyệt Bản Cũ");
+        existing.setMedicalReviewedAt(null);
+        when(articleRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        CmsArticlePublishRequest req = new CmsArticlePublishRequest(true, null, 0L);
+        assertThrows(IllegalArgumentException.class, () -> service.setPublished(1L, req));
+    }
+
+    @Test
     void setPublishedTogglesStatusAndUpdatesReviewer() {
         KnowledgeArticle existing = sampleArticle(1L, "slug-1", "Tiêu đề", "Dạ dày", false);
         when(articleRepository.findById(1L)).thenReturn(Optional.of(existing));

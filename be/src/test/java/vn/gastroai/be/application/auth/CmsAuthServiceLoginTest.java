@@ -93,6 +93,21 @@ class CmsAuthServiceLoginTest {
     }
 
     @Test
+    void normalizesEmailAndRejectsPasswordExceeding72Utf8BytesBeforeBcrypt() {
+        Admin account = editor();
+        when(adminRepository.findByEmailForUpdate("bientap@gastroai.vn")).thenReturn(Optional.of(account));
+        when(passwordEncoder.matches("dung", "hash")).thenReturn(true);
+
+        CmsAuthResult result = service.login(new CmsLoginCommand("  BienTap@GastroAI.vn  ", "dung"), request);
+        assertEquals("bientap@gastroai.vn", result.email());
+
+        String over72Bytes = "a".repeat(73);
+        assertThrows(IllegalArgumentException.class,
+                () -> service.login(new CmsLoginCommand("bientap@gastroai.vn", over72Bytes), request));
+        verify(passwordEncoder, never()).matches(eq(over72Bytes), anyString());
+    }
+
+    @Test
     void unknownEmailStillRunsBcryptAndGivesSameError() {
         when(adminRepository.findByEmailForUpdate("khongco@gastroai.vn")).thenReturn(Optional.empty());
 

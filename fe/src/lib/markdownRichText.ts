@@ -64,8 +64,21 @@ function formatInlineMarkdown(raw: string): string {
 
 /**
  * Chuyen doi Markdown luu trong CSDL thanh HTML sach de chinh sua tren RichTextEditor (WYSIWYG).
- * Ho tro heading (#..###), danh sach (-, 1.), trich dan (>), in dam, in nghieng, link va anh.
+ * Ho tro heading (#..######), danh sach (-, 1.), trich dan (>), ke ngang (---), bang GFM,
+ * in dam, in nghieng, link va anh.
  */
+function parseTableCells(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+  return trimmed.split('|').map((cell) => cell.trim())
+}
+
+function isTableSeparatorLine(line: string): boolean {
+  const trimmed = line.trim()
+  if (!trimmed.includes('-')) return false
+  const cells = parseTableCells(trimmed)
+  return cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c))
+}
+
 export function markdownToHtml(markdown: string): string {
   if (!markdown || !markdown.trim()) {
     return ''
@@ -84,11 +97,37 @@ export function markdownToHtml(markdown: string): string {
       continue
     }
 
-    const headingMatch = /^(#{1,3})\s+(.*)$/.exec(trimmed)
+    const headingMatch = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     if (headingMatch) {
       const level = headingMatch[1].length
       blocks.push(`<h${level}>${formatInlineMarkdown(headingMatch[2].trim())}</h${level}>`)
       i++
+      continue
+    }
+
+    if (/^(?:---+|___+|\*\*\*+)$/.test(trimmed)) {
+      blocks.push('<hr />')
+      i++
+      continue
+    }
+
+    if (
+      i + 1 < lines.length &&
+      trimmed.includes('|') &&
+      isTableSeparatorLine(lines[i + 1])
+    ) {
+      const headerCells = parseTableCells(trimmed)
+      i += 2
+      const bodyRows: string[][] = []
+      while (i < lines.length && lines[i].trim() !== '' && lines[i].includes('|')) {
+        bodyRows.push(parseTableCells(lines[i]))
+        i++
+      }
+      const thead = `<thead><tr>${headerCells.map((c) => `<th>${formatInlineMarkdown(c)}</th>`).join('')}</tr></thead>`
+      const tbody = bodyRows.length > 0
+        ? `<tbody>${bodyRows.map((row) => `<tr>${headerCells.map((_, idx) => `<td>${formatInlineMarkdown(row[idx] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody>`
+        : ''
+      blocks.push(`<table>${thead}${tbody}</table>`)
       continue
     }
 
@@ -135,10 +174,12 @@ export function markdownToHtml(markdown: string): string {
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
-      !/^(#{1,3})\s+/.test(lines[i].trim()) &&
+      !/^(#{1,6})\s+/.test(lines[i].trim()) &&
+      !/^(?:---+|___+|\*\*\*+)$/.test(lines[i].trim()) &&
       !/^>\s?/.test(lines[i].trim()) &&
       !/^[-*+]\s+/.test(lines[i].trim()) &&
-      !/^\d+\.\s+/.test(lines[i].trim())
+      !/^\d+\.\s+/.test(lines[i].trim()) &&
+      !(i + 1 < lines.length && lines[i].includes('|') && isTableSeparatorLine(lines[i + 1]))
     ) {
       paraLines.push(formatInlineMarkdown(lines[i]))
       i++
@@ -175,7 +216,7 @@ function serializeInlineListContent(li: Element): string {
 }
 
 function isBlockTag(tag: string): boolean {
-  return ['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'BLOCKQUOTE', 'HR'].includes(tag)
+  return ['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'BLOCKQUOTE', 'HR', 'TABLE'].includes(tag)
 }
 
 function serializeNode(node: Node): string {
@@ -233,11 +274,29 @@ function serializeNode(node: Node): string {
     }
     case 'H1':
     case 'H2':
-    case 'H3': {
+    case 'H3':
+    case 'H4':
+    case 'H5':
+    case 'H6': {
       const level = Number(tag.slice(1))
       const text = serializeChildren(el).replace(/\n+/g, ' ').trim()
       if (!text) return ''
       return `\n\n${'#'.repeat(level)} ${text}\n\n`
+    }
+    case 'TABLE': {
+      const rows = Array.from(el.querySelectorAll('tr'))
+      if (rows.length === 0) return ''
+      const toRow = (tr: Element) => {
+        const cells = Array.from(tr.children).map((cell) =>
+          serializeChildren(cell).replace(/\n+/g, ' ').replace(/\|/g, '\\|').trim(),
+        )
+        return `| ${cells.join(' | ')} |`
+      }
+      const header = toRow(rows[0])
+      const colCount = Math.max(1, rows[0].children.length)
+      const separator = `| ${Array(colCount).fill('---').join(' | ')} |`
+      const body = rows.slice(1).map(toRow)
+      return `\n\n${[header, separator, ...body].join('\n')}\n\n`
     }
     case 'BLOCKQUOTE': {
       const inner = serializeChildren(el).trim()

@@ -4,7 +4,7 @@ import {
   QuestionCircleOutlined,
   SearchOutlined,
 } from '@ant-design/icons'
-import { Button, Card, Collapse, Empty, Input, Skeleton, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Collapse, Empty, Input, Skeleton, Tag, Typography } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { listFaqs, type FaqItem } from '../../api/faqs'
@@ -51,14 +51,16 @@ export default function FaqPage() {
   const [inputSearch, setInputSearch] = useState('')
   const [activeSearch, setActiveSearch] = useState('')
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const loadData = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const faqData = await listFaqs()
       setFaqs(faqData)
     } catch {
-      // ignore
+      setLoadError('Không thể tải danh sách câu hỏi thường gặp. Vui lòng thử lại.')
     } finally {
       setLoading(false)
     }
@@ -164,6 +166,17 @@ export default function FaqPage() {
               <Skeleton active paragraph={{ rows: 2 }} />
               <Skeleton active paragraph={{ rows: 2 }} />
             </div>
+          ) : loadError ? (
+            <Alert
+              type="error"
+              showIcon
+              title={loadError}
+              action={
+                <Button size="small" type="link" onClick={() => void loadData()}>
+                  Thử lại
+                </Button>
+              }
+            />
           ) : groupedFaqs.length > 0 ? (
             <div className="space-y-6">
               {groupedFaqs.map((group, groupIdx) => (

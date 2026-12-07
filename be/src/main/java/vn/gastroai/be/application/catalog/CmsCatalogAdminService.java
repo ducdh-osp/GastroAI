@@ -118,7 +118,8 @@ public class CmsCatalogAdminService {
         item.setActive(active);
 
         CatalogItem saved = catalogItemRepository.saveAndFlush(item);
-        return CmsCatalogItemResponse.from(saved);
+        long usageCount = computeUsageCounts(List.of(saved)).getOrDefault(saved.getId(), 0L);
+        return CmsCatalogItemResponse.from(saved, usageCount);
     }
 
     @Transactional(TX)
@@ -146,7 +147,8 @@ public class CmsCatalogAdminService {
         }
 
         CatalogItem saved = catalogItemRepository.saveAndFlush(item);
-        return CmsCatalogItemResponse.from(saved);
+        long usageCount = computeUsageCounts(List.of(saved)).getOrDefault(saved.getId(), 0L);
+        return CmsCatalogItemResponse.from(saved, usageCount);
     }
 
     @Transactional(TX)
@@ -154,7 +156,8 @@ public class CmsCatalogAdminService {
         CatalogItem item = load(id);
         item.setActive(!item.isActive());
         CatalogItem saved = catalogItemRepository.saveAndFlush(item);
-        return CmsCatalogItemResponse.from(saved);
+        long usageCount = computeUsageCounts(List.of(saved)).getOrDefault(saved.getId(), 0L);
+        return CmsCatalogItemResponse.from(saved, usageCount);
     }
 
     @Transactional(TX)

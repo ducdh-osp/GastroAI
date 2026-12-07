@@ -22,8 +22,10 @@ import vn.gastroai.be.infrastructure.persistence.mysql.AdminLoginHistoryReposito
 import vn.gastroai.be.infrastructure.persistence.mysql.AdminPasswordHistoryRepository;
 import vn.gastroai.be.infrastructure.persistence.mysql.AdminRepository;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -75,20 +77,22 @@ public class CmsAuthService {
             BadCredentialsException.class, AccountLockedException.class, AccountDisabledException.class
     })
     public CmsAuthResult login(CmsLoginCommand command, HttpServletRequest request) {
-        Optional<Admin> found = adminRepository.findByEmailForUpdate(command.email());
+        validatePasswordLength(command.password());
+        String email = normalize(command.email());
+        Optional<Admin> found = adminRepository.findByEmailForUpdate(email);
         Instant now = Instant.now();
 
         if (found.isEmpty()) {
             // Email không có tài khoản cũng đi đúng vòng "sai đủ số lần thì bị khoá tạm" như email
             // thật, để không ai dò ra email nào là tài khoản CMS qua mã 401/423 (SCR-AD-01).
-            Optional<Instant> fakeLockedUntil = unknownEmailThrottle.lockedUntil(command.email(), now);
+            Optional<Instant> fakeLockedUntil = unknownEmailThrottle.lockedUntil(email, now);
             if (fakeLockedUntil.isPresent()) {
                 throw new AccountLockedException(fakeLockedUntil.get());
             }
             // Vẫn chạy BCrypt với mã băm giả để thời gian phản hồi giống trường hợp sai mật khẩu,
             // không để lộ email nào có tài khoản qua việc đo thời gian.
             passwordEncoder.matches(command.password(), DUMMY_BCRYPT_HASH);
-            unknownEmailThrottle.registerFailure(command.email(), now);
+            unknownEmailThrottle.registerFailure(email, now);
             throw new BadCredentialsException(INVALID_CREDENTIALS);
         }
 
@@ -97,6 +101,10 @@ public class CmsAuthService {
         if (isLocked(user, now)) {
             saveHistory(user, now, LoginOutcome.BLOCKED, "Tài khoản đang bị khóa", request);
             throw new AccountLockedException(user.getLockedUntil());
+        }
+        if (user.getLockedUntil() != null) {
+            user.setLockedUntil(null);
+            user.setFailedLoginAttempts(0);
         }
 
         if (!passwordEncoder.matches(command.password(), user.getPasswordHash())) {
@@ -146,9 +154,18 @@ public class CmsAuthService {
             saveHistory(user, now, LoginOutcome.BLOCKED, "Đổi mật khẩu khi tài khoản đang bị khóa", request);
             throw new AccountLockedException(user.getLockedUntil());
         }
+        if (user.getLockedUntil() != null) {
+            user.setLockedUntil(null);
+            user.setFailedLoginAttempts(0);
+        }
+        validatePasswordLength(currentPassword);
 
         if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
             boolean locked = registerFailedAttempt(user, now);
+            if (locked) {
+                user.setSessionVersion(user.getSessionVersion() + 1);
+                adminRepository.save(user);
+            }
             saveHistory(user, now, locked ? LoginOutcome.BLOCKED : LoginOutcome.FAILURE,
                     locked ? "Đổi mật khẩu sai quá số lần, tài khoản bị khóa"
                             : "Đổi mật khẩu: sai mật khẩu hiện tại",
@@ -228,6 +245,12 @@ public class CmsAuthService {
      * Đổi mật khẩu làm số này tăng lên, nên mọi phiên đăng nhập trước đó đều hết hiệu lực.
      */
     public static boolean isCurrentSession(Admin account, HttpSession session) {
+        if (account.isAdminLocked()) {
+            return false;
+        }
+        if (account.getLockedUntil() != null && account.getLockedUntil().isAfter(Instant.now())) {
+            return false;
+        }
         Object value = session.getAttribute(AUTH_SESSION_VERSION);
         return value != null && value.toString().equals(String.valueOf(account.getSessionVersion()));
     }
@@ -252,6 +275,16 @@ public class CmsAuthService {
 
     private boolean isLocked(Admin user, Instant now) {
         return user.getLockedUntil() != null && user.getLockedUntil().isAfter(now);
+    }
+
+    private static String normalize(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static void validatePasswordLength(String password) {
+        if (password == null || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Mat khau khong duoc vuot qua 72 byte UTF-8");
+        }
     }
 
     /** Tăng bộ đếm sai mật khẩu, đủ ngưỡng thì khoá tạm. Trả về true nếu lần sai này làm khoá tài khoản. */

@@ -14,6 +14,8 @@ const TYPE_LABEL: Record<string, string> = {
   MEDICATION_REMINDER: 'Nhắc uống thuốc',
   SECURITY_ALERT: 'An toàn & bảo mật',
   TRIAGE_ALERT: 'Cảnh báo triage',
+  TRIAGE_CHECK_IN: 'Theo dõi triage',
+  TRIAGE_INTERVENTION: 'Can thiệp triage',
   SYSTEM: 'Hệ thống',
 }
 

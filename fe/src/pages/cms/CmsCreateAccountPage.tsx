@@ -4,6 +4,11 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { createCmsAccount, type CmsPermissionRole } from '../../api/cmsRbac'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
+import {
+  isAtMostUtf8Bytes,
+  meetsPasswordRequirements,
+  PASSWORD_REQUIREMENTS_MESSAGE,
+} from '../../lib/validation'
 
 const { Title, Text, Paragraph } = Typography
 
@@ -79,7 +84,7 @@ export default function CmsCreateAccountPage() {
               type="info"
               showIcon
               className="mb-4"
-              message="Khuyến nghị nhắc nhân sự đổi mật khẩu ngay sau lần đăng nhập đầu tiên."
+              title="Khuyến nghị nhắc nhân sự đổi mật khẩu ngay sau lần đăng nhập đầu tiên."
             />
             <Button type="primary" onClick={() => navigate('/cms/rbac')}>Về danh sách Phân quyền</Button>
           </Card>
@@ -93,11 +98,15 @@ export default function CmsCreateAccountPage() {
       <div className="mx-auto w-full max-w-xl">
         <Link to="/cms/rbac" className="mb-3 inline-block text-sm">‹ Quay lại Phân quyền nhân sự</Link>
         <Title level={3} className="mb-1! mt-1!"><UserAddOutlined className="mr-2" />Tạo tài khoản nhân sự CMS</Title>
-        <Text type="secondary">Chỉ Admin tạo được tài khoản mới — xem SCR-AD-14.</Text>
-        {error && <Alert type="error" message={error} showIcon className="mt-4" closable onClose={() => setError(null)} />}
+        <Text type="secondary">Chỉ Admin mới có quyền tạo tài khoản nhân sự nội bộ.</Text>
+        {error && <Alert type="error" title={error} showIcon className="mt-4" closable onClose={() => setError(null)} />}
         <Card className="mt-4 rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
           <Form<FormValues> form={form} layout="vertical" onFinish={onFinish} disabled={submitting}>
-            <Form.Item label="Họ và tên" name="fullName" rules={[{ required: true, message: 'Nhập họ và tên' }]}>
+            <Form.Item
+              label="Họ và tên"
+              name="fullName"
+              rules={[{ required: true, whitespace: true, message: 'Nhập họ và tên' }]}
+            >
               <Input placeholder="Vd: Lê Văn E" />
             </Form.Item>
             <Form.Item
@@ -113,8 +122,23 @@ export default function CmsCreateAccountPage() {
             <Form.Item
               label="Mật khẩu ban đầu"
               name="password"
-              extra="Tối thiểu 8 ký tự, có hoa, số và ký tự đặc biệt"
-              rules={[{ required: true, min: 8, message: 'Nhập mật khẩu đạt chuẩn' }]}
+              extra={PASSWORD_REQUIREMENTS_MESSAGE}
+              rules={[
+                { required: true, message: 'Nhập mật khẩu ban đầu' },
+                { max: 72, message: 'Mật khẩu tối đa 72 ký tự' },
+                {
+                  validator: (_, value: string) =>
+                    !value || isAtMostUtf8Bytes(value, 72)
+                      ? Promise.resolve()
+                      : Promise.reject(new Error('Mật khẩu tối đa 72 byte UTF-8')),
+                },
+                {
+                  validator: (_, value: string) =>
+                    !value || meetsPasswordRequirements(value)
+                      ? Promise.resolve()
+                      : Promise.reject(new Error(PASSWORD_REQUIREMENTS_MESSAGE)),
+                },
+              ]}
             >
               <Input.Password
                 placeholder="Nhập hoặc bấm Tạo ngẫu nhiên"

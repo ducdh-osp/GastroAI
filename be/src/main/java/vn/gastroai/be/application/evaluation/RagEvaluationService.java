@@ -244,10 +244,12 @@ public class RagEvaluationService {
                     log.warn("Vector embedding search unavailable for query '{}', using lexical fallback: {}",
                             bq.query(), ex.getMessage());
                     String msg = ex.getMessage();
-                    if (msg != null && (msg.contains("403") || msg.contains("401") || msg.contains("PERMISSION_DENIED")
+                    if (msg != null && (msg.contains("403") || msg.contains("401") || msg.contains("429")
+                            || msg.contains("500") || msg.contains("503") || msg.contains("PERMISSION_DENIED")
                             || msg.contains("API Key") || msg.contains("ConnectException") || msg.contains("SocketTimeoutException")
-                            || msg.contains("UNAUTHENTICATED") || msg.contains("RESOURCE_EXHAUSTED"))) {
-                        log.info("Disabling subsequent vector embedding attempts for this benchmark run due to auth/network failure");
+                            || msg.contains("UNAUTHENTICATED") || msg.contains("RESOURCE_EXHAUSTED")
+                            || msg.contains("UNAVAILABLE"))) {
+                        log.info("Disabling subsequent vector embedding attempts for this benchmark run due to auth/network/quota failure");
                         vectorServiceDisabled = true;
                     }
                 }
@@ -386,11 +388,17 @@ public class RagEvaluationService {
         return report;
     }
 
-    public synchronized RagEvaluationReport getLatestReport() {
-        if (cachedReport == null) {
-            return evaluate(5);
+    public RagEvaluationReport getLatestReport() {
+        RagEvaluationReport snapshot = cachedReport;
+        if (snapshot != null) {
+            return snapshot;
         }
-        return cachedReport;
+        synchronized (this) {
+            if (cachedReport == null) {
+                return evaluate(5);
+            }
+            return cachedReport;
+        }
     }
 
     private boolean checkRelevance(SimilarChunk chunk, RagBenchmarkQuery query) {
@@ -413,7 +421,8 @@ public class RagEvaluationService {
     boolean hasRealChunksInDb() {
         try {
             Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM chunks c JOIN documents d ON d.id = c.document_id WHERE d.processing_stage = 'DONE'",
+                    "SELECT COUNT(*) FROM chunks c JOIN documents d ON d.id = c.document_id "
+                            + "WHERE d.processing_stage = 'DONE' AND d.content_approved_at IS NOT NULL AND d.unpublished_at IS NULL",
                     Integer.class);
             return count != null && count > 0;
         } catch (Exception e) {
@@ -430,6 +439,8 @@ public class RagEvaluationService {
                 FROM chunks c
                 JOIN documents d ON d.id = c.document_id
                 WHERE d.processing_stage = 'DONE'
+                  AND d.content_approved_at IS NOT NULL
+                  AND d.unpublished_at IS NULL
                   AND (lower(d.title) LIKE ? OR lower(c.content) LIKE ?)
                 ORDER BY distance ASC, c.chunk_index ASC
                 LIMIT ?

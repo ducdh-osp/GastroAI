@@ -19,6 +19,7 @@ import vn.gastroai.be.domain.admin.Admin;
 import vn.gastroai.be.domain.admin.CmsRole;
 import vn.gastroai.be.infrastructure.persistence.mysql.AdminRepository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -121,6 +122,30 @@ class AdminSessionFilterTest {
 
         filter.doFilter(request, response, chain);
 
+        assertNull(seenByNextStep);
+    }
+
+    @Test
+    void adminLockedOrTempLockedAccountLosesAuthenticationImmediately() throws Exception {
+        loggedIn(1L, 0);
+        Admin lockedByAdmin = new Admin();
+        lockedByAdmin.setId(1L);
+        lockedByAdmin.setRole(CmsRole.ADMIN);
+        lockedByAdmin.setSessionVersion(0);
+        lockedByAdmin.setAdminLockedAt(Instant.now());
+        when(adminRepository.findById(1L)).thenReturn(Optional.of(lockedByAdmin));
+
+        filter.doFilter(request, response, chain);
+        assertNull(seenByNextStep);
+
+        Admin tempLocked = new Admin();
+        tempLocked.setId(1L);
+        tempLocked.setRole(CmsRole.ADMIN);
+        tempLocked.setSessionVersion(0);
+        tempLocked.setLockedUntil(Instant.now().plusSeconds(300));
+        when(adminRepository.findById(1L)).thenReturn(Optional.of(tempLocked));
+
+        filter.doFilter(request, response, chain);
         assertNull(seenByNextStep);
     }
 

@@ -12,7 +12,7 @@ import {
   SearchOutlined,
   WarningFilled,
 } from '@ant-design/icons'
-import { Alert, Button, Input, Spin, Tooltip, Typography, message } from 'antd'
+import { Alert, Button, Drawer, Input, Spin, Tooltip, Typography, message } from 'antd'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChatInput } from './ChatInput'
@@ -58,6 +58,7 @@ export function ChatContainer() {
   const [deletingSessionId, setDeletingSessionId] = useState<number | null>(null)
   const [exportingSessionId, setExportingSessionId] = useState<number | null>(null)
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
+  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
 
   // ── Phiên chat hiện tại ──
   const [currentSessionId, setCurrentSessionId] = useState<number | null>(resumeSessionId)
@@ -71,13 +72,22 @@ export function ChatContainer() {
   const abortControllerRef = useRef<AbortController | null>(null)
   const historyRequestSeqRef = useRef(0)
   const hasLoadedSessionsRef = useRef(false)
+  const historyObjectUrlsRef = useRef<string[]>([])
+  const searchQueryRef = useRef('')
+  searchQueryRef.current = searchQuery
+
+  const revokeHistoryObjectUrls = useCallback(() => {
+    historyObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
+    historyObjectUrlsRef.current = []
+  }, [])
 
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort()
       historyRequestSeqRef.current += 1
+      revokeHistoryObjectUrls()
     }
-  }, [])
+  }, [revokeHistoryObjectUrls])
 
   const fetchSessions = useCallback(async (showSpinner = false, query?: string) => {
     if (showSpinner) setLoadingSessions(true)
@@ -123,8 +133,13 @@ export function ChatContainer() {
           attachments: await loadAttachmentsForDisplay(item.attachments).catch(() => []),
         })),
       )
+      const createdUrls = mapped.flatMap((m) => (m.attachments ?? []).map((a) => a.url).filter(Boolean))
       if (seq === historyRequestSeqRef.current) {
+        revokeHistoryObjectUrls()
+        historyObjectUrlsRef.current = createdUrls
         setMessages(mapped)
+      } else {
+        createdUrls.forEach((url) => URL.revokeObjectURL(url))
       }
     } catch (error: unknown) {
       if (seq === historyRequestSeqRef.current) {
@@ -154,11 +169,13 @@ export function ChatContainer() {
   }, [])
 
   function handleSelectSession(session: ChatSessionSummary) {
+    setMobileHistoryOpen(false)
     if (session.id === currentSessionId && messages.length > 0 && !networkError) {
       return
     }
     abortControllerRef.current?.abort()
     setIsReplying(false)
+    revokeHistoryObjectUrls()
     setCurrentSessionId(session.id)
     setActiveSessionTitle(session.title)
     setMessages([])
@@ -166,10 +183,12 @@ export function ChatContainer() {
   }
 
   function handleNewChat() {
+    setMobileHistoryOpen(false)
     abortControllerRef.current?.abort()
     historyRequestSeqRef.current += 1
     setIsReplying(false)
     setIsLoadingHistory(false)
+    revokeHistoryObjectUrls()
     setCurrentSessionId(null)
     setActiveSessionTitle(null)
     setMessages([])
@@ -291,7 +310,7 @@ export function ChatContainer() {
               }
             }
             updateMessage(patientMessage.id, { status: 'sent' })
-            void fetchSessions(false)
+            void fetchSessions(false, searchQueryRef.current)
           },
           onError: (msg) => {
             setMessages((current) => current.filter((item) => item.id !== assistantMessageId))
@@ -302,7 +321,9 @@ export function ChatContainer() {
         abortController.signal,
       )
     } finally {
-      setIsReplying(false)
+      if (abortControllerRef.current === abortController) {
+        setIsReplying(false)
+      }
     }
   }
 
@@ -389,7 +410,7 @@ export function ChatContainer() {
             <div className="p-3">
               <Alert
                 type="error"
-                message={sessionsError}
+                title={sessionsError}
                 showIcon
                 action={
                   <Button size="small" type="link" onClick={() => void fetchSessions(true)}>
@@ -445,10 +466,32 @@ export function ChatContainer() {
         </aside>
       )}
 
+      {/* Thanh lịch sử phiên chat trên Mobile / Tablet */}
+      <Drawer
+        placement="left"
+        title="Lịch sử trò chuyện"
+        open={mobileHistoryOpen}
+        onClose={() => setMobileHistoryOpen(false)}
+        size={320}
+        styles={{ body: { padding: 0 } }}
+        className="lg:hidden"
+      >
+        {renderHistoryContent(false)}
+      </Drawer>
+
       {/* Vùng tư vấn AI chính bên phải */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f7faf9] dark:bg-[#0a0a0a]">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 dark:border-white/10 dark:bg-neutral-900">
           <div className="flex min-w-0 items-center gap-3">
+            <Tooltip title="Mở thanh lịch sử">
+              <Button
+                type="text"
+                icon={<MenuUnfoldOutlined />}
+                aria-label="Mở thanh lịch sử"
+                className="lg:hidden"
+                onClick={() => setMobileHistoryOpen(true)}
+              />
+            </Tooltip>
             {historyCollapsed && (
               <Tooltip title="Mở thanh lịch sử">
                 <Button
@@ -516,7 +559,7 @@ export function ChatContainer() {
             <Alert
               type="error"
               showIcon
-              message={networkError}
+              title={networkError}
               action={
                 <Button type="link" size="small" icon={<ReloadOutlined />} onClick={() => setNetworkError(null)}>
                   Đóng

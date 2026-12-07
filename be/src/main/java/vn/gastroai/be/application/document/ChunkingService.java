@@ -102,9 +102,9 @@ public class ChunkingService {
         for (String raw : text.split("\n")) {
             String line = raw.strip();
 
-            boolean fontHeading = line.startsWith(FONT_HEADING_MARKER.strip());
+            boolean fontHeading = line.startsWith(FONT_HEADING_MARKER);
             if (fontHeading) {
-                line = line.substring(FONT_HEADING_MARKER.strip().length()).strip();
+                line = line.substring(FONT_HEADING_MARKER.length()).strip();
             }
 
             if (line.isEmpty() || TOC_LINE.matcher(line).matches()) {

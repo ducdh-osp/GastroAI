@@ -31,7 +31,7 @@ import {
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   createCmsFaq,
   deleteCmsFaq,
@@ -87,8 +87,10 @@ export default function CmsFaqPage() {
 
   // Bộ lọc
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined)
   const [selectedPublished, setSelectedPublished] = useState<boolean | undefined>(undefined)
+  const loadRequestIdRef = useRef(0)
 
   // Danh sách chủ đề dùng chung từ bảng article_topics (SCR-AD-10, SCR-AD-12)
   const [categoryOptions, setCategoryOptions] = useState<string[]>([])
@@ -121,24 +123,38 @@ export default function CmsFaqPage() {
     }
   }, [])
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim())
+    }, search.trim() ? 250 : 0)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
   const loadData = useCallback(async () => {
+    const reqId = ++loadRequestIdRef.current
     setLoading(true)
     try {
       const res = await listCmsFaqs({
-        q: search.trim() || undefined,
+        q: debouncedSearch || undefined,
         category: selectedCategory,
         published: selectedPublished,
         page,
         size: pageSize,
       })
-      setItems(res.items)
-      setTotal(res.total)
+      if (reqId === loadRequestIdRef.current) {
+        setItems(res.items)
+        setTotal(res.total)
+      }
     } catch {
-      message.error('Không thể tải danh sách câu hỏi thường gặp')
+      if (reqId === loadRequestIdRef.current) {
+        message.error('Không thể tải danh sách câu hỏi thường gặp')
+      }
     } finally {
-      setLoading(false)
+      if (reqId === loadRequestIdRef.current) {
+        setLoading(false)
+      }
     }
-  }, [search, selectedCategory, selectedPublished, page, pageSize])
+  }, [debouncedSearch, selectedCategory, selectedPublished, page, pageSize])
 
   useEffect(() => {
     loadCategories()
@@ -411,39 +427,47 @@ export default function CmsFaqPage() {
       key: 'actions',
       width: 110,
       align: 'center',
-      render: (_, record) => (
-        <Space size="small">
-          <Button
-            type="text"
-            size="small"
-            icon={<EyeOutlined />}
-            title="Xem chi tiết"
-            onClick={() => setDetailItem(record)}
-          />
-          <Button
-            type="text"
-            size="small"
-            icon={<EditOutlined />}
-            className="text-blue-600 hover:text-blue-700"
-            onClick={() => handleOpenEdit(record)}
-          />
-          <Popconfirm
-            title="Xóa câu hỏi này?"
-            description="Câu hỏi sẽ bị xóa vĩnh viễn khỏi hệ thống."
-            okText="Xóa"
-            cancelText="Hủy"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => handleDelete(record)}
-          >
+      render: (_, record) => {
+        const lockedForAuthor = !canApprove && record.published
+        return (
+          <Space size="small">
             <Button
               type="text"
               size="small"
-              danger
-              icon={<DeleteOutlined />}
+              icon={<EyeOutlined />}
+              title="Xem chi tiết"
+              onClick={() => setDetailItem(record)}
             />
-          </Popconfirm>
-        </Space>
-      ),
+            <Button
+              type="text"
+              size="small"
+              icon={<EditOutlined />}
+              className="text-blue-600 hover:text-blue-700"
+              disabled={lockedForAuthor}
+              title={lockedForAuthor ? 'Cộng tác viên không thể sửa FAQ đã xuất bản' : 'Chỉnh sửa'}
+              onClick={() => handleOpenEdit(record)}
+            />
+            <Popconfirm
+              title="Xóa câu hỏi này?"
+              description="Câu hỏi sẽ bị xóa vĩnh viễn khỏi hệ thống."
+              okText="Xóa"
+              cancelText="Hủy"
+              okButtonProps={{ danger: true }}
+              disabled={lockedForAuthor}
+              onConfirm={() => handleDelete(record)}
+            >
+              <Button
+                type="text"
+                size="small"
+                danger
+                disabled={lockedForAuthor}
+                title={lockedForAuthor ? 'Cộng tác viên không thể xóa FAQ đã xuất bản' : 'Xóa'}
+                icon={<DeleteOutlined />}
+              />
+            </Popconfirm>
+          </Space>
+        )
+      },
     },
   ]
 
@@ -478,14 +502,20 @@ export default function CmsFaqPage() {
             placeholder="Tìm kiếm theo câu hỏi hoặc câu trả lời..."
             prefix={<SearchOutlined className="text-slate-400 dark:text-white" />}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setPage(0)
+              setSearch(e.target.value)
+            }}
             allowClear
             className="w-72"
           />
           <Select
             placeholder="Chủ đề / Danh mục"
             value={selectedCategory}
-            onChange={setSelectedCategory}
+            onChange={(value) => {
+              setPage(0)
+              setSelectedCategory(value)
+            }}
             allowClear
             className="w-56"
             options={[
@@ -496,7 +526,10 @@ export default function CmsFaqPage() {
           <Select
             placeholder="Trạng thái"
             value={selectedPublished}
-            onChange={setSelectedPublished}
+            onChange={(value) => {
+              setPage(0)
+              setSelectedPublished(value)
+            }}
             allowClear
             className="w-44"
             options={[
@@ -509,6 +542,7 @@ export default function CmsFaqPage() {
             <Button
               type="link"
               onClick={() => {
+                setPage(0)
                 setSearch('')
                 setSelectedCategory(undefined)
                 setSelectedPublished(undefined)
@@ -792,7 +826,7 @@ export default function CmsFaqPage() {
               type="warning"
               showIcon
               className="mb-4!"
-              message="Nội dung này sẽ hiển thị cho bệnh nhân"
+              title="Nội dung này sẽ hiển thị cho bệnh nhân"
               description="Chỉ duyệt khi Biên tập chuyên môn y khoa đã đối chiếu câu trả lời với tài liệu y khoa đã công bố (phác đồ, hướng dẫn điều trị chính thức). Nội dung này không phải thẩm định của bác sĩ hành nghề."
             />
             <Paragraph className="!mb-2 font-semibold text-slate-800 dark:text-white">{reviewItem.question}</Paragraph>
