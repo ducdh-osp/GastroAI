@@ -39,6 +39,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -195,6 +197,99 @@ class ChatControllerStreamingTest {
         }
 
         verify(attachmentProcessor, timeout(2000)).discard(eq(processed.attachments()));
+    }
+
+    // BUG-06: FE luon gui "Accept: text/event-stream" (chat.ts). Loi validation van phai tra
+    // JSON co message tieng Viet, khong duoc tra 400 body rong.
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void streamMessageReturnsJsonErrorWhenContentIsBlank() throws Exception {
+        mockMvc.perform(post("/api/v1/chat/messages/stream")
+                        .with(csrf())
+                        .accept(MediaType.TEXT_EVENT_STREAM)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").value("Vui lòng nhập nội dung tin nhắn"));
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void streamMessageReturnsJsonErrorWhenContentIsTooLong() throws Exception {
+        String tooLong = "a".repeat(1001);
+        mockMvc.perform(post("/api/v1/chat/messages/stream")
+                        .with(csrf())
+                        .accept(MediaType.TEXT_EVENT_STREAM)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"" + tooLong + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").value("Nội dung tối đa 1000 ký tự"));
+    }
+
+    // Goi khong kem Accept (hoac */*) cung nhan cung cau loi, khong co tien to "content:".
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void streamMessageReturnsSameJsonErrorWithoutAcceptHeader() throws Exception {
+        mockMvc.perform(post("/api/v1/chat/messages/stream")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").value("Vui lòng nhập nội dung tin nhắn"));
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void streamMessageWithAttachmentsReturnsJsonErrorWhenContentIsBlank() throws Exception {
+        mockMvc.perform(multipart("/api/v1/chat/messages/stream-with-attachments")
+                        .file(new MockMultipartFile("request", "", "application/json",
+                                "{\"content\":\"\"}".getBytes()))
+                        .with(csrf())
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").value("Vui lòng nhập nội dung tin nhắn"));
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void streamMessageWithAttachmentsReturnsJsonErrorWhenFileRejected() throws Exception {
+        when(attachmentProcessor.process(any()))
+                .thenThrow(new IllegalArgumentException("File dinh kem khong dung dinh dang"));
+
+        mockMvc.perform(multipart("/api/v1/chat/messages/stream-with-attachments")
+                        .file(new MockMultipartFile("files", "a.exe", "application/octet-stream", new byte[]{1}))
+                        .file(new MockMultipartFile("request", "", "application/json",
+                                "{\"content\":\"Xem giup file nay\"}".getBytes()))
+                        .with(csrf())
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").value("File dinh kem khong dung dinh dang"));
+    }
+
+    // Bo produces khong duoc lam mat Content-Type cua luong SSE thanh cong.
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void streamMessageStillRespondsAsEventStream() throws Exception {
+        stubStreamAnswer(false, List.of());
+        when(chatHistoryService.saveExchange(anyLong(), any(), anyString(), any(), anyBoolean(), any()))
+                .thenReturn(new ChatHistoryService.SavedExchange(5L, 8L, 9L));
+
+        MvcResult mvcResult = mockMvc.perform(post("/api/v1/chat/messages/stream")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.TEXT_EVENT_STREAM)
+                        .content("{\"content\":\"Toi bi day hoi\"}"))
+                .andExpect(request().asyncStarted())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM))
+                .andReturn();
+
+        mvcResult.getAsyncResult();
+        mockMvc.perform(asyncDispatch(mvcResult)).andExpect(status().isOk());
     }
 
     private void stubStreamAnswer(boolean emergency, List<String> matchedGroups) {

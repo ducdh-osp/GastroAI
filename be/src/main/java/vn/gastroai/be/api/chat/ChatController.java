@@ -233,7 +233,9 @@ public class ChatController {
      * Streaming câu trả lời từ Gemini thông qua SSE. Tin nhắn KHÔNG có file đính kèm - có
      * đính kèm thì gọi /messages/stream-with-attachments.
      */
-    @PostMapping(value = "/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    // Khong khai bao produces = text/event-stream: SseEmitter tu dat Content-Type khi stream.
+    // Neu khai bao, loi validation (400) khong ghi duoc body JSON -> FE nhan body rong (BUG-06).
+    @PostMapping(value = "/messages/stream")
     public SseEmitter streamMessage(
             @Valid @RequestBody ChatMessageRequest request,
             Authentication authentication,
@@ -257,8 +259,7 @@ public class ChatController {
      * da bi xoa mat.
      */
     @PostMapping(value = "/messages/stream-with-attachments",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
-            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SseEmitter streamMessageWithAttachments(
             @Valid @RequestPart("request") ChatMessageRequest request,
             @RequestPart(value = "files", required = false) List<MultipartFile> files,
