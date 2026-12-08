@@ -243,7 +243,7 @@ export function BristolJournalTab({
                             </Tag>
                           </div>
                           <Text className="block">{BRISTOL_TYPE_LABELS[log.bristolType] ?? `Loại ${log.bristolType}`}</Text>
-                          {log.notes && (
+                          {log.notes?.trim() && (
                             <div className="mt-1 flex items-start gap-1.5 text-sm">
                               <FileTextOutlined className="mt-1 text-slate-400" />
                               <Text type="secondary">{log.notes}</Text>

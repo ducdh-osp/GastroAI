@@ -316,7 +316,7 @@ export function FoodDiaryJournalTab({
                               <Title level={5} className="m-0!">{entry.description}</Title>
                               <Tag color={mealMeta.color} className="m-0 hidden sm:inline-block">{mealMeta.label}</Tag>
                             </div>
-                            {entry.symptomsAfterMeal ? (
+                            {entry.symptomsAfterMeal?.trim() ? (
                               <div className="mb-1 text-sm text-orange-700 dark:text-orange-300">
                                 <Text strong>Triệu chứng: </Text>
                                 {entry.symptomsAfterMeal}
@@ -325,7 +325,7 @@ export function FoodDiaryJournalTab({
                             ) : (
                               <Text type="secondary" className="mb-1 block text-sm">Không ghi nhận triệu chứng sau ăn</Text>
                             )}
-                            {entry.notes && (
+                            {entry.notes?.trim() && (
                               <div className="flex items-start gap-1.5 text-sm">
                                 <FileTextOutlined className="mt-1 text-slate-400" />
                                 <Text type="secondary">{entry.notes}</Text>
