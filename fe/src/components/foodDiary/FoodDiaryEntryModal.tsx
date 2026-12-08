@@ -50,9 +50,9 @@ export function FoodDiaryEntryModal({ open, entry, saving, onCancel, onSubmit }:
         eatenAt: values.eatenAt.toISOString(),
         description: values.description.trim(),
         mealType: values.mealType,
-        symptomsAfterMeal: values.symptomsAfterMeal || null,
+        symptomsAfterMeal: values.symptomsAfterMeal?.trim() || null,
         symptomOnsetMinutes: values.symptomOnsetMinutes ?? null,
-        notes: values.notes || null,
+        notes: values.notes?.trim() || null,
       })
     })
   }
