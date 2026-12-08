@@ -1,12 +1,14 @@
 import { Alert, Button, Input, Spin, Typography } from 'antd'
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { resendVerification, verifyEmailOnce } from '../../api/auth'
 import { AuthShell } from '../../components/auth/AuthShell'
 
 const { Text } = Typography
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function VerifyEmailPage() {
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token') ?? ''
   const [state, setState] = useState<'loading' | 'success' | 'error'>(token ? 'loading' : 'error')
@@ -44,6 +46,10 @@ export default function VerifyEmailPage() {
       setResendError('Vui lòng nhập email đã đăng ký.')
       return
     }
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setResendError('Định dạng email chưa hợp lệ.')
+      return
+    }
     setResending(true)
     setResendNotice(null)
     setResendError(null)
@@ -70,12 +76,14 @@ export default function VerifyEmailPage() {
           <Alert type={state === 'success' ? 'success' : 'error'} title={message} showIcon className="text-left" />
         )}
         {state === 'success' && (
-          <Button type="primary" className="self-center" href="/login">Đến trang đăng nhập</Button>
+          <Button type="primary" className="self-center" onClick={() => navigate('/login')}>Đến trang đăng nhập</Button>
         )}
         {state === 'error' && (
           <div className="flex flex-col gap-3 text-left">
             <Text type="secondary">Nhập email đã đăng ký để yêu cầu gửi lại link xác thực.</Text>
             <Input
+              id="resend-email"
+              name="email"
               type="email"
               autoComplete="email"
               value={email}
@@ -86,8 +94,8 @@ export default function VerifyEmailPage() {
             <Button type="primary" block loading={resending} onClick={() => void onResendVerification()}>
               Gửi lại email xác thực
             </Button>
-            {resendNotice && <Alert type="info" showIcon message={resendNotice} />}
-            {resendError && <Alert type="error" showIcon message={resendError} />}
+            {resendNotice && <Alert type="info" showIcon title={resendNotice} />}
+            {resendError && <Alert type="error" showIcon title={resendError} />}
             <div className="text-center">
               <Text type="secondary">Hoặc </Text>
               <Link to="/login" className="text-teal-700 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300">quay lại đăng nhập</Link>

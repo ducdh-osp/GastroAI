@@ -281,8 +281,18 @@ export default function SymptomAssessmentPage() {
     containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  function goBack() {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) {
+      navigate(-1)
+    } else {
+      navigate('/chat')
+    }
+  }
+
   const warningSet = new Set(answers.warningSigns ?? [])
   const emergencySelected = emergencyWarningOptions.some((option) => warningSet.has(option.value))
+  const isEmergencyShortcut = result?.id === 0
   const careAdvice = result
     ? (getCareAdvice(result.careRecommendation) ?? {
       type: 'info' as const,
@@ -290,7 +300,7 @@ export default function SymptomAssessmentPage() {
       description: 'Hãy liên hệ cơ sở y tế để được tư vấn chi tiết hơn nếu triệu chứng tiếp diễn.',
     })
     : null
-  const titleForSeverity = answers.reportedSeverity ? severityLabels[answers.reportedSeverity] : 'Chưa chọn'
+  const titleForSeverity = answers.reportedSeverity ? severityLabels[answers.reportedSeverity] : null
 
   return (
     <AppShell fixedViewport>
@@ -301,7 +311,7 @@ export default function SymptomAssessmentPage() {
             <Title level={2} className="mb-1! mt-1!">Đánh giá triệu chứng</Title>
             <Text type="secondary">Trả lời các câu hỏi để nhận hướng dẫn tham khảo.</Text>
           </div>
-          <Button icon={<ArrowLeftOutlined />} size="middle" className="!rounded-lg" onClick={() => navigate(-1)}>Quay lại tư vấn</Button>
+          <Button icon={<ArrowLeftOutlined />} size="middle" className="!rounded-lg" onClick={goBack}>Quay lại tư vấn</Button>
         </div>
 
         <Alert
@@ -339,7 +349,7 @@ export default function SymptomAssessmentPage() {
               <Alert
                 type={result.emergency ? 'error' : careAdvice.type}
                 showIcon
-                message={careAdvice.title}
+                title={careAdvice.title}
                 description={
                   result.emergency ? (
                     <span>
@@ -357,12 +367,24 @@ export default function SymptomAssessmentPage() {
 
             <Card title="Tóm tắt câu trả lời" className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
               <dl className="grid gap-4 sm:grid-cols-2">
-                <div><dt className="text-xs text-slate-500 dark:text-white">Triệu chứng chính</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{symptomLabel(answers.primarySymptom)}{answers.primarySymptomDetail ? `: ${answers.primarySymptomDetail}` : ''}</dd></div>
-                <div><dt className="text-xs text-slate-500 dark:text-white">Thời gian</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{durationLabel(answers.duration)}</dd></div>
-                <div><dt className="text-xs text-slate-500 dark:text-white">Đối tượng</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{groupLabel(answers.patientGroup)}</dd></div>
-                <div><dt className="text-xs text-slate-500 dark:text-white">Mức độ tự đánh giá</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{titleForSeverity}</dd></div>
-                <div><dt className="text-xs text-slate-500 dark:text-white">Ảnh hưởng sinh hoạt</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{activityImpactLabel(answers.activityImpact)}</dd></div>
-                <div><dt className="text-xs text-slate-500 dark:text-white">Diễn tiến</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{progressionLabel(answers.progression)}</dd></div>
+                {answers.primarySymptom && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Triệu chứng chính</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{symptomLabel(answers.primarySymptom)}{answers.primarySymptomDetail ? `: ${answers.primarySymptomDetail}` : ''}</dd></div>
+                )}
+                {answers.duration && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Thời gian</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{durationLabel(answers.duration)}</dd></div>
+                )}
+                {answers.patientGroup && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Đối tượng</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{groupLabel(answers.patientGroup)}</dd></div>
+                )}
+                {titleForSeverity && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Mức độ tự đánh giá</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{titleForSeverity}</dd></div>
+                )}
+                {answers.activityImpact && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Ảnh hưởng sinh hoạt</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{activityImpactLabel(answers.activityImpact)}</dd></div>
+                )}
+                {answers.progression && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Diễn tiến</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{progressionLabel(answers.progression)}</dd></div>
+                )}
                 <div className="sm:col-span-2">
                   <dt className="text-xs text-slate-500 dark:text-white">Dấu hiệu đã chọn</dt>
                   <dd className="mb-0 mt-1 text-slate-800 dark:text-white">
@@ -370,6 +392,11 @@ export default function SymptomAssessmentPage() {
                   </dd>
                 </div>
               </dl>
+              {isEmergencyShortcut && (
+                <p className="mb-0 mt-3 text-xs text-amber-700 dark:text-amber-300">
+                  Bạn đã chọn xem hướng dẫn cấp cứu ngay và bỏ qua các bước khai báo chi tiết (bản xem nhanh này chưa được lưu vào hồ sơ).
+                </p>
+              )}
               {result.reasonCodes.length > 0 && (
                 <div className="mt-4 border-t border-slate-100 dark:border-white/10 pt-3">
                   <Text strong>Vì sao có kết quả này</Text>
@@ -384,19 +411,19 @@ export default function SymptomAssessmentPage() {
             </Card>
 
             <div className="flex flex-wrap justify-end gap-3.5 pt-2">
-              <Button size="middle" className="!h-10 !rounded-lg !px-5 font-medium" onClick={() => navigate(-1)}>Quay lại</Button>
+              <Button size="middle" className="!h-10 !rounded-lg !px-5 font-medium" onClick={goBack}>Quay lại</Button>
               <Button size="middle" className="!h-10 !rounded-lg !px-5 font-medium" icon={<HeartOutlined />} onClick={restart}>Đánh giá mới</Button>
               <Button
                 type="primary"
                 size="middle"
                 className="!h-10 !rounded-lg !px-6 font-medium shadow-xs"
-                onClick={() =>
-                  navigate('/chat', {
-                    state: {
-                      initialQuestion: `Tôi vừa sàng lọc triệu chứng "${symptomLabel(answers.primarySymptom)}" (kéo dài: ${durationLabel(answers.duration)}, mức độ: ${severityLabels[result.severityLevel]}, khuyến nghị: ${careAdvice.title}). Hãy tư vấn thêm giúp tôi về kết quả này.`,
-                    },
-                  })
-                }
+                onClick={() => {
+                  const selectedWarnings = [...warningSet].map(warningLabel)
+                  const initialQuestion = isEmergencyShortcut
+                    ? `Tôi vừa sàng lọc triệu chứng và phát hiện dấu hiệu cảnh báo khẩn cấp (${selectedWarnings.length ? selectedWarnings.join(', ') : 'cần trợ giúp khẩn cấp'} — khuyến nghị: ${careAdvice.title}). Trong lúc chờ liên hệ cấp cứu hoặc đến cơ sở y tế, tôi cần lưu ý gì?`
+                    : `Tôi vừa sàng lọc triệu chứng "${symptomLabel(answers.primarySymptom)}"${answers.duration ? ` (kéo dài: ${durationLabel(answers.duration)}, mức độ: ${severityLabels[result.severityLevel]}, khuyến nghị: ${careAdvice.title})` : ` (mức độ: ${severityLabels[result.severityLevel]}, khuyến nghị: ${careAdvice.title})`}. Hãy tư vấn thêm giúp tôi về kết quả này.`
+                  navigate('/chat', { state: { initialQuestion } })
+                }}
               >
                 Trò chuyện thêm với AI về kết quả này
               </Button>

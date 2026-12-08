@@ -55,8 +55,30 @@ public class FaqAdminController {
     }
 
     @PostMapping
-    public ResponseEntity<CmsFaqResponse> create(@Valid @RequestBody CmsFaqRequest request) {
-        CmsFaqResponse created = faqAdminService.create(request);
+    public ResponseEntity<CmsFaqResponse> create(
+            @Valid @RequestBody CmsFaqRequest request,
+            Authentication authentication) {
+        boolean hasReviewerInput = request.medicalReviewer() != null && !request.medicalReviewer().isBlank();
+        if (!canApproveContent(authentication)
+                && (hasReviewerInput || Boolean.TRUE.equals(request.published()))) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Tài khoản biên soạn không có quyền duyệt hoặc xuất bản FAQ");
+        }
+        CmsFaqRequest effective = request;
+        if (hasReviewerInput) {
+            String boundReviewer = resolveAuthenticatedReviewer(authentication, request.medicalReviewer());
+            effective = new CmsFaqRequest(
+                    request.question(),
+                    request.answer(),
+                    request.category(),
+                    request.sortOrder(),
+                    request.published(),
+                    boundReviewer,
+                    request.version()
+            );
+        }
+        CmsFaqResponse created = faqAdminService.create(effective);
         auditLogService.record(AuditAction.CONTENT_CREATE, TARGET, created.id(),
                 quote(created.question()) + (created.published() ? " · đăng ngay" : " · bản nháp"));
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
@@ -71,10 +93,12 @@ public class FaqAdminController {
         CmsFaqResponse before = faqAdminService.get(id);
         boolean hasReviewerInput = request.medicalReviewer() != null && !request.medicalReviewer().isBlank();
         if (!canApproveContent(authentication)
-                && (hasReviewerInput || (!before.published() && Boolean.TRUE.equals(request.published())))) {
+                && (before.published() || hasReviewerInput || Boolean.TRUE.equals(request.published()))) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Tài khoản biên soạn không có quyền duyệt hoặc xuất bản FAQ");
+                    before.published()
+                            ? "Tài khoản biên soạn không có quyền chỉnh sửa FAQ đã xuất bản"
+                            : "Tài khoản biên soạn không có quyền duyệt hoặc xuất bản FAQ");
         }
 
         CmsFaqRequest effective = request;
@@ -145,8 +169,13 @@ public class FaqAdminController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
+    public ResponseEntity<Void> delete(@PathVariable Long id, Authentication authentication) {
         CmsFaqResponse before = faqAdminService.get(id);
+        if (!canApproveContent(authentication) && before.published()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Tài khoản biên soạn không có quyền xóa FAQ đã xuất bản");
+        }
         faqAdminService.delete(id);
         auditLogService.record(AuditAction.CONTENT_DELETE, TARGET, id, quote(before.question()));
         return ResponseEntity.noContent().build();

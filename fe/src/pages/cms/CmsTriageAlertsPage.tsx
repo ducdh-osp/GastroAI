@@ -35,7 +35,7 @@ const PAGE_SIZE = 20
 /** SCR-AD-13: 3 tab, "Cần can thiệp" đầu tiên - đó là toàn bộ việc Admin phải làm. */
 type TabView = Extract<TriageAlertView, 'INTERVENTION' | 'AUTO' | 'CLOSED'>
 
-const CLAIMER_TYPE_LABELS: Record<string, string> = { ADMIN: 'Admin', DOCTOR: 'Bác sĩ' }
+const CLAIMER_TYPE_LABELS: Record<string, string> = { ADMIN: 'Admin' }
 
 interface OpenCounts {
   intervention: number
@@ -355,7 +355,7 @@ function StatusCell({ alert, now }: { alert: TriageAlert; now: number }) {
       </div>
       <Text type="secondary" className="text-xs tabular-nums">
         {alert.claimedById !== null
-          ? `${CLAIMER_TYPE_LABELS[alert.claimedByType ?? ''] ?? alert.claimedByType} #${alert.claimedById} đang liên hệ`
+          ? `${alert.claimedByName || `${CLAIMER_TYPE_LABELS[alert.claimedByType ?? ''] ?? alert.claimedByType} #${alert.claimedById}`} đang liên hệ`
           : alert.acknowledgedAt
             ? 'Đã có Admin xử lý'
             : failsafeIn !== null

@@ -276,6 +276,30 @@ class KnowledgeArticleAdminControllerTest {
     }
 
     @Test
+    @WithMockUser(username = "9", roles = "CONTENT_AUTHOR")
+    void updateOrDeletePublishedArticleForbiddenForContentAuthor() throws Exception {
+        CmsArticleRequest req = new CmsArticleRequest(
+                "Tiêu đề sửa", null, "Tóm tắt sửa", "Dạ dày",
+                "Nội dung sửa", "Nguồn", "https://example.com/updated", null,
+                false, null, 5, 0L
+        );
+        when(service.getById(1L)).thenReturn(sampleDetail(1L, "Đã xuất bản", true));
+
+        mockMvc.perform(put("/api/v1/cms/articles/1")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/cms/articles/1").with(csrf()))
+                .andExpect(status().isForbidden());
+
+        verify(service, never()).update(any(), any());
+        verify(service, never()).delete(any());
+        verify(auditLogService, never()).record(any(), any(), any(), any());
+    }
+
+    @Test
     @WithMockUser(username = "8", roles = "CONTENT_EDITOR")
     void unpublishIsAuditedAsUnpublish() throws Exception {
         CmsArticlePublishRequest unpublishReq = new CmsArticlePublishRequest(false, null, 0L);

@@ -38,13 +38,40 @@ class RestoreServiceTest {
     }
 
     @Test
-    void restoreAllDoesNothingAndReturnsOkWhenNoBackupFilesExist(@TempDir Path backupDir) {
+    void restoreAllFailsAndTouchesNothingWhenNoBackupFilesExist(@TempDir Path backupDir) {
         RestoreService service = new RestoreService(backupProperties(backupDir), processExecutor);
 
         RestoreResult result = service.restoreAll();
 
-        assertTrue(result.postgresOk());
-        assertTrue(result.mysqlOk());
+        assertFalse(result.postgresOk());
+        assertFalse(result.mysqlOk());
+        assertFalse(result.allOk());
+        assertTrue(result.postgresError().contains("Không tìm thấy bản sao lưu PostgreSQL"));
+        assertTrue(result.mysqlError().contains("Không tìm thấy bản sao lưu MySQL"));
+        verify(processExecutor, never()).run(any(), anyString(), any());
+    }
+
+    @Test
+    void restoreAllRestoresNeitherDatabaseWhenOnlyPostgresBackupExists(@TempDir Path backupDir) throws IOException {
+        Files.writeString(backupDir.resolve("postgres_20260301_000000.sql"), "-- ok");
+        RestoreService service = new RestoreService(backupProperties(backupDir), processExecutor);
+
+        RestoreResult result = service.restoreAll();
+
+        assertFalse(result.postgresOk());
+        assertFalse(result.mysqlOk());
+        assertTrue(result.mysqlError().contains("Không tìm thấy bản sao lưu MySQL"));
+        verify(processExecutor, never()).run(any(), anyString(), any());
+    }
+
+    @Test
+    void restoreAllFailsWhenBackupDirectoryDoesNotExist(@TempDir Path tempDir) {
+        RestoreService service = new RestoreService(backupProperties(tempDir.resolve("khong-co")), processExecutor);
+
+        RestoreResult result = service.restoreAll();
+
+        assertFalse(result.allOk());
+        assertTrue(result.postgresError().contains("Không đọc được thư mục sao lưu"));
         verify(processExecutor, never()).run(any(), anyString(), any());
     }
 
@@ -52,6 +79,7 @@ class RestoreServiceTest {
     void restoreAllPicksLatestPostgresBackupAndBuildsCorrectCommand(@TempDir Path backupDir) throws IOException {
         Files.writeString(backupDir.resolve("postgres_20260101_000000.sql"), "-- cu");
         Files.writeString(backupDir.resolve("postgres_20260301_000000.sql"), "-- moi");
+        Files.writeString(backupDir.resolve("mysql_20260301_000000.sql"), "-- moi");
         RestoreService service = new RestoreService(backupProperties(backupDir), processExecutor);
 
         service.restoreAll();
@@ -79,6 +107,7 @@ class RestoreServiceTest {
                 "CREATE TABLE documents (id bigint);",
                 "INSERT INTO documents VALUES (1);");
         Files.writeString(backupDir.resolve("postgres_20260301_000000.sql"), backupContent);
+        Files.writeString(backupDir.resolve("mysql_20260301_000000.sql"), "-- ok");
 
         // Phai doc noi dung file tam NGAY trong thenAnswer, vi RestoreService xoa file tam o
         // finally ngay sau khi processExecutor.run(...) tra ve - doc sau do se khong con gi.
@@ -109,6 +138,7 @@ class RestoreServiceTest {
 
     @Test
     void restoreAllSendsMysqlBackupFileContentThroughStdin(@TempDir Path backupDir) throws IOException {
+        Files.writeString(backupDir.resolve("postgres_20260301_000000.sql"), "-- ok");
         Files.writeString(backupDir.resolve("mysql_20260301_000000.sql"), "INSERT INTO x VALUES (1);");
         RestoreService service = new RestoreService(backupProperties(backupDir), processExecutor);
 

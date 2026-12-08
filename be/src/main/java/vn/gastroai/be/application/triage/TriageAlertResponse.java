@@ -36,5 +36,7 @@ public record TriageAlertResponse(
         Instant failsafeAt,
         /** SAFE / NEED_HELP - cau tra loi cua benh nhan cho "Ban co on khong?". */
         String patientResponse,
-        Instant patientRespondedAt) {
+        Instant patientRespondedAt,
+        /** Họ tên người đang liên hệ (nhân sự CMS); null nếu chưa ai nhận hoặc không tra được. */
+        String claimedByName) {
 }

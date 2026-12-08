@@ -7,7 +7,7 @@ import {
   KeyOutlined,
   LogoutOutlined,
 } from '@ant-design/icons'
-import { Badge, Dropdown, notification, Switch } from 'antd'
+import { Badge, Dropdown, message, Modal, notification, Switch } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '../brand/Logo'
@@ -19,6 +19,7 @@ import { getUnreadNotificationCount } from '../../api/notifications'
 import { useNotificationSocket } from '../../hooks/useNotificationSocket'
 import { listTriageAlerts } from '../../api/cmsTriage'
 import { useTriageAlertSocket, type TriageAlertStatusChangedSocketEvent } from '../../hooks/useTriageAlertSocket'
+import { takeCmsFlash } from '../../lib/cmsFlash'
 
 /** Phòng khi mất kết nối socket: vẫn tự cập nhật số ca cần can thiệp sau mỗi khoảng này. */
 const TRIAGE_COUNT_POLL_MS = 60_000
@@ -47,6 +48,22 @@ export function CmsHeader() {
   const { mode, toggle: toggleTheme } = useTheme()
   const [unreadCount, setUnreadCount] = useState(0)
   const navGroups = filterCmsNavGroups(user?.userType)
+
+  // Xác nhận nhẹ trước khi đăng xuất, tránh bấm nhầm (01-XacThuc-TaiKhoan/00-TongQuan.md §3 mục 5).
+  const confirmLogout = () => {
+    Modal.confirm({
+      title: 'Bạn có chắc muốn đăng xuất?',
+      okText: 'Đăng xuất',
+      okButtonProps: { danger: true },
+      cancelText: 'Huỷ',
+      onOk: logout,
+    })
+  }
+
+  useEffect(() => {
+    const flash = takeCmsFlash()
+    if (flash) void message.warning(flash)
+  }, [location.pathname])
 
   useEffect(() => {
     if (user?.userType !== 'ADMIN') return
@@ -138,10 +155,10 @@ export function CmsHeader() {
         <Logo variant="light" />
       </Link>
 
-      <nav className="hidden min-w-0 flex-1 items-center gap-1 md:flex">
+      <nav className="hidden min-w-0 flex-1 items-center gap-1 lg:flex">
         <Link
           to="/cms"
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+          className={`flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors ${
             location.pathname === '/cms' ? 'bg-white/10 text-white' : 'text-white/75 hover:bg-white/5 hover:text-white'
           }`}
         >
@@ -169,7 +186,7 @@ export function CmsHeader() {
             >
               <button
                 type="button"
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+                className={`flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors ${
                   active ? 'bg-white/10 text-white' : 'text-white/75 hover:bg-white/5 hover:text-white'
                 }`}
               >
@@ -185,7 +202,7 @@ export function CmsHeader() {
       </nav>
 
       {/* Menu rút gọn cho màn hình nhỏ — gộp Trang chủ + các nhóm vào 1 dropdown duy nhất. */}
-      <div className="flex-1 md:hidden">
+      <div className="flex-1 lg:hidden">
         <Dropdown
           trigger={['click']}
           menu={{
@@ -233,7 +250,7 @@ export function CmsHeader() {
               { key: 'login-history', icon: <HistoryOutlined />, label: 'Lịch sử đăng nhập', onClick: () => navigate('/cms/login-history') },
               { key: 'change-password', icon: <KeyOutlined />, label: 'Đổi mật khẩu', onClick: () => navigate('/cms/change-password') },
               { type: 'divider' },
-              { key: 'logout', icon: <LogoutOutlined />, label: 'Đăng xuất', danger: true, onClick: logout },
+              { key: 'logout', icon: <LogoutOutlined />, label: 'Đăng xuất', danger: true, onClick: confirmLogout },
             ],
           }}
           trigger={['click']}

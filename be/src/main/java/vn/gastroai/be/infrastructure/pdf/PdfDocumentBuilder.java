@@ -58,6 +58,7 @@ public class PdfDocumentBuilder {
     private final Font speakerFont;
     private final Font smallGrayFont;
     private final Font warningFont;
+    private final Font linkFont;
     private final String missingCharReplacement;
     private boolean hasMessage = false;
 
@@ -78,6 +79,7 @@ public class PdfDocumentBuilder {
             this.speakerFont = new Font(boldBaseFont, 10, Font.NORMAL, PRIMARY);
             this.smallGrayFont = new Font(regularBaseFont, 8, Font.NORMAL, MUTED);
             this.warningFont = new Font(boldBaseFont, 10, Font.NORMAL, WARNING_RED);
+            this.linkFont = new Font(regularBaseFont, 10, Font.UNDERLINE, PRIMARY);
             this.missingCharReplacement = regularBaseFont.charExists(0xFFFD) ? "�" : "[?]";
 
             PdfWriter writer = PdfWriter.getInstance(document, outputStream);
@@ -162,13 +164,40 @@ public class PdfDocumentBuilder {
     }
 
     public PdfDocumentBuilder keyValue(String label, String value) {
+        return keyValue(label, new Phrase(blankToDash(sanitize(value)), normalFont));
+    }
+
+    /**
+     * Nhan + danh sach lien ket {chu hien thi, url}, dang "chu (url); chu (url)". Moi url la lien ket
+     * that (annotation) tro dung toan bo dia chi: khi url dai bi xuong dong, trinh doc PDF tu nhan
+     * dien link chi lay phan dong dau (vd mat ".pdf") nen mo ra trang loi.
+     */
+    public PdfDocumentBuilder keyValueLinks(String label, List<String[]> links) {
+        Phrase phrase = new Phrase();
+        for (int i = 0; i < links.size(); i++) {
+            if (i > 0)
+                phrase.add(new Chunk("; ", normalFont));
+            String text = sanitize(links.get(i)[0]);
+            String url = links.get(i)[1];
+            if (!text.isBlank())
+                phrase.add(new Chunk(text + " (", normalFont));
+            Chunk link = new Chunk(sanitize(url), linkFont);
+            link.setAnchor(url);
+            phrase.add(link);
+            if (!text.isBlank())
+                phrase.add(new Chunk(")", normalFont));
+        }
+        return keyValue(label, phrase);
+    }
+
+    private PdfDocumentBuilder keyValue(String label, Phrase value) {
         try {
             PdfPTable table = new PdfPTable(2);
             table.setWidthPercentage(100);
             table.setWidths(new float[] {3, 7});
 
             PdfPCell labelCell = new PdfPCell(new Phrase(sanitize(label), labelFont));
-            PdfPCell valueCell = new PdfPCell(new Phrase(blankToDash(sanitize(value)), normalFont));
+            PdfPCell valueCell = new PdfPCell(value);
             for (PdfPCell cell : new PdfPCell[] {labelCell, valueCell}) {
                 cell.setBorder(Rectangle.BOTTOM);
                 cell.setBorderColor(BORDER);

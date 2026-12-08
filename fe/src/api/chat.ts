@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../lib/apiBaseUrl'
 import { apiClient, getAuthToken } from '../lib/axios'
 import { downloadFile } from '../lib/download'
 export type SenderType = 'patient' | 'assistant' | 'system'
@@ -56,6 +57,11 @@ export interface SendMessageRequest {
   isRetry?: boolean
   /** sessionId để tiếp tục phiên hiện tại. null = bắt đầu phiên mới. */
   sessionId?: number | null
+  /**
+   * Mã riêng của tin nhắn, "Gửi lại" dùng lại đúng mã này để BE trả câu trả lời của lần gửi
+   * trước (nếu đã có) thay vì sinh và lưu thêm một câu trả lời trùng.
+   */
+  clientRequestId?: string
 }
 
 export interface ChatService {
@@ -198,13 +204,13 @@ export interface StreamMessageCallbacks {
 }
 
 /** Tách 1 sự kiện SSE trọn vẹn (đã bỏ \n\n cuối) thành tên sự kiện + nội dung data đã nối dòng. */
-function parseSseEvent(rawEvent: string): { eventName: string; data: string } {
+function parseSseEvent(rawEvent: string): { eventName: string; data: string; hasData: boolean } {
   let eventName = ''
   const dataLines: string[] = []
 
   for (const line of rawEvent.split('\n')) {
     if (line.startsWith('event:')) {
-      eventName = line.slice('event:'.length)
+      eventName = line.slice('event:'.length).trim()
     } else if (line.startsWith('data:')) {
       // Khong trim(): Spring ghi "data:" khong co dau cach phia sau, va token Gemini
       // thuong bat dau bang dau cach (vd " bung") - trim se lam chu dinh lien vao nhau.
@@ -214,7 +220,7 @@ function parseSseEvent(rawEvent: string): { eventName: string; data: string } {
 
   // Cau tra loi co markdown nen co xuong dong - Spring tach 1 token co xuong dong thanh
   // nhieu dong "data:" rieng, phai noi lai bang \n de khong lam dinh danh sach/doan van.
-  return { eventName, data: dataLines.join('\n') }
+  return { eventName, data: dataLines.join('\n'), hasData: dataLines.length > 0 }
 }
 
 /**
@@ -227,7 +233,7 @@ export async function streamMessage(
   { onAccepted, onToken, onDone, onError }: StreamMessageCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
-  const baseURL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api/v1'
+  const baseURL = API_BASE_URL
   const token = getAuthToken()
   const filesToSend = (request.attachments ?? []).map((a) => a.file).filter((f): f is File => f != null)
 
@@ -238,10 +244,16 @@ export async function streamMessage(
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   }
 
+  const requestJson = JSON.stringify({
+    content: request.content,
+    sessionId: request.sessionId ?? null,
+    clientRequestId: request.clientRequestId ?? null,
+  })
+
   if (filesToSend.length === 0) {
     url = `${baseURL}/chat/messages/stream`
     headers['Content-Type'] = 'application/json'
-    body = JSON.stringify({ content: request.content, sessionId: request.sessionId ?? null })
+    body = requestJson
   } else {
     url = `${baseURL}/chat/messages/stream-with-attachments`
     // KHONG tu dat Content-Type: trinh duyet tu sinh "multipart/form-data; boundary=..."
@@ -249,7 +261,7 @@ export async function streamMessage(
     const formData = new FormData()
     formData.append(
       'request',
-      new Blob([JSON.stringify({ content: request.content, sessionId: request.sessionId ?? null })], {
+      new Blob([requestJson], {
         type: 'application/json',
       }),
     )
@@ -313,7 +325,7 @@ export async function streamMessage(
         buffer = buffer.slice(separatorIndex + 2)
 
         if (rawEvent) {
-          const { eventName, data } = parseSseEvent(rawEvent)
+          const { eventName, data, hasData } = parseSseEvent(rawEvent)
 
           if (eventName === 'done') {
             finished = true
@@ -329,7 +341,7 @@ export async function streamMessage(
             finished = true
             onError(data || 'Không thể nhận được câu trả lời từ AI. Vui lòng thử lại.')
             return
-          } else {
+          } else if (hasData) {
             onToken(data)
           }
         }
@@ -347,7 +359,11 @@ export async function streamMessage(
       const { eventName, data } = parseSseEvent(buffer)
       if (eventName === 'done') {
         finished = true
-        onDone(JSON.parse(data) as StreamingDone)
+        try {
+          onDone(JSON.parse(data) as StreamingDone)
+        } catch {
+          onError('Không đọc được phản hồi từ AI. Vui lòng thử lại.')
+        }
       } else if (eventName === 'error') {
         finished = true
         onError(data || 'Không thể nhận được câu trả lời từ AI. Vui lòng thử lại.')

@@ -40,7 +40,8 @@ Nằm trong dropdown tài khoản trên header (xem `02-NguoiDung-BenhNhan/SCR-P
 | :--- | :--- | :--- |
 | Nhập sai mật khẩu hiện tại | Báo lỗi ngay tại ô đó, không xoá ô mật khẩu mới đã gõ | Không bắt người dùng gõ lại từ đầu vì 1 lỗi ở ô khác |
 | Mật khẩu mới trùng mật khẩu cũ đã từng dùng | Từ chối, lý do giống hệt `SCR-AUTH-05` | Cùng 1 nguyên tắc nghiệp vụ, áp dụng nhất quán ở cả 2 nơi đổi mật khẩu |
-| Thành công | Thông báo đổi mật khẩu thành công, **vô hiệu hoá ngay phiên đăng nhập hiện tại** và chuyển về màn Đăng nhập | Khi người dùng chủ động đổi mật khẩu (thường do nghi ngờ lộ thông tin hoặc vừa dùng chung thiết bị), nâng `tokenVersion` và bắt đăng nhập lại bằng mật khẩu mới giúp thu hồi tức thì mọi phiên cũ còn mở |
+| Thành công — cổng bệnh nhân | Thông báo "Đổi mật khẩu thành công. Vui lòng đăng nhập lại...", **vô hiệu hoá ngay phiên đăng nhập hiện tại** và chuyển về màn Đăng nhập | Khi người dùng chủ động đổi mật khẩu (thường do nghi ngờ lộ thông tin hoặc vừa dùng chung thiết bị), nâng `tokenVersion` và bắt đăng nhập lại bằng mật khẩu mới giúp thu hồi tức thì mọi phiên cũ còn mở |
+| Thành công — cổng CMS (`/cms/change-password`) | Thông báo "Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất." **Phiên hiện tại vẫn giữ đăng nhập**: hệ thống cấp mã phiên mới cho tab đang dùng. **Mọi phiên khác** của tài khoản (thiết bị/trình duyệt khác) bị đăng xuất ngay nhờ tăng `sessionVersion`, kết nối realtime mở bằng phiên cũ bị đóng (tab hiện tại tự kết nối lại) | Nhân sự CMS thường đang dở việc (duyệt tài liệu, theo dõi cảnh báo khẩn cấp) — bắt đăng nhập lại ngay sẽ làm gián đoạn và có thể lỡ cảnh báo. Người vừa nhập đúng mật khẩu hiện tại đã xác thực lại danh tính, nên giữ phiên của chính họ là an toàn; thứ cần thu hồi là các phiên **khác** có thể đã bị lộ. Cấp mã phiên mới tránh dùng lại mã phiên cũ (chống session fixation) |
 
 ## 4. Tham chiếu
 

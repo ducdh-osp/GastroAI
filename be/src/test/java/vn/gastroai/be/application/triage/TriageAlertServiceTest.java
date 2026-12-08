@@ -6,6 +6,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import vn.gastroai.be.application.notification.AppNotificationService;
+import vn.gastroai.be.domain.admin.Admin;
 import vn.gastroai.be.domain.auth.Patient;
 import vn.gastroai.be.domain.patient.MedicalProfile;
 import vn.gastroai.be.domain.triage.TriageAlert;
@@ -17,6 +18,7 @@ import vn.gastroai.be.domain.triage.TriageAlertStatus;
 import vn.gastroai.be.domain.triage.TriageAlertStatusChangedEvent;
 import vn.gastroai.be.domain.triage.TriageContactResult;
 import vn.gastroai.be.domain.triage.TriagePatientResponse;
+import vn.gastroai.be.infrastructure.persistence.mysql.AdminRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.PatientRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.MedicalProfileRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.TriageAlertActionRepository;
@@ -54,9 +56,11 @@ class TriageAlertServiceTest {
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    private final AdminRepository adminRepository = mock(AdminRepository.class);
+
     private final TriageAlertService service = new TriageAlertService(
             triageAlertRepository, actionRepository, messageRepository, patientRepository, medicalProfileRepository,
-            appNotificationService, eventPublisher, objectMapper);
+            appNotificationService, eventPublisher, objectMapper, adminRepository);
 
     private Patient patient(Long id, String fullName, String phone) {
         Patient patient = new Patient();
@@ -566,14 +570,45 @@ class TriageAlertServiceTest {
     }
 
     @Test
-    void claimThrowsWhenAnotherAdminIsAlreadyContacting() {
+    void claimThrowsWithTheNameOfTheAdminAlreadyContacting() {
         interventionAlert(9L, "ADMIN");
         when(triageAlertRepository.claimIfOpen(eq(10L), eq(5L), eq("ADMIN"), any())).thenReturn(0);
+        when(adminRepository.findAllById(any())).thenReturn(List.of(staff(9L, "Trần Thị Trực", "truc@gastroai.vn")));
 
         IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> service.claim(10L, 5L, "ADMIN"));
 
-        assertEquals("Admin #9 đang liên hệ cho ca này", exception.getMessage());
+        assertEquals("Trần Thị Trực đang liên hệ cho ca này", exception.getMessage());
+    }
+
+    @Test
+    void claimConflictStillReadsWellWhenTheNameCannotBeFound() {
+        interventionAlert(9L, "ADMIN");
+        when(triageAlertRepository.claimIfOpen(eq(10L), eq(5L), eq("ADMIN"), any())).thenReturn(0);
+        when(adminRepository.findAllById(any())).thenReturn(List.of());
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service.claim(10L, 5L, "ADMIN"));
+
+        assertEquals("Nhân sự khác đang liên hệ cho ca này", exception.getMessage());
+    }
+
+    @Test
+    void alertResponseCarriesTheClaimerNameAndFallsBackToEmail() {
+        interventionAlert(9L, "ADMIN");
+        when(adminRepository.findAllById(any())).thenReturn(List.of(staff(9L, " ", "truc@gastroai.vn")));
+
+        TriageAlertDetailResponse detail = service.getDetail(10L, 5L);
+
+        assertEquals("truc@gastroai.vn", detail.alert().claimedByName());
+    }
+
+    private static Admin staff(Long id, String fullName, String email) {
+        Admin admin = new Admin();
+        admin.setId(id);
+        admin.setFullName(fullName);
+        admin.setEmail(email);
+        return admin;
     }
 
     @Test
@@ -807,7 +842,7 @@ class TriageAlertServiceTest {
     void getDetailByClaimerMarksPatientMessagesRead() {
         interventionAlert(7L, "ADMIN");
 
-        TriageAlertDetailResponse detail = service.getDetail(10L, 7L, "ADMIN");
+        TriageAlertDetailResponse detail = service.getDetail(10L, 7L);
 
         assertEquals(10L, detail.alert().id());
         verify(messageRepository).markPatientMessagesRead(eq(10L), any());
@@ -817,14 +852,13 @@ class TriageAlertServiceTest {
     void getDetailByOtherAdminKeepsMessagesUnread() {
         interventionAlert(7L, "ADMIN");
 
-        service.getDetail(10L, 5L, "ADMIN");
+        service.getDetail(10L, 5L);
 
         verify(messageRepository, never()).markPatientMessagesRead(any(), any());
     }
 
     @Test
-    void everyAdminSeesEmergencyContactOnceInterventionIsNeeded() {
-        // SCR-AD-13: bao toi TOAN BO Admin dang truc - ai cung phai thay so de goi.
+    void everyStaffSeesEmergencyContactOnceInterventionIsNeeded() {
         interventionAlert(7L, "ADMIN");
         MedicalProfile profile = new MedicalProfile();
         profile.setEmergencyContactName("Nguyen Van B");
@@ -832,8 +866,8 @@ class TriageAlertServiceTest {
         profile.setEmergencyContactRelationship("Cha");
         when(medicalProfileRepository.findByPatientId(1L)).thenReturn(Optional.of(profile));
 
-        TriageAlertDetailResponse claimer = service.getDetail(10L, 7L, "ADMIN");
-        TriageAlertDetailResponse other = service.getDetail(10L, 8L, "ADMIN");
+        TriageAlertDetailResponse claimer = service.getDetail(10L, 7L);
+        TriageAlertDetailResponse other = service.getDetail(10L, 8L);
 
         assertEquals("0901234567", claimer.emergencyContact().phone());
         assertEquals("0901234567", other.emergencyContact().phone());
@@ -843,20 +877,10 @@ class TriageAlertServiceTest {
     void emergencyContactHiddenWhileSystemIsStillHandling() {
         alertIn(TriageAlertStatus.AUTO_HANDLING);
 
-        TriageAlertDetailResponse detail = service.getDetail(10L, 7L, "ADMIN");
+        TriageAlertDetailResponse detail = service.getDetail(10L, 7L);
 
         assertNull(detail.emergencyContact());
         verify(medicalProfileRepository, never()).findByPatientId(any());
-    }
-
-    @Test
-    void getDetailComparesBothIdAndAccountType() {
-        // Admin #7 va Bac si #7 la 2 tai khoan khac nhau (2 bang MySQL rieng).
-        interventionAlert(7L, "DOCTOR");
-
-        service.getDetail(10L, 7L, "ADMIN");
-
-        verify(messageRepository, never()).markPatientMessagesRead(any(), any());
     }
 
     @Test
@@ -864,7 +888,7 @@ class TriageAlertServiceTest {
         when(triageAlertRepository.findById(404L)).thenReturn(Optional.empty());
 
         assertThrows(vn.gastroai.be.application.support.ResourceNotFoundException.class,
-                () -> service.getDetail(404L, 7L, "ADMIN"));
+                () -> service.getDetail(404L, 7L));
         verify(messageRepository, never()).markPatientMessagesRead(any(), any());
     }
 }

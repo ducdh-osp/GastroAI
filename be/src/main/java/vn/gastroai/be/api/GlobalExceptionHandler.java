@@ -4,7 +4,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.dao.DataIntegrityViolationException;
+import jakarta.validation.ConstraintViolation;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mail.MailException;
@@ -13,6 +15,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -99,7 +102,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleDataConflict(DataIntegrityViolationException exception) {
         log.warn("Loi phia nguoi dung status=409 loai={} (vi pham rang buoc du lieu)",
                 exception.getClass().getSimpleName());
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorBody("Du lieu da ton tai"));
+        return json(HttpStatus.CONFLICT).body(errorBody("Du lieu da ton tai"));
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
@@ -107,14 +110,14 @@ public class GlobalExceptionHandler {
             ObjectOptimisticLockingFailureException exception) {
         log.warn("Loi phia nguoi dung status=409 loai={} (du lieu da bi cap nhat dong thoi)",
                 exception.getClass().getSimpleName());
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return json(HttpStatus.CONFLICT)
                 .body(errorBody("Du lieu da duoc cap nhat o noi khac. Vui long tai lai va thu lai."));
     }
 
     @ExceptionHandler(MailException.class)
     public ResponseEntity<Map<String, Object>> handleMailFailure(MailException exception) {
         log.error("Loi he thong: khong gui duoc email", exception);
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        return json(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(errorBody("EMAIL_SERVICE_UNAVAILABLE", "Khong the gui email luc nay, vui long thu lai sau"));
     }
 
@@ -133,7 +136,7 @@ public class GlobalExceptionHandler {
         log.error("Loi tu Gemini API: status={} body={}", exception.getStatusCode(),
                 LogSanitizer.truncate(exception.getResponseBodyAsString(), 300), withoutBody);
         boolean quotaExceeded = exception.getStatusCode().value() == 429;
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(errorBody(
+        return json(HttpStatus.SERVICE_UNAVAILABLE).body(errorBody(
                 quotaExceeded ? "AI_QUOTA_EXCEEDED" : "AI_SERVICE_UNAVAILABLE",
                 quotaExceeded
                         ? "Da het luot su dung tro ly AI hom nay, vui long thu lai sau"
@@ -144,17 +147,17 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException exception) {
         String message = exception.getBindingResult().getFieldErrors().stream()
                 .findFirst()
-                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .map(GlobalExceptionHandler::validationMessage)
                 .orElse("Du lieu khong hop le");
         // Chỉ ghi tên field + thông báo ràng buộc, không ghi giá trị người dùng nhập.
         log.warn("Loi phia nguoi dung status=400 loai=Validation message={}", message);
-        return ResponseEntity.badRequest().body(errorBody(message));
+        return json(HttpStatus.BAD_REQUEST).body(errorBody(message));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleUploadTooLarge(MaxUploadSizeExceededException exception) {
         log.warn("Loi phia nguoi dung status=413 loai={}", exception.getClass().getSimpleName());
-        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+        return json(HttpStatus.CONTENT_TOO_LARGE)
                 .body(errorBody("File vuot qua gioi han 20MB cho phep"));
     }
 
@@ -172,7 +175,7 @@ public class GlobalExceptionHandler {
             throw exception;
         }
         log.error("Loi khong mong doi khi xu ly {} {}", request.getMethod(), request.getRequestURI(), exception);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorBody(UNEXPECTED_MESSAGE));
+        return json(HttpStatus.INTERNAL_SERVER_ERROR).body(errorBody(UNEXPECTED_MESSAGE));
     }
 
     static boolean isHandledByFramework(Exception exception) {
@@ -185,6 +188,26 @@ public class GlobalExceptionHandler {
                 // Client đóng kết nối giữa chừng (vd rời trang khi chat streaming) — không phải lỗi hệ thống.
                 || DisconnectedClientHelper.isClientDisconnectedException(exception)
                 || AnnotatedElementUtils.hasAnnotation(exception.getClass(), ResponseStatus.class);
+    }
+
+    /**
+     * Câu lỗi validation cho người dùng. Ràng buộc có message riêng (vd "Vui lòng nhập nội dung
+     * tin nhắn") -> trả nguyên câu, không ghép tên field. Ràng buộc dùng message mặc định của
+     * Jakarta ("must not be blank") -> giữ "field: message" để còn biết field nào sai.
+     */
+    static String validationMessage(FieldError error) {
+        boolean customMessage = error.contains(ConstraintViolation.class)
+                && !error.unwrap(ConstraintViolation.class).getMessageTemplate().startsWith("{");
+        return customMessage ? error.getDefaultMessage() : error.getField() + ": " + error.getDefaultMessage();
+    }
+
+    /**
+     * Mọi body lỗi đều ép Content-Type JSON. Endpoint chat SSE nhận "Accept: text/event-stream";
+     * nếu để Spring chọn kiểu theo Accept thì không ghi được body JSON -> 400 body rỗng (BUG-06).
+     * Content-Type đặt sẵn thì Spring ghi thẳng JSON, không đối chiếu với Accept.
+     */
+    private static ResponseEntity.BodyBuilder json(HttpStatus status) {
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON);
     }
 
     /** Body lỗi chuẩn: "message" + "requestId" (bỏ requestId nếu ngoài request, vd test không có filter). */
@@ -210,6 +233,6 @@ public class GlobalExceptionHandler {
         log.warn("Loi phia nguoi dung status={} loai={} message={}", status.value(),
                 exception.getClass().getSimpleName(),
                 LogSanitizer.truncate(exception.getMessage(), MAX_LOGGED_MESSAGE));
-        return ResponseEntity.status(status).body(body);
+        return json(status).body(body);
     }
 }

@@ -44,6 +44,14 @@ public class AuditAnomalyDetector {
                 alertRestore(saved);
                 return;
             }
+            if (action == AuditAction.SYSTEM_RESTORE_FAILED) {
+                alertSystemFailure(saved, "Cảnh báo: khôi phục dữ liệu thất bại");
+                return;
+            }
+            if (action == AuditAction.SYSTEM_BACKUP_FAILED) {
+                alertSystemFailure(saved, "Cảnh báo: sao lưu tự động thất bại");
+                return;
+            }
             if (saved.getActorId() == null) {
                 return;
             }
@@ -103,6 +111,20 @@ public class AuditAnomalyDetector {
 
         if (created.isPresent()) {
             saveAnomalyLog(saved, RESTORE_CODE, detail);
+        }
+    }
+
+    /** Sao lưu/khôi phục chạy ngầm không ai theo dõi: lỗi nào cũng phải báo ngay cho Admin. */
+    private void alertSystemFailure(AuditLog saved, String title) {
+        String code = saved.getAction().name();
+        String detail = saved.getDetail() == null ? title : saved.getDetail();
+        Optional<NotificationResponse> created = notificationService.createAuditAnomalyAlert(
+                title,
+                actorText(saved) + " - " + detail,
+                "AUDIT_ANOMALY:" + code + ":" + saved.getId());
+
+        if (created.isPresent()) {
+            saveAnomalyLog(saved, code, detail);
         }
     }
 

@@ -345,34 +345,41 @@ export default function CmsArticlesPage() {
       title: 'Thao tác',
       key: 'actions',
       width: 110,
-      render: (_, record) => (
-        <div className="flex gap-1">
-          <Tooltip title="Chỉnh sửa">
-            <Button
-              type="text"
-              icon={<EditOutlined />}
-              onClick={() => navigate(`/cms/articles/${record.id}/edit`)}
-              aria-label={`Sửa bài viết ${record.title}`}
-            />
-          </Tooltip>
-          <Popconfirm
-            title="Xoá bài viết này?"
-            description="Bài viết sẽ bị xoá vĩnh viễn khỏi hệ thống. Thao tác này không thể hoàn tác."
-            okText="Xoá"
-            cancelText="Huỷ"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => void handleDelete(record)}
-          >
-            <Button
-              type="text"
-              danger
-              icon={<DeleteOutlined />}
-              loading={deletingId === record.id}
-              aria-label={`Xoá bài viết ${record.title}`}
-            />
-          </Popconfirm>
-        </div>
-      ),
+      render: (_, record) => {
+        const lockedForAuthor = !canApprove && record.published
+        return (
+          <div className="flex gap-1">
+            <Tooltip title={lockedForAuthor ? 'Cộng tác viên không thể sửa bài viết đã xuất bản' : 'Chỉnh sửa'}>
+              <Button
+                type="text"
+                icon={<EditOutlined />}
+                disabled={lockedForAuthor}
+                onClick={() => navigate(`/cms/articles/${record.id}/edit`)}
+                aria-label={`Sửa bài viết ${record.title}`}
+              />
+            </Tooltip>
+            <Popconfirm
+              title="Xoá bài viết này?"
+              description="Bài viết sẽ bị xoá vĩnh viễn khỏi hệ thống. Thao tác này không thể hoàn tác."
+              okText="Xoá"
+              cancelText="Huỷ"
+              okButtonProps={{ danger: true }}
+              disabled={lockedForAuthor}
+              onConfirm={() => void handleDelete(record)}
+            >
+              <Button
+                type="text"
+                danger
+                disabled={lockedForAuthor}
+                title={lockedForAuthor ? 'Cộng tác viên không thể xoá bài viết đã xuất bản' : 'Xoá'}
+                icon={<DeleteOutlined />}
+                loading={deletingId === record.id}
+                aria-label={`Xoá bài viết ${record.title}`}
+              />
+            </Popconfirm>
+          </div>
+        )
+      },
     },
   ]
 
@@ -392,7 +399,7 @@ export default function CmsArticlesPage() {
           </Button>
         </div>
 
-        {error && <Alert type="error" message={error} showIcon className="mb-4!" />}
+        {error && <Alert type="error" title={error} showIcon className="mb-4!" />}
 
         <div className="flex flex-col gap-4">
         <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
@@ -497,7 +504,7 @@ export default function CmsArticlesPage() {
                 type="warning"
                 showIcon
                 className="mb-4!"
-                message="Nội dung sẽ hiển thị tới bệnh nhân trong Thư viện kiến thức"
+                title="Nội dung sẽ hiển thị tới bệnh nhân trong Thư viện kiến thức"
                 description="Chỉ duyệt đăng khi Biên tập chuyên môn y khoa đã đối chiếu nội dung bài viết với tài liệu y khoa đã công bố. Đây không phải thẩm định của bác sĩ hành nghề."
               />
               <Paragraph className="!mb-1 font-semibold text-slate-800 dark:text-white">{reviewArticle.title}</Paragraph>

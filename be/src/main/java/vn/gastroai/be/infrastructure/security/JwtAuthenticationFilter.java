@@ -20,6 +20,7 @@ import vn.gastroai.be.infrastructure.persistence.postgres.PatientRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.RevokedTokenRepository;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -62,6 +63,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         && !revoked.existsById(claims.getId())
                         && tokenVersion != null
                         && !patient.get().isAdminLocked()
+                        && (patient.get().getLockedUntil() == null
+                                || !patient.get().getLockedUntil().isAfter(Instant.now()))
                         && patient.get().getTokenVersion() == tokenVersion.intValue()) {
                     var authentication = new UsernamePasswordAuthenticationToken(
                             patientId,

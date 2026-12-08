@@ -44,15 +44,26 @@ public class RestoreCommandRunner implements ApplicationRunner {
     int restore() {
         log.warn("Che do khoi phuc: ghi de ca PostgreSQL va MySQL bang ban sao luu moi nhat.");
         RestoreResult result = restoreService.restoreAll();
-        auditLogService.record(AuditAction.SYSTEM_RESTORE, "SYSTEM", null,
-                "postgresOk=" + result.postgresOk() + ", mysqlOk=" + result.mysqlOk() + ", chay bang lenh tren may chu");
+        String detail = "postgresOk=" + result.postgresOk() + ", mysqlOk=" + result.mysqlOk()
+                + ", chạy bằng lệnh trên máy chủ";
+        if (!result.allOk()) {
+            detail += errorPart("PostgreSQL", result.postgresError()) + errorPart("MySQL", result.mysqlError());
+        }
+        // Thất bại ghi hành động riêng để quy tắc cảnh báo và bộ lọc nhật ký phân biệt được
+        // "đã khôi phục" với "khôi phục không thành công".
+        auditLogService.record(result.allOk() ? AuditAction.SYSTEM_RESTORE : AuditAction.SYSTEM_RESTORE_FAILED,
+                "SYSTEM", null, detail);
 
         if (result.allOk()) {
             log.info("Khoi phuc thanh cong ca 2 CSDL.");
             return 0;
         }
-        log.error("Khoi phuc that bai mot phan. postgresError={}, mysqlError={}",
+        log.error("Khoi phuc that bai. postgresError={}, mysqlError={}",
                 result.postgresError(), result.mysqlError());
         return 1;
+    }
+
+    private static String errorPart(String database, String error) {
+        return error == null ? "" : "; " + database + ": " + error;
     }
 }

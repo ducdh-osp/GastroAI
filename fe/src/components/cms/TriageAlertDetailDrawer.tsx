@@ -97,7 +97,7 @@ const ACTION_COLORS: Partial<Record<TriageAlertActionType, string>> = {
   FALSE_ALARM: 'gray',
 }
 
-const STAFF_LABELS: Record<string, string> = { ADMIN: 'Admin', DOCTOR: 'Bác sĩ' }
+const STAFF_LABELS: Record<string, string> = { ADMIN: 'Admin' }
 
 const POLL_INTERVAL_MS = 10000
 
@@ -115,11 +115,12 @@ function callScript(contactName: string, patientName: string, signs: string | nu
 }
 const MAX_NOTE_LENGTH = 1000
 
-function describeActor(type: string | null, id: number | null): string | null {
+function describeActor(type: string | null, id: number | null, name?: string | null): string | null {
   if (!type) return null
   if (type === 'PATIENT') return 'Bệnh nhân'
   if (type === 'SYSTEM') return 'Hệ thống'
-  return `${STAFF_LABELS[type] ?? type} #${id}`
+  // Có họ tên thì hiện tên; BE không tra được tên mới rơi về "Admin #id".
+  return name || `${STAFF_LABELS[type] ?? type} #${id}`
 }
 
 type DialogKind = 'resolve' | 'falseAlarm'
@@ -205,10 +206,7 @@ export function TriageAlertDetailDrawer({ alertId, reloadKey, onClose, onAlertCh
   }, [alertId, load])
 
   const alert = detail?.alert ?? null
-  // claimedByType là LOẠI TÀI KHOẢN (bảng admins -> "ADMIN", bảng doctors -> "DOCTOR"), không phải vai
-  // trò: Giám sát vận hành nằm ở bảng admins nên ca họ nhận vẫn ghi "ADMIN" (xem resolveRole ở BE).
-  const accountType = user?.userType === 'DOCTOR' ? 'DOCTOR' : 'ADMIN'
-  const isClaimer = alert !== null && user?.userId === alert.claimedById && accountType === alert.claimedByType
+  const isClaimer = alert !== null && user?.userId === alert.claimedById
   // SCR-AD-13: Admin/Giám sát vận hành bất kỳ xử lý được, không bắt buộc "tiếp nhận" trước - khớp
   // TriageAlertService (cho phép mọi tài khoản loại ADMIN xử lý thay).
   const canOverride = canAccessCmsPath(user?.userType, '/cms/triage-alerts')
@@ -270,7 +268,7 @@ export function TriageAlertDetailDrawer({ alertId, reloadKey, onClose, onAlertCh
   }
 
   const timelineItems = (detail?.actions ?? []).map((action: TriageAlertActionItem) => {
-    const actor = describeActor(action.actorType, action.actorId)
+    const actor = describeActor(action.actorType, action.actorId, action.actorName)
     return {
       key: action.id,
       color: ACTION_COLORS[action.actionType] ?? 'blue',
@@ -354,7 +352,7 @@ export function TriageAlertDetailDrawer({ alertId, reloadKey, onClose, onAlertCh
                   )}
                   {alert.claimedByType && alert.status !== 'RESOLVED' && (
                     <Text type="secondary">
-                      {STAFF_LABELS[alert.claimedByType]} #{alert.claimedById} đang liên hệ
+                      {describeActor(alert.claimedByType, alert.claimedById, alert.claimedByName)} đang liên hệ
                     </Text>
                   )}
                 </Space>
@@ -489,7 +487,7 @@ export function TriageAlertDetailDrawer({ alertId, reloadKey, onClose, onAlertCh
                         <div className={`mt-1 break-words text-xs ${fromPatient ? 'text-slate-500 dark:text-slate-400' : 'text-white/80'}`}>
                           {fromPatient
                             ? alert.patientFullName ?? 'Bệnh nhân'
-                            : describeActor(item.senderType, item.senderId)}
+                            : describeActor(item.senderType, item.senderId, item.senderName)}
                           {' · '}{formatDateTime(item.createdAt)}
                           {!fromPatient && item.readAt && ' · Đã xem'}
                         </div>

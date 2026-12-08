@@ -8,18 +8,51 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
+/**
+ * Chia nội dung tài liệu thành các đoạn để tạo vector (UC0033).
+ * <p>
+ * Bộ trích chữ PDF/DOCX trả về mỗi dòng (PDF) hoặc mỗi đoạn văn (DOCX) trên 1 dòng, không có
+ * dòng trống giữa các đoạn, nên ở đây làm việc theo từng DÒNG:
+ * <ul>
+ *   <li>Tiêu đề mục (dòng có dấu "## " của bộ trích chữ, hoặc dạng "2.1 ...") là chỗ nên cắt,
+ *   nhưng chỉ cắt khi đoạn đang gom đã đủ dài; mục ngắn được gộp tiếp với mục sau, tránh các
+ *   đoạn vài chục chữ vừa thiếu ngữ cảnh vừa tốn 1 lượt gọi Gemini.</li>
+ *   <li>Đoạn đầy thì cắt ở cuối câu gần nhất (lùi tối đa MAX_CARRY_SIZE ký tự), không cắt giữa
+ *   từ; nếu buộc phải cắt giữa câu thì đoạn sau lặp lại khoảng OVERLAP_SIZE ký tự cuối đoạn trước.</li>
+ *   <li>Đoạn tiếp theo của cùng một mục được lặp lại tên mục ở đầu, để vẫn biết đoạn đó nói về gì.</li>
+ *   <li>Dòng mục lục ("4.1. Kết luận ........ 87") bị bỏ: chỉ có số trang, không có nội dung.</li>
+ * </ul>
+ */
 @Service
 public class ChunkingService {
 
-    private static final int MAX_CHUNK_SIZE = 2000;
+    static final int MAX_CHUNK_SIZE = 2000;
+    /** Mục ngắn hơn chừng này (ký tự) được gộp tiếp với mục sau thay vì đứng riêng 1 đoạn. */
+    static final int MIN_CHUNK_SIZE = 500;
     private static final int OVERLAP_SIZE = 200;
-
-    private static final Pattern SECTION_HEADING = Pattern.compile("^\\d+\\.\\d+(\\.\\d+)?\\.?\\s+\\S.*",
-            Pattern.DOTALL);
+    /** Dòng dài hơn (thường là 1 đoạn văn trong DOCX) được tách trước theo câu. */
+    private static final int MAX_LINE_SIZE = 1200;
+    /** Khi đoạn đầy, lùi tối đa chừng này ký tự để tìm chỗ hết câu mà cắt. */
+    private static final int MAX_CARRY_SIZE = 600;
+    /** Tên mục dài hơn thì không lặp lại ở đầu các đoạn tiếp theo. */
+    private static final int MAX_HEADING_PREFIX = 150;
 
     static final String FONT_HEADING_MARKER = "## ";
 
-    private static final int MIN_STANDALONE_CHUNK_SIZE = 60;
+    /** Tiêu đề đánh số nhiều cấp: "2.1 ...", "2.1. ...", "2.1.3 ...". Không nhận "1. ..." (danh sách). */
+    private static final Pattern SECTION_HEADING = Pattern.compile("^\\d+\\.\\d+(\\.\\d+)*\\.?\\s+\\S.*");
+
+    /** "2.5 mg mỗi ngày" là liều dùng, không phải tiêu đề mục 2.5. */
+    private static final Pattern NUMBER_WITH_UNIT = Pattern.compile(
+            "^\\d+\\.\\d+\\s*(mg|g|kg|mcg|µg|ug|ml|l|dl|mmol|µmol|umol|iu|ui|cm|mm|%)(\\s|$|[,.;:)/]).*",
+            Pattern.CASE_INSENSITIVE);
+
+    /** Dòng mục lục: chữ + dấu chấm dẫn ("....", ". . . .", "……") + số trang ở cuối. */
+    private static final Pattern TOC_LINE = Pattern.compile(
+            "^.*?(?:(?:\\.\\s?){4,}|(?:…\\s?){2,})\\s*(?:\\d{1,4}|[ivxlcIVXLC]{1,6})$");
+
+    /** Không tính dấu ":" - dòng kết thúc bằng ":" thường mở đầu một danh sách, cắt ở đó là tách rời danh sách. */
+    private static final Pattern SENTENCE_END = Pattern.compile(".*[.!?;…][)\"”’\\]]*$");
 
     public List<Chunk> chunk(Document document) {
 
@@ -30,11 +63,15 @@ public class ChunkingService {
                     "Document không có fullText để chunk");
         }
 
-        String normalizedText = normalize(fullText);
-
-        List<Paragraph> paragraphs = splitIntoParagraphs(normalizedText);
-
-        List<String> chunkContents = coalesceTinyHeadingChunks(buildChunks(paragraphs));
+        ChunkBuilder builder = new ChunkBuilder();
+        for (Line line : parseLines(normalize(fullText))) {
+            if (line.heading()) {
+                builder.heading(line.text());
+            } else {
+                builder.body(line.text());
+            }
+        }
+        List<String> chunkContents = builder.finish();
 
         List<Chunk> chunks = new ArrayList<>();
 
@@ -44,7 +81,6 @@ public class ChunkingService {
             chunk.setDocument(document);
             chunk.setChunkIndex(i);
             chunk.setContent(chunkContents.get(i));
-
 
             chunks.add(chunk);
         }
@@ -57,161 +93,56 @@ public class ChunkingService {
                 .replace("\r\n", "\n")
                 .replace("\r", "\n")
                 .replaceAll("[ \\t]+", " ")
-                .replaceAll("\n{3,}", "\n\n")
                 .trim();
     }
 
-    private List<Paragraph> splitIntoParagraphs(String text) {
+    private List<Line> parseLines(String text) {
+        List<Line> lines = new ArrayList<>();
 
-        String[] parts = text.split("\\n\\s*\\n");
+        for (String raw : text.split("\n")) {
+            String line = raw.strip();
 
-        List<Paragraph> paragraphs = new ArrayList<>();
-
-        for (String part : parts) {
-            String paragraph = part.trim();
-
-            if (!paragraph.isBlank()) {
-
-                paragraphs.addAll(explodeEmbeddedHeadings(paragraph));
-            }
-        }
-
-        return paragraphs;
-    }
-
-    private List<Paragraph> explodeEmbeddedHeadings(String paragraph) {
-
-        String[] parts = paragraph.split(
-                "(?m)(?=^\\d+\\.\\d+(\\.\\d+)?\\.?\\s+\\S)"
-                        + "|(?m)(?=^" + Pattern.quote(FONT_HEADING_MARKER) + "\\S)");
-
-        List<Paragraph> pieces = new ArrayList<>();
-
-        for (String part : parts) {
-            String piece = part.trim();
-
-            if (!piece.isBlank()) {
-                pieces.add(toParagraph(piece));
-            }
-        }
-
-        return pieces.isEmpty() ? List.of(toParagraph(paragraph)) : pieces;
-    }
-
-    private Paragraph toParagraph(String rawText) {
-        boolean isFontHeading = rawText.startsWith(FONT_HEADING_MARKER);
-
-        String text = isFontHeading
-                ? rawText.substring(FONT_HEADING_MARKER.length()).stripLeading()
-                : rawText;
-
-        boolean isSectionBoundary = isFontHeading || SECTION_HEADING.matcher(text).matches();
-
-        return new Paragraph(text, isSectionBoundary);
-    }
-
-    private List<String> buildChunks(List<Paragraph> paragraphs) {
-
-        List<String> chunks = new ArrayList<>();
-
-        StringBuilder current = new StringBuilder();
-
-        for (Paragraph item : paragraphs) {
-
-            String paragraph = item.text();
-
-            if (item.isSectionBoundary() && !current.isEmpty()) {
-                chunks.add(current.toString().trim());
-                current.setLength(0);
+            boolean fontHeading = line.startsWith(FONT_HEADING_MARKER);
+            if (fontHeading) {
+                line = line.substring(FONT_HEADING_MARKER.length()).strip();
             }
 
-            if (paragraph.length() > MAX_CHUNK_SIZE) {
-
-                if (!current.isEmpty()) {
-                    chunks.add(current.toString().trim());
-                    current.setLength(0);
-                }
-
-                chunks.addAll(
-                        splitLargeParagraph(paragraph));
-
+            if (line.isEmpty() || TOC_LINE.matcher(line).matches()) {
                 continue;
             }
 
-            int additionalLength = current.isEmpty()
-                    ? paragraph.length()
-                    : paragraph.length() + 2;
-
-            if (current.length() + additionalLength > MAX_CHUNK_SIZE) {
-
-                String chunk = current.toString().trim();
-
-                chunks.add(chunk);
-
-                current.setLength(0);
-                current.append(getOverlap(chunk));
-
-                appendKeepingLimit(current, paragraph, chunks);
-
-            } else {
-
-                if (!current.isEmpty()) {
-                    current.append("\n\n");
-                }
-
-                current.append(paragraph);
-            }
+            lines.add(new Line(line, fontHeading || isNumberedHeading(line)));
         }
 
-        if (!current.isEmpty()) {
-            chunks.add(current.toString().trim());
-        }
-
-        return chunks;
+        return lines;
     }
 
-    private void appendKeepingLimit(
-            StringBuilder current,
-            String paragraph,
-            List<String> chunks) {
-
-        String rest = paragraph;
-
-        while (true) {
-
-            int separatorLength = current.isEmpty() ? 0 : 2;
-            int room = MAX_CHUNK_SIZE - current.length() - separatorLength;
-
-            if (rest.length() <= room) {
-                if (separatorLength > 0) {
-                    current.append("\n\n");
-                }
-                current.append(rest);
-                return;
-            }
-
-            int cut = findCutPoint(rest, room);
-
-            if (separatorLength > 0) {
-                current.append("\n\n");
-            }
-            current.append(rest, 0, cut);
-
-            String chunk = current.toString().trim();
-            chunks.add(chunk);
-
-            current.setLength(0);
-            current.append(getOverlap(chunk));
-
-            rest = rest.substring(cut).trim();
-
-            if (rest.isEmpty()) {
-                return;
-            }
-        }
+    static boolean isNumberedHeading(String line) {
+        return SECTION_HEADING.matcher(line).matches() && !NUMBER_WITH_UNIT.matcher(line).matches();
     }
 
-    private int findCutPoint(String text, int maxLength) {
+    private static boolean endsSentence(String line) {
+        return SENTENCE_END.matcher(line).matches();
+    }
+
+    /** Tách dòng quá dài theo câu (không được thì theo dấu cách) thành các mẩu ≤ MAX_LINE_SIZE. */
+    private static List<String> splitLongLine(String line) {
+        List<String> pieces = new ArrayList<>();
+        String rest = line;
+
+        while (rest.length() > MAX_LINE_SIZE) {
+            int cut = findCutPoint(rest, MAX_LINE_SIZE);
+            pieces.add(rest.substring(0, cut).strip());
+            rest = rest.substring(cut).strip();
+        }
+        if (!rest.isEmpty()) {
+            pieces.add(rest);
+        }
+
+        return pieces;
+    }
+
+    private static int findCutPoint(String text, int maxLength) {
 
         int minCut = maxLength / 2;
 
@@ -231,72 +162,8 @@ public class ChunkingService {
         return maxLength;
     }
 
-    private List<String> coalesceTinyHeadingChunks(List<String> chunks) {
-
-        List<String> result = new ArrayList<>(chunks);
-
-        int i = 0;
-        while (i < result.size()) {
-
-            String current = result.get(i);
-
-            if (current.length() >= MIN_STANDALONE_CHUNK_SIZE || result.size() == 1) {
-                i++;
-                continue;
-            }
-
-            boolean canMergeForward = i + 1 < result.size()
-                    && current.length() + result.get(i + 1).length() + 2 <= MAX_CHUNK_SIZE;
-
-            if (canMergeForward) {
-                result.set(i + 1, current + "\n\n" + result.get(i + 1));
-                result.remove(i);
-            } else if (i > 0
-                    && result.get(i - 1).length() + current.length() + 2 <= MAX_CHUNK_SIZE) {
-                result.set(i - 1, result.get(i - 1) + "\n\n" + current);
-                result.remove(i);
-            } else {
-                // Khong ghep duoc ve phia nao ma van giu <= MAX_CHUNK_SIZE - giu nguyen
-                // chunk ngan nay, bo qua de tranh vong lap vo han.
-                i++;
-            }
-        }
-
-        return result;
-    }
-
-    private List<String> splitLargeParagraph(
-            String paragraph) {
-
-        List<String> chunks = new ArrayList<>();
-
-        int start = 0;
-
-        while (start < paragraph.length()) {
-
-            int end = Math.min(
-                    start + MAX_CHUNK_SIZE,
-                    paragraph.length());
-
-            String chunk = paragraph.substring(start, end).trim();
-
-            if (!chunk.isBlank()) {
-                chunks.add(chunk);
-            }
-
-            if (end >= paragraph.length()) {
-                break;
-            }
-
-            start = Math.max(
-                    end - OVERLAP_SIZE,
-                    start + 1);
-        }
-
-        return chunks;
-    }
-
-    private String getOverlap(String text) {
+    /** Khoảng OVERLAP_SIZE ký tự cuối, bắt đầu ở đầu một từ. */
+    private static String getOverlap(String text) {
 
         if (text.length() <= OVERLAP_SIZE) {
             return text;
@@ -312,6 +179,119 @@ public class ChunkingService {
         return text.substring(start);
     }
 
-    private record Paragraph(String text, boolean isSectionBoundary) {
+    private record Line(String text, boolean heading) {
+    }
+
+    /**
+     * Gom các dòng thành đoạn. "lines" là các dòng của đoạn đang gom; các dòng từ vị trí
+     * freshStart trở đi là nội dung chưa có trong đoạn nào (phía trước là tên mục / phần lặp lại).
+     */
+    private static final class ChunkBuilder {
+
+        private final List<String> chunks = new ArrayList<>();
+        private final List<String> lines = new ArrayList<>();
+        private int freshStart = 0;
+        private int length = 0;
+        private String sectionHeading;
+
+        void heading(String text) {
+            if (freshLength() >= MIN_CHUNK_SIZE) {
+                emitAll();
+            }
+            sectionHeading = text.length() <= MAX_HEADING_PREFIX ? text : null;
+            body(text);
+        }
+
+        void body(String text) {
+            for (String piece : splitLongLine(text)) {
+                add(piece);
+            }
+        }
+
+        List<String> finish() {
+            if (freshStart < lines.size()) {
+                String fresh = String.join("\n", lines.subList(freshStart, lines.size()));
+                int last = chunks.size() - 1;
+
+                // Phần cuối quá ngắn thì nối vào đoạn trước (bỏ tên mục / phần lặp lại), không để đứng riêng.
+                if (last >= 0 && fresh.length() < MIN_CHUNK_SIZE
+                        && chunks.get(last).length() + 1 + fresh.length() <= MAX_CHUNK_SIZE) {
+                    chunks.set(last, chunks.get(last) + "\n" + fresh);
+                } else {
+                    chunks.add(String.join("\n", lines));
+                }
+            }
+            reset();
+            return chunks;
+        }
+
+        private void add(String piece) {
+            if (!lines.isEmpty() && length + 1 + piece.length() > MAX_CHUNK_SIZE && freshStart < lines.size()) {
+                cutAndContinue();
+            }
+            append(piece);
+        }
+
+        /** Đoạn đã đầy: cắt ở cuối câu gần nhất, phần sau chuyển sang đoạn mới (có tên mục ở đầu). */
+        private void cutAndContinue() {
+            int count = lines.size();
+            int cut = count;
+
+            if (!endsSentence(lines.get(count - 1))) {
+                int carryLength = 0;
+                // k > freshStart: đoạn được cắt ra phải còn ít nhất 1 dòng nội dung mới.
+                for (int k = count - 1; k > freshStart; k--) {
+                    carryLength += lines.get(k).length() + 1;
+                    if (carryLength > MAX_CARRY_SIZE) {
+                        break;
+                    }
+                    if (endsSentence(lines.get(k - 1))) {
+                        cut = k;
+                        break;
+                    }
+                }
+            }
+
+            String chunk = String.join("\n", lines.subList(0, cut));
+            List<String> carry = new ArrayList<>(lines.subList(cut, count));
+            boolean cutMidSentence = !endsSentence(lines.get(cut - 1));
+            chunks.add(chunk);
+            reset();
+
+            if (sectionHeading != null && (carry.isEmpty() || !carry.get(0).equals(sectionHeading))) {
+                append(sectionHeading);
+            }
+            if (carry.isEmpty() && cutMidSentence) {
+                append(getOverlap(chunk));
+            }
+            freshStart = lines.size();
+            carry.forEach(this::append);
+        }
+
+        private void emitAll() {
+            if (freshStart < lines.size()) {
+                chunks.add(String.join("\n", lines));
+            }
+            reset();
+        }
+
+        private int freshLength() {
+            int fresh = 0;
+            for (int i = freshStart; i < lines.size(); i++) {
+                fresh += lines.get(i).length() + 1;
+            }
+            return fresh;
+        }
+
+        private void append(String line) {
+            length += lines.isEmpty() ? line.length() : line.length() + 1;
+            lines.add(line);
+        }
+
+        private void reset() {
+            lines.clear();
+            length = 0;
+            freshStart = 0;
+        }
     }
 }

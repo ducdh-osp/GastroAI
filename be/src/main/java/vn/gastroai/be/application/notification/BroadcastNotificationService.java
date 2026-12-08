@@ -65,11 +65,15 @@ public class BroadcastNotificationService {
         // Loc nhung benh nhan cho phep nhan thong bao he thong/broadcast (batch query 1 lan tranh N+1)
         List<Long> targetIds = settingService.filterSystemBroadcastEnabledPatientIds(candidateIds);
 
+        String normalizedActionUrl = request.actionUrl() == null || request.actionUrl().isBlank()
+                ? null
+                : request.actionUrl().trim();
+
         BroadcastAnnouncement announcement = new BroadcastAnnouncement(
                 request.title().trim(),
                 request.message().trim(),
                 targetGroup,
-                request.actionUrl(),
+                normalizedActionUrl,
                 adminId
         );
         announcement = broadcastRepository.save(announcement);

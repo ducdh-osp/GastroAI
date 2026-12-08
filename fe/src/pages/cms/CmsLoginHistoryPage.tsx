@@ -163,14 +163,14 @@ export default function CmsLoginHistoryPage() {
 
   return (
     <CmsAppShell>
-      <div className="flex h-[calc(100svh-3rem)] min-h-0 flex-col gap-4 overflow-hidden sm:h-[calc(100svh-4rem)]">
+      <div className="flex h-[calc(100svh-7.5rem)] min-h-0 flex-col gap-4 overflow-hidden sm:h-[calc(100svh-8.5rem)]">
         <div className="shrink-0">
           <Text type="secondary">Bảo mật tài khoản</Text>
           <Title level={2} className="mb-1! mt-1!">Lịch sử đăng nhập</Title>
           <Text type="secondary">Các lần đăng nhập gần đây vào tài khoản quản trị của bạn.</Text>
         </div>
 
-        {error && <Alert type="error" showIcon closable onClose={() => setError(null)} message={error} className="shrink-0" />}
+        {error && <Alert type="error" showIcon closable onClose={() => setError(null)} title={error} className="shrink-0" />}
 
         {!error && !loading && recentFailureCount > 0 && !alertDismissed && (
           <Alert

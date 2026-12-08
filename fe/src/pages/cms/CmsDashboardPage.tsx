@@ -30,7 +30,7 @@ import {
   Typography,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Area,
@@ -56,7 +56,9 @@ import {
   type TriageGroupMetric,
 } from '../../api/cmsDashboard'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
+import { canAccessCmsPath } from '../../components/cms/cmsNav'
 import { formatSymptomLabel } from '../../lib/format'
+import { useCmsAuth } from '../../stores/cmsAuthStore'
 
 const { Title, Text, Paragraph } = Typography
 
@@ -69,28 +71,39 @@ function formatDateVi(isoDate: string): string {
 }
 
 export default function CmsDashboardPage() {
+  const { user } = useCmsAuth()
+  const canManageDocuments = canAccessCmsPath(user?.userType, '/cms/documents')
+  const canManageArticles = canAccessCmsPath(user?.userType, '/cms/articles')
   const [days, setDays] = useState(30)
   const [data, setData] = useState<DashboardStatsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState<'EXCEL' | 'PDF' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const requestIdRef = useRef(0)
 
-  async function loadData(selectedDays = days) {
+  const loadData = useCallback(async (selectedDays: number) => {
+    const reqId = ++requestIdRef.current
     setLoading(true)
     setError(null)
     try {
       const res = await getDashboardStats(selectedDays)
-      setData(res)
+      if (reqId === requestIdRef.current) {
+        setData(res)
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu thống kê.')
+      if (reqId === requestIdRef.current) {
+        setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu thống kê.')
+      }
     } finally {
-      setLoading(false)
+      if (reqId === requestIdRef.current) {
+        setLoading(false)
+      }
     }
-  }
+  }, [])
 
   useEffect(() => {
     void loadData(days)
-  }, [days])
+  }, [days, loadData])
 
   async function handleExport(format: 'EXCEL' | 'PDF') {
     setExporting(format)
@@ -244,6 +257,7 @@ export default function CmsDashboardPage() {
                 { value: 7, label: '7 ngày qua' },
                 { value: 14, label: '14 ngày qua' },
                 { value: 30, label: '30 ngày qua' },
+                { value: 90, label: '90 ngày qua' },
               ]}
             />
 
@@ -545,15 +559,19 @@ export default function CmsDashboardPage() {
             <Card
               title={<span className="font-semibold text-slate-800 dark:text-slate-100">Top Triệu chứng tiêu hóa được báo cáo</span>}
               extra={
-                data.topSymptoms.length > 0 ? (
+                data.topSymptoms.length > 0 && (canManageDocuments || canManageArticles) ? (
                   <Space size="small" wrap>
-                    <Link to="/cms/documents" className="text-xs font-medium text-teal-700 hover:underline">
-                      Bổ sung tài liệu RAG
-                    </Link>
-                    <span className="text-slate-300">|</span>
-                    <Link to="/cms/articles/new" className="text-xs font-medium text-teal-700 hover:underline">
-                      Viết bài viết mới
-                    </Link>
+                    {canManageDocuments && (
+                      <Link to="/cms/documents" className="text-xs font-medium text-teal-700 hover:underline">
+                        Bổ sung tài liệu RAG
+                      </Link>
+                    )}
+                    {canManageDocuments && canManageArticles && <span className="text-slate-300">|</span>}
+                    {canManageArticles && (
+                      <Link to="/cms/articles/new" className="text-xs font-medium text-teal-700 hover:underline">
+                        Viết bài viết mới
+                      </Link>
+                    )}
                   </Space>
                 ) : undefined
               }

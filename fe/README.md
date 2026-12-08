@@ -32,6 +32,24 @@ src/
 ## Chạy local
 
 ```bash
-cp .env.example .env   # nếu BE không chạy ở localhost:8080 thì sửa VITE_API_BASE_URL trong .env
-npm run dev
+cp .env.example .env   # thường không cần sửa: để trống VITE_API_BASE_URL thì FE gọi BE ở cùng máy với trang, cổng 8080
+npm run dev            # Vite in thêm dòng "Network: http://192.168.x.x:5173" cho máy khác trong LAN
 ```
+
+### Thử từ máy khác trong mạng LAN (cảnh báo Triage, thông báo qua WebSocket)
+
+Ví dụ máy A chạy cả BE và FE, IP là `192.168.1.10` (Windows: `ipconfig`, dòng IPv4 Address).
+
+1. **BE trên máy A**: thêm origin LAN vào `CORS_ALLOWED_ORIGIN` (nhiều giá trị cách nhau dấu phẩy, được dùng `*`),
+   rồi khởi động lại BE:
+   `CORS_ALLOWED_ORIGIN=http://localhost:5173,http://192.168.1.10:5173`
+   (hoặc `http://localhost:5173,http://192.168.1.*:5173` cho cả dải mạng). Không được đặt `*` một mình.
+2. **`fe/.env` trên máy A**: xoá hoặc để trống dòng `VITE_API_BASE_URL`. File `.env` chép từ bản `.env.example` cũ có
+   `VITE_API_BASE_URL=http://localhost:8080/api/v1`, chính dòng này làm máy B gọi nhầm `localhost` của máy B.
+   Sửa `.env` xong phải tắt `npm run dev` rồi chạy lại.
+3. **Tường lửa máy A**: cho phép cổng `5173` và `8080` (lần đầu Windows hỏi thì bấm Allow cho mạng Private).
+4. **Máy B** mở `http://192.168.1.10:5173`.
+
+Nên để FE và BE trên **cùng một máy** và mở bằng **cùng một tên máy/IP**. Nếu trang mở ở `localhost` mà API ở
+`192.168.1.10` (hoặc FE, BE ở hai máy khác nhau), trình duyệt coi là khác site nên không gửi cookie đăng nhập CMS,
+CMS sẽ bị đẩy về trang đăng nhập liên tục.

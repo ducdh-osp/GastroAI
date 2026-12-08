@@ -240,6 +240,7 @@ public class AuthService {
             boolean locked = patient.getFailedLoginAttempts() >= policy.maxFailedAttempts();
             if (locked) {
                 patient.setLockedUntil(now.plus(policy.lockDuration()));
+                patient.setTokenVersion(patient.getTokenVersion() + 1);
             }
             record(patient, locked ? LoginOutcome.BLOCKED : LoginOutcome.FAILURE,
                     locked ? "TOO_MANY_ATTEMPTS" : "BAD_PASSWORD", requestInfo);
@@ -318,6 +319,7 @@ public class AuthService {
             boolean locked = patient.getFailedLoginAttempts() >= policy.maxFailedAttempts();
             if (locked) {
                 patient.setLockedUntil(now.plus(policy.lockDuration()));
+                patient.setTokenVersion(patient.getTokenVersion() + 1);
             }
             record(patient, locked ? LoginOutcome.BLOCKED : LoginOutcome.FAILURE,
                     locked ? "TOO_MANY_ATTEMPTS" : "BAD_CURRENT_PASSWORD", requestInfo);

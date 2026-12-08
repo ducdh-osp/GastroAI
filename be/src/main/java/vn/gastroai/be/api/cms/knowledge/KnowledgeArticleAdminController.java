@@ -63,8 +63,38 @@ public class KnowledgeArticleAdminController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public CmsArticleDetailResponse create(@Valid @RequestBody CmsArticleRequest request) {
-        CmsArticleDetailResponse created = adminService.create(request);
+    public CmsArticleDetailResponse create(
+            @Valid @RequestBody CmsArticleRequest request,
+            Authentication authentication) {
+        boolean hasReviewerInput = request.medicalReviewer() != null && !request.medicalReviewer().isBlank();
+        if (!canApproveContent(authentication)
+                && (hasReviewerInput
+                || Boolean.TRUE.equals(request.published())
+                || request.status() == ArticleStatus.PUBLISHED)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Tài khoản biên soạn không có quyền duyệt hoặc xuất bản bài viết");
+        }
+        CmsArticleRequest effective = request;
+        if (hasReviewerInput) {
+            String boundReviewer = resolveAuthenticatedReviewer(authentication, request.medicalReviewer());
+            effective = new CmsArticleRequest(
+                    request.title(),
+                    request.slug(),
+                    request.summary(),
+                    request.category(),
+                    request.content(),
+                    request.sourceName(),
+                    request.sourceUrl(),
+                    request.sourceCheckedAt(),
+                    request.published(),
+                    boundReviewer,
+                    request.sortOrder(),
+                    request.version(),
+                    request.status()
+            );
+        }
+        CmsArticleDetailResponse created = adminService.create(effective);
         auditLogService.record(AuditAction.CONTENT_CREATE, TARGET, created.id(),
                 "«" + created.title() + "»" + (created.published() ? " · đăng ngay" : " · bản nháp"));
         return created;
@@ -78,12 +108,15 @@ public class KnowledgeArticleAdminController {
         CmsArticleDetailResponse before = adminService.getById(id);
         boolean hasReviewerInput = request.medicalReviewer() != null && !request.medicalReviewer().isBlank();
         if (!canApproveContent(authentication)
-                && (hasReviewerInput
-                || (!before.published() && Boolean.TRUE.equals(request.published()))
+                && (before.published()
+                || hasReviewerInput
+                || Boolean.TRUE.equals(request.published())
                 || request.status() == ArticleStatus.PUBLISHED)) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Tài khoản biên soạn không có quyền duyệt hoặc xuất bản bài viết");
+                    before.published()
+                            ? "Tài khoản biên soạn không có quyền chỉnh sửa bài viết đã xuất bản"
+                            : "Tài khoản biên soạn không có quyền duyệt hoặc xuất bản bài viết");
         }
 
         CmsArticleRequest effective = request;
@@ -167,8 +200,13 @@ public class KnowledgeArticleAdminController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
+    public void delete(@PathVariable Long id, Authentication authentication) {
         CmsArticleDetailResponse before = adminService.getById(id);
+        if (!canApproveContent(authentication) && before.published()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Tài khoản biên soạn không có quyền xóa bài viết đã xuất bản");
+        }
         adminService.delete(id);
         auditLogService.record(AuditAction.CONTENT_DELETE, TARGET, id, "«" + before.title() + "»");
     }

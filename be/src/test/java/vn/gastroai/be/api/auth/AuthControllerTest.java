@@ -70,7 +70,7 @@ class AuthControllerTest {
                         .content("{\"email\":\"user@example.com\",\"password\":\"" + "ă".repeat(37)
                                 + "\",\"fullName\":\"User\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("password: Mật khẩu tối đa 72 byte UTF-8"));
+                .andExpect(jsonPath("$.message").value("Mật khẩu tối đa 72 byte UTF-8"));
 
         verifyNoInteractions(authService);
     }
@@ -143,12 +143,12 @@ class AuthControllerTest {
     }
 
     @Test
-    void doctorSessionCannotChangePatientPassword() throws Exception {
+    void cmsSessionCannotChangePatientPassword() throws Exception {
         mockMvc.perform(post("/api/v1/auth/change-password")
-                        .session(cmsSession("DOCTOR", 1L))
+                        .session(cmsSession("CONTENT_EDITOR", 1L))
                         .contentType("application/json")
                         .content("{\"currentPassword\":\"old-password\",\"newPassword\":\"new-password\"}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     private MockHttpSession cmsSession(String role, Long id) {

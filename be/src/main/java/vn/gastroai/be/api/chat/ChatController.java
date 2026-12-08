@@ -26,6 +26,7 @@ import vn.gastroai.be.application.triage.TriageAlertService;
 import vn.gastroai.be.infrastructure.ai.ImagePart;
 
 import java.security.Principal;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Objects;
@@ -37,11 +38,19 @@ public class ChatController {
 
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
+    /**
+     * Thời gian tối đa của một luồng SSE. Trước đây 120 giây: khi Gemini chậm hoặc phải thử lại
+     * vì hết hạn mức, câu trả lời chưa xong đã bị cắt, FE báo mất kết nối dù BE vẫn lưu được.
+     */
+    static final long STREAM_TIMEOUT_MS = 300_000L;
+
     private final ChatService chatService;
     private final ChatHistoryService chatHistoryService;
     private final StreamingRagQueryService streamingRagQueryService;
     private final TriageAlertService triageAlertService;
     private final ChatAttachmentProcessor attachmentProcessor;
+    // Không phải bean riêng: controller là singleton nên một registry dùng chung cả ứng dụng.
+    private final ChatStreamRegistry streamRegistry = new ChatStreamRegistry();
 
     public ChatController(
             ChatService chatService,
@@ -68,6 +77,7 @@ public class ChatController {
             Authentication authentication) {
 
         Long patientId = AuthenticatedRequest.patientId(principal, authentication);
+        validateSessionOwnership(patientId, request.sessionId());
 
         Long[] alertIdHolder = new Long[1];
 
@@ -141,65 +151,74 @@ public class ChatController {
             Authentication authentication) {
 
         Long patientId = AuthenticatedRequest.patientId(principal, authentication);
+        validateSessionOwnership(patientId, request.sessionId());
         List<MultipartFile> attachedFiles = files == null ? List.of() : files.stream().filter(Objects::nonNull).toList();
         ChatAttachmentProcessor.ProcessedAttachments processed = attachmentProcessor.process(attachedFiles);
 
-        Long[] alertIdHolder = new Long[1];
+        boolean attachmentsLinked = processed.attachments().isEmpty();
+        try {
+            Long[] alertIdHolder = new Long[1];
 
-        ChatAnswer chatAnswer = chatService.ask(request.content(), processed.images(), processed.documentText(),
-                triageResult -> {
-                    if (triageResult.emergency()) {
-                        try {
-                            alertIdHolder[0] = triageAlertService.createAndPublish(
-                                    patientId,
-                                    null,
-                                    request.content(),
-                                    triageResult.matchedGroups());
-                        } catch (Exception exception) {
-                            log.error("Khong the tao/gui canh bao Triage cho patientId={}: {}",
-                                    patientId, exception.getMessage(), exception);
+            ChatAnswer chatAnswer = chatService.ask(request.content(), processed.images(), processed.documentText(),
+                    triageResult -> {
+                        if (triageResult.emergency()) {
+                            try {
+                                alertIdHolder[0] = triageAlertService.createAndPublish(
+                                        patientId,
+                                        null,
+                                        request.content(),
+                                        triageResult.matchedGroups());
+                            } catch (Exception exception) {
+                                log.error("Khong the tao/gui canh bao Triage cho patientId={}: {}",
+                                        patientId, exception.getMessage(), exception);
+                            }
                         }
-                    }
-                });
+                    });
 
-        RagAnswer ragAnswer = chatAnswer.ragAnswer();
+            RagAnswer ragAnswer = chatAnswer.ragAnswer();
 
-        List<ChatSourceResponse> sources = ragAnswer.sources()
-                .stream()
-                .map(source -> new ChatSourceResponse(
-                        source.documentTitle(),
-                        source.snippet(),
-                        source.sourceUrl()))
-                .toList();
+            List<ChatSourceResponse> sources = ragAnswer.sources()
+                    .stream()
+                    .map(source -> new ChatSourceResponse(
+                            source.documentTitle(),
+                            source.snippet(),
+                            source.sourceUrl()))
+                    .toList();
 
-        ChatHistoryService.SavedExchange saved = chatHistoryService.saveExchange(
-                patientId,
-                request.sessionId(),
-                request.content(),
-                ragAnswer,
-                chatAnswer.emergency(),
-                chatAnswer.matchedGroups());
+            ChatHistoryService.SavedExchange saved = chatHistoryService.saveExchange(
+                    patientId,
+                    request.sessionId(),
+                    request.content(),
+                    ragAnswer,
+                    chatAnswer.emergency(),
+                    chatAnswer.matchedGroups());
 
-        chatHistoryService.saveAttachments(saved.patientMessageId(), processed.attachments());
+            chatHistoryService.saveAttachments(saved.patientMessageId(), processed.attachments());
+            attachmentsLinked = true;
 
-        if (alertIdHolder[0] != null) {
-            try {
-                triageAlertService.linkConversation(
-                        alertIdHolder[0], saved.assistantMessageId());
-            } catch (Exception exception) {
-                log.error("Khong the gan messageId vao canh bao Triage id={}: {}",
-                        alertIdHolder[0], exception.getMessage(), exception);
+            if (alertIdHolder[0] != null) {
+                try {
+                    triageAlertService.linkConversation(
+                            alertIdHolder[0], saved.assistantMessageId());
+                } catch (Exception exception) {
+                    log.error("Khong the gan messageId vao canh bao Triage id={}: {}",
+                            alertIdHolder[0], exception.getMessage(), exception);
+                }
+            }
+
+            return ChatMessageResponse.assistantReply(
+                    ragAnswer.answer(),
+                    sources,
+                    ragAnswer.relatedQuestions(),
+                    chatAnswer.emergency(),
+                    chatAnswer.matchedGroups(),
+                    saved.assistantMessageId(),
+                    saved.sessionId());
+        } finally {
+            if (!attachmentsLinked) {
+                attachmentProcessor.discard(processed.attachments());
             }
         }
-
-        return ChatMessageResponse.assistantReply(
-                ragAnswer.answer(),
-                sources,
-                ragAnswer.relatedQuestions(),
-                chatAnswer.emergency(),
-                chatAnswer.matchedGroups(),
-                saved.assistantMessageId(),
-                saved.sessionId());
     }
 
     /**
@@ -224,14 +243,17 @@ public class ChatController {
      * Streaming câu trả lời từ Gemini thông qua SSE. Tin nhắn KHÔNG có file đính kèm - có
      * đính kèm thì gọi /messages/stream-with-attachments.
      */
-    @PostMapping(value = "/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    // Khong khai bao produces = text/event-stream: SseEmitter tu dat Content-Type khi stream.
+    // Neu khai bao, loi validation (400) khong ghi duoc body JSON -> FE nhan body rong (BUG-06).
+    @PostMapping(value = "/messages/stream")
     public SseEmitter streamMessage(
             @Valid @RequestBody ChatMessageRequest request,
+            Principal principal,
             Authentication authentication,
             HttpServletResponse response) {
 
-        AuthenticatedRequest.requireAuthenticated(authentication);
-        Long patientId = Long.valueOf(authentication.getName());
+        Long patientId = AuthenticatedRequest.patientId(principal, authentication);
+        validateSessionOwnership(patientId, request.sessionId());
 
         return startStreaming(request, patientId, response, List.of(), null, List.of());
     }
@@ -248,21 +270,27 @@ public class ChatController {
      * da bi xoa mat.
      */
     @PostMapping(value = "/messages/stream-with-attachments",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
-            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SseEmitter streamMessageWithAttachments(
             @Valid @RequestPart("request") ChatMessageRequest request,
             @RequestPart(value = "files", required = false) List<MultipartFile> files,
+            Principal principal,
             Authentication authentication,
             HttpServletResponse response) {
 
-        AuthenticatedRequest.requireAuthenticated(authentication);
-        Long patientId = Long.valueOf(authentication.getName());
+        Long patientId = AuthenticatedRequest.patientId(principal, authentication);
+        validateSessionOwnership(patientId, request.sessionId());
 
         List<MultipartFile> attachedFiles = files == null ? List.of() : files.stream().filter(Objects::nonNull).toList();
         ChatAttachmentProcessor.ProcessedAttachments processed = attachmentProcessor.process(attachedFiles);
 
         return startStreaming(request, patientId, response, processed.images(), processed.documentText(), processed.attachments());
+    }
+
+    private void validateSessionOwnership(Long patientId, Long sessionId) {
+        if (sessionId != null) {
+            chatHistoryService.getOwnedSession(patientId, sessionId);
+        }
     }
 
     /**
@@ -289,7 +317,24 @@ public class ChatController {
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("Cache-Control", "no-cache");
 
-        SseEmitter emitter = new SseEmitter(120_000L);
+        ChatStreamRegistry.Key registryKey = request.clientRequestId() == null || request.clientRequestId().isBlank()
+                ? null
+                : new ChatStreamRegistry.Key(patientId, request.clientRequestId());
+        if (registryKey != null) {
+            ChatStreamRegistry.Entry firstAttempt = streamRegistry.startOrJoin(registryKey, Instant.now());
+            if (firstAttempt != null) {
+                // "Gửi lại" đúng tin nhắn cũ: không sinh câu trả lời mới, không lưu lần hai -
+                // nhận câu trả lời của lần đầu. File đính kèm lần này không dùng đến nên xoá.
+                if (!attachments.isEmpty()) {
+                    attachmentProcessor.discard(attachments);
+                }
+                SseEmitter retryEmitter = new SseEmitter(STREAM_TIMEOUT_MS);
+                streamRegistry.join(firstAttempt, retryEmitter);
+                return retryEmitter;
+            }
+        }
+
+        SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
 
         // Bat len khi client ngat ket noi giua chung (dong tab, mat mang...). Dung
         // AtomicBoolean vi co nay duoc ghi tu thread cua Tomcat (qua onError/onTimeout, hoac
@@ -369,19 +414,29 @@ public class ChatController {
                     }
                 }
 
+                StreamingDoneEvent doneEvent = new StreamingDoneEvent(
+                        result.sources(),
+                        result.relatedQuestions(),
+                        result.emergency(),
+                        result.matchedGroups(),
+                        saved != null ? saved.sessionId() : request.sessionId(),
+                        saved != null ? saved.assistantMessageId() : null);
+
+                if (registryKey != null) {
+                    // Chỉ nhớ câu trả lời đã lưu được; không lưu được thì gửi lại phải sinh mới.
+                    if (saved != null) {
+                        streamRegistry.complete(registryKey, result.answer(), doneEvent);
+                    } else {
+                        streamRegistry.fail(registryKey);
+                    }
+                }
+
                 if (!clientGone.get()) {
                     try {
                         emitter.send(
                                 SseEmitter.event()
                                         .name("done")
-                                        .data(
-                                                new StreamingDoneEvent(
-                                                        result.sources(),
-                                                        result.relatedQuestions(),
-                                                        result.emergency(),
-                                                        result.matchedGroups(),
-                                                        saved != null ? saved.sessionId() : request.sessionId(),
-                                                        saved != null ? saved.assistantMessageId() : null)));
+                                        .data(doneEvent));
                     } catch (Exception exception) {
                         // Client vua ngat dung luc gui done - bo qua.
                     }
@@ -393,6 +448,11 @@ public class ChatController {
                 }
 
             } catch (Exception exception) {
+                log.error("Loi khi stream cau tra loi AI cho patientId={}: {}",
+                        patientId, exception.getMessage(), exception);
+                if (registryKey != null) {
+                    streamRegistry.fail(registryKey);
+                }
                 if (!clientGone.get()) {
                     try {
                         emitter.send(
@@ -402,7 +462,15 @@ public class ChatController {
                     } catch (Exception sendException) {
                         // Emitter co the da dong (client ngat ket noi) - bo qua.
                     }
-                    emitter.completeWithError(exception);
+                    // Ket thuc luong SSE binh thuong sau khi da gui event "error": neu goi
+                    // completeWithError() khi Content-Type da la text/event-stream, Tomcat/Spring
+                    // se nem loi qua GlobalExceptionHandler (HttpMessageNotWritableException) va lam
+                    // dut chunked encoding phia trinh duyet.
+                    try {
+                        emitter.complete();
+                    } catch (Exception completeException) {
+                        // Emitter co the da dong.
+                    }
                 }
             } finally {
                 if (!attachmentsLinked) {

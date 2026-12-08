@@ -57,13 +57,19 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   DOCUMENT_UNPUBLISH: 'Gỡ tài liệu',
   DOCUMENT_DELETE_VERSION: 'Xoá phiên bản',
   DOCUMENT_DELETE: 'Xoá tài liệu',
+  DOCUMENT_RETRY: 'Thử xử lý lại tài liệu',
   RBAC_ROLE_CHANGE: 'Đổi vai trò',
   PATIENT_LOCK: 'Khoá bệnh nhân',
   PATIENT_UNLOCK: 'Mở khoá bệnh nhân',
   PATIENT_DATA_VIEW: 'Xem dữ liệu bệnh nhân',
   PASSWORD_CHANGE: 'Đổi mật khẩu',
   CMS_LOGIN: 'Đăng nhập CMS',
+  CMS_LOGIN_FAILED: 'Đăng nhập CMS thất bại',
+  CMS_LOGOUT: 'Đăng xuất CMS',
   SYSTEM_RESTORE: 'Khôi phục dữ liệu',
+  SYSTEM_RESTORE_FAILED: 'Khôi phục dữ liệu thất bại',
+  SYSTEM_BACKUP: 'Sao lưu tự động',
+  SYSTEM_BACKUP_FAILED: 'Sao lưu tự động thất bại',
   ANOMALY_DETECTED: 'Cảnh báo bất thường',
   ANOMALY_RULE_UPDATE: 'Sửa quy tắc cảnh báo',
   AUDIT_LOG_EXPORT: 'Xuất nhật ký',
@@ -95,6 +101,10 @@ const ACTION_COLOR: Partial<Record<AuditAction, string>> = {
   RBAC_ROLE_CHANGE: 'purple',
   PASSWORD_CHANGE: 'gold',
   SYSTEM_RESTORE: 'magenta',
+  SYSTEM_RESTORE_FAILED: 'red',
+  SYSTEM_BACKUP: 'green',
+  SYSTEM_BACKUP_FAILED: 'red',
+  CMS_LOGIN_FAILED: 'orange',
   ANOMALY_DETECTED: 'volcano',
   ANOMALY_RULE_UPDATE: 'cyan',
   AUDIT_LOG_EXPORT: 'geekblue',
@@ -114,7 +124,7 @@ const TARGET_LABEL: Record<AuditTargetType, string> = {
   DOCUMENT: 'Tài liệu',
   PATIENT: 'Bệnh nhân',
   ADMIN: 'Tài khoản Admin',
-  DOCTOR: 'Tài khoản bác sĩ',
+  DOCTOR: 'Tài khoản bác sĩ', // chỉ cho log cũ - vai trò DOCTOR đã xoá
   SYSTEM: 'Hệ thống',
   RULE: 'Quy tắc cảnh báo',
   CONFIG: 'Cấu hình hệ thống',
@@ -130,7 +140,9 @@ const TARGET_LABEL: Record<AuditTargetType, string> = {
 const ACTOR_LABEL: Record<string, string> = {
   ADMIN: 'Admin',
   CONTENT_EDITOR: 'Biên tập',
-  DOCTOR: 'Bác sĩ',
+  CONTENT_AUTHOR: 'Cộng tác viên nội dung',
+  OPERATIONS: 'Giám sát vận hành',
+  DOCTOR: 'Bác sĩ', // chỉ cho log cũ - vai trò DOCTOR đã xoá
   SYSTEM: 'Hệ thống',
 }
 
@@ -180,7 +192,6 @@ export default function CmsAuditLogsPage() {
       .then((result) => {
         if (!active) return
         setActorOptions(result.items
-          .filter((account) => account.accountType === 'ADMIN')
           .map((account) => ({
             value: account.id,
             label: account.fullName ? `${account.fullName} (${account.email})` : account.email,

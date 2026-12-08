@@ -73,6 +73,31 @@ class BroadcastNotificationServiceTest {
     }
 
     @Test
+    void sendBroadcastNormalizesBlankActionUrlToNull() {
+        when(patientRepository.findAllVerifiedIds()).thenReturn(List.of(1L));
+        when(settingService.filterSystemBroadcastEnabledPatientIds(List.of(1L))).thenReturn(List.of(1L));
+        when(broadcastRepository.save(any(BroadcastAnnouncement.class))).thenAnswer(inv -> {
+            BroadcastAnnouncement a = inv.getArgument(0);
+            a.setId(101L);
+            return a;
+        });
+        when(notificationRepository.saveAll(anyIterable())).thenAnswer(inv -> inv.getArgument(0));
+
+        BroadcastAnnouncementRequest request = new BroadcastAnnouncementRequest(
+                "  Thong bao bao tri  ",
+                "  He thong se tam ngung trong 30 phut toi.  ",
+                "ALL",
+                "   ",
+                false
+        );
+
+        BroadcastAnnouncementResponse response = service.sendBroadcast(1L, request);
+
+        assertNull(response.actionUrl());
+        assertEquals("Thong bao bao tri", response.title());
+    }
+
+    @Test
     void listBroadcastsReturnsPagedResults() {
         BroadcastAnnouncement a = new BroadcastAnnouncement("Tin tuc", "Noi dung", "ALL", null, 1L);
         a.setId(1L);

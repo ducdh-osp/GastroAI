@@ -50,11 +50,14 @@ class CmsAuthServiceLoginTest {
     private CmsAuthService service;
     private final MockHttpServletRequest request = new MockHttpServletRequest();
 
+    // Toi da 5 lan sai, khoa 10 phut - giong cau hinh mac dinh.
+    private final LoginSecurityPolicy policy = new LoginSecurityPolicy(5, 10, 90);
+
     @BeforeEach
     void setUp() {
-        // Toi da 5 lan sai, khoa 10 phut - giong cau hinh mac dinh.
         service = new CmsAuthService(adminRepository, loginHistoryRepository, passwordHistoryRepository, passwordEncoder,
-                new LoginSecurityPolicy(5, 10, 90), new ClientRequestInfoResolver(""), mock(IpLocationService.class));
+                policy, new ClientRequestInfoResolver(""), mock(IpLocationService.class),
+                new UnknownEmailLoginThrottle(policy));
     }
 
     private Admin editor() {
@@ -87,6 +90,21 @@ class CmsAuthServiceLoginTest {
         assertEquals("CONTENT_EDITOR", session.getAttribute(CmsAuthService.AUTH_USER_TYPE));
         assertEquals(2, session.getAttribute(CmsAuthService.AUTH_SESSION_VERSION));
         assertEquals(LoginOutcome.SUCCESS, savedHistory().getOutcome());
+    }
+
+    @Test
+    void normalizesEmailAndRejectsPasswordExceeding72Utf8BytesBeforeBcrypt() {
+        Admin account = editor();
+        when(adminRepository.findByEmailForUpdate("bientap@gastroai.vn")).thenReturn(Optional.of(account));
+        when(passwordEncoder.matches("dung", "hash")).thenReturn(true);
+
+        CmsAuthResult result = service.login(new CmsLoginCommand("  BienTap@GastroAI.vn  ", "dung"), request);
+        assertEquals("bientap@gastroai.vn", result.email());
+
+        String over72Bytes = "a".repeat(73);
+        assertThrows(IllegalArgumentException.class,
+                () -> service.login(new CmsLoginCommand("bientap@gastroai.vn", over72Bytes), request));
+        verify(passwordEncoder, never()).matches(eq(over72Bytes), anyString());
     }
 
     @Test
@@ -144,6 +162,49 @@ class CmsAuthServiceLoginTest {
 
         verify(passwordEncoder, never()).matches(anyString(), anyString());
         assertEquals(LoginOutcome.BLOCKED, savedHistory().getOutcome());
+    }
+
+    @Test
+    void unknownEmailGetsLockedAfterTheSameNumberOfFailuresAsARealAccount() {
+        when(adminRepository.findByEmailForUpdate("khongco@gastroai.vn")).thenReturn(Optional.empty());
+
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            assertThrows(BadCredentialsException.class,
+                    () -> service.login(new CmsLoginCommand("khongco@gastroai.vn", "sai"), request));
+        }
+        AccountLockedException locked = assertThrows(AccountLockedException.class,
+                () -> service.login(new CmsLoginCommand("khongco@gastroai.vn", "sai"), request));
+
+        assertNotNull(locked.getLockedUntil());
+        // Lần bị chặn không chạy BCrypt - giống hệt tài khoản thật đang bị khoá tạm.
+        verify(passwordEncoder, org.mockito.Mockito.times(5)).matches(eq("sai"), anyString());
+    }
+
+    @Test
+    void adminLockedAccountWithWrongPasswordLooksLikeAnyWrongPassword() {
+        Admin account = editor();
+        account.setAdminLockedAt(Instant.now());
+        when(adminRepository.findByEmailForUpdate("bientap@gastroai.vn")).thenReturn(Optional.of(account));
+        when(passwordEncoder.matches("sai", "hash")).thenReturn(false);
+
+        BadCredentialsException error = assertThrows(BadCredentialsException.class,
+                () -> service.login(new CmsLoginCommand("bientap@gastroai.vn", "sai"), request));
+
+        assertEquals("Email hoặc mật khẩu không đúng", error.getMessage());
+    }
+
+    @Test
+    void adminLockedAccountIsReportedOnlyWhenPasswordIsCorrect() {
+        Admin account = editor();
+        account.setAdminLockedAt(Instant.now());
+        when(adminRepository.findByEmailForUpdate("bientap@gastroai.vn")).thenReturn(Optional.of(account));
+        when(passwordEncoder.matches("dung", "hash")).thenReturn(true);
+
+        assertThrows(AccountDisabledException.class,
+                () -> service.login(new CmsLoginCommand("bientap@gastroai.vn", "dung"), request));
+
+        assertEquals(LoginOutcome.BLOCKED, savedHistory().getOutcome());
+        assertNull(request.getSession(false));
     }
 
     @Test

@@ -10,12 +10,12 @@ import {
 } from '@ant-design/icons'
 import {
   Alert,
+  App,
   Button,
   Card,
   Col,
   Empty,
   Input,
-  notification,
   Progress,
   Radio,
   Row,
@@ -49,6 +49,7 @@ import { CmsAppShell } from '../../components/cms/CmsAppShell'
 const { Title, Text, Paragraph } = Typography
 
 export default function CmsEvaluationPage() {
+  const { notification } = App.useApp()
   const [activeTab, setActiveTab] = useState<'triage' | 'rag'>('triage')
   const [summary, setSummary] = useState<EvaluationSummary | null>(null)
   const [triageReport, setTriageReport] = useState<TriageEvaluationReport | null>(null)
@@ -200,6 +201,17 @@ export default function CmsEvaluationPage() {
       key: 'category',
       render: (cat: string) => {
         const labels: Record<string, string> = {
+          'XUẤT HUYẾT TIÊU HÓA': 'Xuất huyết tiêu hóa (Nôn/Đi ngoài phân đen/máu)',
+          'ĐAU BỤNG CẤP TÍNH': 'Đau bụng cấp tính dữ dội / Bụng cứng như gỗ',
+          'TẮC RUỘT': 'Tắc ruột / Bí trung đại tiện / Chướng to',
+          'NHIỄM TRÙNG NẶNG': 'Nhiễm trùng nặng / Sốt cao đau bụng hố chậu',
+          'HÔ HẤP & TIM MẠCH': 'Đau bụng kèm khó thở / tức ngực',
+          'SỐC MẤT MÁU': 'Sốc mất máu / Da xanh tái / Ngất xỉu',
+          'TIẾT NIỆU CẤP': 'Không đi tiểu được / Bí tiểu cấp',
+          'ĐƯỜNG MẬT CẤP': 'Vàng da vàng mắt kèm đau hạ sườn',
+          'MẤT NƯỚC NẶNG': 'Tiêu chảy liên tục kèm lú lẫn / mất nước nặng',
+          'NỘI TIẾT CẤP': 'Tiểu đường kèm nôn ói liên tục',
+          'THÔNG THƯỜNG': 'Ca thông thường (Không cấp cứu)',
           XUAT_HUYET_TIEU_HOA: 'Xuất huyết tiêu hóa (Nôn/Đi ngoài phân đen/máu)',
           DAU_BUNG_CAP_TINH: 'Đau bụng cấp tính dữ dội / Bụng cứng như gỗ',
           TAC_RUOT: 'Tắc ruột / Bí trung đại tiện / Chướng to',
@@ -211,7 +223,11 @@ export default function CmsEvaluationPage() {
           TIEU_DUONG_KEM_NON: 'Tiểu đường kèm nôn ói liên tục',
           VANG_DA_KEM_DAU_BUNG: 'Vàng da vàng mắt kèm đau hạ sườn',
         }
-        return <Text strong>{labels[cat] || cat}</Text>
+        const resolved = labels[cat]
+          ?? (cat.startsWith('GÂY NHẦM LẪN')
+            ? `Ca biên dễ gây nhầm lẫn (${cat.slice('GÂY NHẦM LẪN'.length).replace(/^\s*\(|\)\s*$/g, '')})`
+            : cat)
+        return <Text strong>{resolved}</Text>
       },
     },
     {
@@ -501,7 +517,7 @@ export default function CmsEvaluationPage() {
                 style={{ marginBottom: 16 }}
                 type="warning"
                 showIcon
-                message="Khối tóm tắt RAG: Dữ liệu kiểm thử giả lập (NO_DATA / SIMULATED)"
+                title="Khối tóm tắt RAG: Dữ liệu kiểm thử giả lập (NO_DATA / SIMULATED)"
                 description={
                   summary.ragWarning ||
                   'Cơ sở dữ liệu chưa có dữ liệu chunks thực tế (chưa ingest hoặc chưa nhúng vector). Các chỉ số RAG bên dưới hiển thị N/A / SIMULATED để tránh hiểu nhầm khi xem riêng khối Summary hoặc chụp báo cáo.'
@@ -511,7 +527,7 @@ export default function CmsEvaluationPage() {
             <Row gutter={[16, 16]}>
               <Col xs={24} sm={12} md={6}>
                 <Card
-                  bordered={false}
+                  variant="borderless"
                   style={{
                     background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(5, 150, 105, 0.05) 100%)',
                     borderLeft: '4px solid #10b981',
@@ -521,7 +537,7 @@ export default function CmsEvaluationPage() {
                     title={<Text strong>Độ nhạy Triage (Sensitivity)</Text>}
                     value={(summary.triageSensitivityRecall * 100).toFixed(1)}
                     suffix="%"
-                    valueStyle={{ color: '#10b981', fontWeight: 700 }}
+                    styles={{ content: { color: '#10b981', fontWeight: 700 } }}
                     prefix={<SafetyCertificateOutlined />}
                   />
                   <div style={{ marginTop: 8 }}>
@@ -539,7 +555,7 @@ export default function CmsEvaluationPage() {
 
               <Col xs={24} sm={12} md={6}>
                 <Card
-                  bordered={false}
+                  variant="borderless"
                   style={{
                     background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(217, 119, 6, 0.05) 100%)',
                     borderLeft: '4px solid #f59e0b',
@@ -549,7 +565,7 @@ export default function CmsEvaluationPage() {
                     title={<Text strong>Tỷ lệ báo động giả (False Alarm)</Text>}
                     value={(summary.triageFalseAlarmRate * 100).toFixed(1)}
                     suffix="%"
-                    valueStyle={{ color: '#f59e0b', fontWeight: 700 }}
+                    styles={{ content: { color: '#f59e0b', fontWeight: 700 } }}
                     prefix={<AlertOutlined />}
                   />
                   <div style={{ marginTop: 8 }}>
@@ -567,7 +583,7 @@ export default function CmsEvaluationPage() {
 
               <Col xs={24} sm={12} md={6}>
                 <Card
-                  bordered={false}
+                  variant="borderless"
                   style={{
                     background:
                       summary.ragDataSource === 'SIMULATED' || summary.ragRetrievalMode === 'NO_DATA'
@@ -598,12 +614,14 @@ export default function CmsEvaluationPage() {
                         ? undefined
                         : '%'
                     }
-                    valueStyle={{
-                      color:
-                        summary.ragDataSource === 'SIMULATED' || summary.ragRetrievalMode === 'NO_DATA'
-                          ? '#ef4444'
-                          : '#3b82f6',
-                      fontWeight: 700,
+                    styles={{
+                      content: {
+                        color:
+                          summary.ragDataSource === 'SIMULATED' || summary.ragRetrievalMode === 'NO_DATA'
+                            ? '#ef4444'
+                            : '#3b82f6',
+                        fontWeight: 700,
+                      },
                     }}
                     prefix={<DatabaseOutlined />}
                   />
@@ -619,7 +637,7 @@ export default function CmsEvaluationPage() {
 
               <Col xs={24} sm={12} md={6}>
                 <Card
-                  bordered={false}
+                  variant="borderless"
                   style={{
                     background:
                       summary.ragDataSource === 'SIMULATED' || summary.ragRetrievalMode === 'NO_DATA'
@@ -645,12 +663,14 @@ export default function CmsEvaluationPage() {
                         ? 'N/A'
                         : summary.ragMrr.toFixed(3)
                     }
-                    valueStyle={{
-                      color:
-                        summary.ragDataSource === 'SIMULATED' || summary.ragRetrievalMode === 'NO_DATA'
-                          ? '#ef4444'
-                          : '#8b5cf6',
-                      fontWeight: 700,
+                    styles={{
+                      content: {
+                        color:
+                          summary.ragDataSource === 'SIMULATED' || summary.ragRetrievalMode === 'NO_DATA'
+                            ? '#ef4444'
+                            : '#8b5cf6',
+                        fontWeight: 700,
+                      },
                     }}
                     prefix={<CheckCircleOutlined />}
                   />
@@ -673,7 +693,7 @@ export default function CmsEvaluationPage() {
         )}
 
         {/* Main Content Tabs */}
-        <Card bordered={false} style={{ borderRadius: 12 }}>
+        <Card variant="borderless" style={{ borderRadius: 12 }}>
           <Tabs
             activeKey={activeTab}
             onChange={(key) => setActiveTab(key as 'triage' | 'rag')}
@@ -688,8 +708,9 @@ export default function CmsEvaluationPage() {
                 children: (
                   <div>
                     {loadingTriage && !triageReport ? (
-                      <div style={{ textAlign: 'center', padding: 40 }}>
-                        <Spin size="large" tip="Đang tải dữ liệu đánh giá Triage..." />
+                      <div className="flex flex-col items-center gap-3 py-10">
+                        <Spin size="large" />
+                        <Text type="secondary">Đang tải dữ liệu đánh giá Triage...</Text>
                       </div>
                     ) : !triageReport ? (
                       <Empty description="Chưa có dữ liệu đánh giá Triage." />
@@ -716,14 +737,14 @@ export default function CmsEvaluationPage() {
                             showIcon
                             closable
                             onClose={() => setLastTriageRunInfo(null)}
-                            message={`Đã hoàn tất đánh giá Triage lúc ${lastTriageRunInfo.timestamp}`}
+                            title={`Đã hoàn tất đánh giá Triage lúc ${lastTriageRunInfo.timestamp}`}
                             description={lastTriageRunInfo.summary}
                           />
                         )}
 
                         {/* Notice Banner */}
                         <Alert
-                          message="Nguyên tắc an toàn tầng cảnh báo cấp cứu Triage"
+                          title="Nguyên tắc an toàn tầng cảnh báo cấp cứu Triage"
                           description="Trong y tế cấp cứu tiêu hóa, việc bỏ sót một ca nguy kịch (False Negative) tiềm ẩn rủi ro nghiêm trọng cho tính mạng người bệnh. Vì vậy, hệ thống Triage được cấu hình ưu tiên tối đa Độ nhạy (Sensitivity/Recall ≥ 95%) và F2-score, kiểm soát tỷ lệ báo động giả ở mức cho phép."
                           type="info"
                           showIcon
@@ -802,7 +823,6 @@ export default function CmsEvaluationPage() {
                             <Card
                               title={<Text strong>Chỉ số kiểm định lâm sàng</Text>}
                               size="small"
-                              bordered
                               className="h-full"
                             >
                               <div style={{ padding: '8px 12px' }}>
@@ -848,21 +868,21 @@ export default function CmsEvaluationPage() {
                                       title="Precision"
                                       value={(triageReport.precision * 100).toFixed(1)}
                                       suffix="%"
-                                      valueStyle={{ fontSize: 18 }}
+                                      styles={{ content: { fontSize: 18 } }}
                                     />
                                   </Col>
                                   <Col span={8}>
                                     <Statistic
                                       title="F1-Score"
                                       value={triageReport.f1Score.toFixed(3)}
-                                      valueStyle={{ fontSize: 18 }}
+                                      styles={{ content: { fontSize: 18 } }}
                                     />
                                   </Col>
                                   <Col span={8}>
                                     <Statistic
                                       title="F2-Score (2x Recall)"
                                       value={triageReport.f2Score.toFixed(3)}
-                                      valueStyle={{ fontSize: 18, color: '#10b981', fontWeight: 700 }}
+                                      styles={{ content: { fontSize: 18, color: '#10b981', fontWeight: 700 } }}
                                     />
                                   </Col>
                                 </Row>
@@ -880,7 +900,6 @@ export default function CmsEvaluationPage() {
                             </Space>
                           }
                           size="small"
-                          bordered
                           style={{ marginBottom: 24 }}
                         >
                           <Table
@@ -921,7 +940,6 @@ export default function CmsEvaluationPage() {
                             </div>
                           }
                           size="small"
-                          bordered
                         >
                           <Table
                             dataSource={filteredTriageCases}
@@ -946,8 +964,9 @@ export default function CmsEvaluationPage() {
                 children: (
                   <div>
                     {loadingRag && !ragReport ? (
-                      <div style={{ textAlign: 'center', padding: 40 }}>
-                        <Spin size="large" tip="Đang tải dữ liệu đánh giá RAG..." />
+                      <div className="flex flex-col items-center gap-3 py-10">
+                        <Spin size="large" />
+                        <Text type="secondary">Đang tải dữ liệu đánh giá RAG...</Text>
                       </div>
                     ) : !ragReport ? (
                       <Empty description="Chưa có dữ liệu đánh giá RAG." />
@@ -1009,7 +1028,7 @@ export default function CmsEvaluationPage() {
                             showIcon
                             closable
                             onClose={() => setLastRagRunInfo(null)}
-                            message={`Đã hoàn tất đánh giá RAG lúc ${lastRagRunInfo.timestamp}`}
+                            title={`Đã hoàn tất đánh giá RAG lúc ${lastRagRunInfo.timestamp}`}
                             description={lastRagRunInfo.summary}
                           />
                         )}
@@ -1020,7 +1039,7 @@ export default function CmsEvaluationPage() {
                           <Alert
                             type="warning"
                             showIcon
-                            message="Cảnh báo: Dữ liệu kiểm thử giả lập (NO_DATA / SIMULATED)"
+                            title="Cảnh báo: Dữ liệu kiểm thử giả lập (NO_DATA / SIMULATED)"
                             description={
                               ragReport.warning ||
                               'Bảng chunks chưa có dữ liệu thực tế do tài liệu chưa được nạp (ingest) hoặc chưa cấu hình embedding. Kết quả đang hiển thị mẫu giả lập để tham khảo giao diện.'
@@ -1033,7 +1052,6 @@ export default function CmsEvaluationPage() {
                           <Col xs={24} sm={8} md={4}>
                             <Card
                               size="small"
-                              bordered
                               className="h-full"
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
@@ -1041,7 +1059,7 @@ export default function CmsEvaluationPage() {
                                 title="Hit Rate @ 1"
                                 value={(ragReport.hitRateAt1 * 100).toFixed(1)}
                                 suffix="%"
-                                valueStyle={{ color: '#3b82f6', fontWeight: 700 }}
+                                styles={{ content: { color: '#3b82f6', fontWeight: 700 } }}
                               />
                               <Text type="secondary" style={{ fontSize: 11 }}>
                                 {ragReport.hitCountAt1} / {ragReport.totalQueries} câu Top-1
@@ -1052,7 +1070,6 @@ export default function CmsEvaluationPage() {
                           <Col xs={24} sm={8} md={4}>
                             <Card
                               size="small"
-                              bordered
                               className="h-full"
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
@@ -1060,7 +1077,7 @@ export default function CmsEvaluationPage() {
                                 title="Hit Rate @ 3"
                                 value={(ragReport.hitRateAt3 * 100).toFixed(1)}
                                 suffix="%"
-                                valueStyle={{ color: '#10b981', fontWeight: 700 }}
+                                styles={{ content: { color: '#10b981', fontWeight: 700 } }}
                               />
                               <Text type="secondary" style={{ fontSize: 11 }}>
                                 {ragReport.hitCountAt3} / {ragReport.totalQueries} câu Top-3
@@ -1071,7 +1088,6 @@ export default function CmsEvaluationPage() {
                           <Col xs={24} sm={8} md={4}>
                             <Card
                               size="small"
-                              bordered
                               className="h-full"
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
@@ -1079,7 +1095,7 @@ export default function CmsEvaluationPage() {
                                 title={`Hit Rate @ ${ragReport.topK}`}
                                 value={(ragReport.hitRateAtK * 100).toFixed(1)}
                                 suffix="%"
-                                valueStyle={{ color: '#059669', fontWeight: 700 }}
+                                styles={{ content: { color: '#059669', fontWeight: 700 } }}
                               />
                               <Text type="secondary" style={{ fontSize: 11 }}>
                                 {ragReport.hitCountAtK} / {ragReport.totalQueries} câu Top-{ragReport.topK}
@@ -1090,14 +1106,13 @@ export default function CmsEvaluationPage() {
                           <Col xs={24} sm={8} md={4}>
                             <Card
                               size="small"
-                              bordered
                               className="h-full"
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
                               <Statistic
                                 title="Mean Reciprocal Rank"
                                 value={ragReport.mrr.toFixed(3)}
-                                valueStyle={{ color: '#8b5cf6', fontWeight: 700 }}
+                                styles={{ content: { color: '#8b5cf6', fontWeight: 700 } }}
                               />
                               <Text type="secondary" style={{ fontSize: 11 }}>
                                 MRR (1.0 là hoàn hảo)
@@ -1108,7 +1123,6 @@ export default function CmsEvaluationPage() {
                           <Col xs={24} sm={8} md={4}>
                             <Card
                               size="small"
-                              bordered
                               className="h-full"
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
@@ -1116,7 +1130,7 @@ export default function CmsEvaluationPage() {
                                 title="Độ tương đồng Cosine"
                                 value={(ragReport.averageSimilarity * 100).toFixed(1)}
                                 suffix="%"
-                                valueStyle={{ color: '#d97706', fontWeight: 700 }}
+                                styles={{ content: { color: '#d97706', fontWeight: 700 } }}
                               />
                               <Text type="secondary" style={{ fontSize: 11 }}>
                                 Trung bình Top-1
@@ -1127,7 +1141,6 @@ export default function CmsEvaluationPage() {
                           <Col xs={24} sm={8} md={4}>
                             <Card
                               size="small"
-                              bordered
                               className="h-full"
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
@@ -1135,7 +1148,7 @@ export default function CmsEvaluationPage() {
                                 title="Độ trễ trung bình"
                                 value={ragReport.averageLatencyMs.toFixed(0)}
                                 suffix="ms"
-                                valueStyle={{ color: '#64748b', fontWeight: 700 }}
+                                styles={{ content: { color: '#64748b', fontWeight: 700 } }}
                               />
                               <Text type="secondary" style={{ fontSize: 11 }}>
                                 Thời gian truy xuất
@@ -1174,7 +1187,6 @@ export default function CmsEvaluationPage() {
                             </div>
                           }
                           size="small"
-                          bordered
                         >
                           <Table
                             dataSource={filteredRagQueries}
