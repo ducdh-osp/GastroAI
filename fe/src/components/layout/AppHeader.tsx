@@ -8,7 +8,7 @@ import {
   LogoutOutlined,
   MedicineBoxOutlined,
 } from '@ant-design/icons'
-import { Button, Dropdown, message, notification, Switch } from 'antd'
+import { App, Button, Dropdown, Switch } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../stores/authStore'
@@ -33,6 +33,7 @@ function isActivePath(pathname: string, to: string): boolean {
  * (bấm về Trang chủ), thông báo và tài khoản. */
 export function AppHeader() {
   const { email, fullName, logout, token } = useAuth()
+  const { message, notification } = App.useApp()
   const { mode, toggle: toggleTheme } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
@@ -46,7 +47,7 @@ export function AppHeader() {
     }
     window.addEventListener(TRIAGE_ANSWERED_EVENT, closeAnsweredPopup)
     return () => window.removeEventListener(TRIAGE_ANSWERED_EVENT, closeAnsweredPopup)
-  }, [])
+  }, [notification])
 
   useEffect(() => {
     const refreshUnreadCount = () => {
@@ -84,7 +85,7 @@ export function AppHeader() {
 
         notification.open({
           key: notifKey,
-          message: <span className="font-semibold text-emerald-800">{item.title}</span>,
+          title: <span className="font-semibold text-emerald-800">{item.title}</span>,
           description: (
             <div className="space-y-3 pt-1">
               <p className="text-sm text-slate-700 leading-relaxed">{item.message}</p>
@@ -138,7 +139,7 @@ export function AppHeader() {
         const showCheckIn = (sending: boolean, error: string | null) => {
           notification.warning({
             key: notifKey,
-            message: <span className="font-semibold">{item.title}</span>,
+            title: <span className="font-semibold">{item.title}</span>,
             description: (
               <div className="space-y-3 pt-1">
                 <p className="text-sm leading-relaxed">{item.message}</p>
@@ -179,7 +180,7 @@ export function AppHeader() {
               // Thay popup câu hỏi bằng xác nhận đỏ, giữ tới khi bệnh nhân tự đóng.
               notification.error({
                 key: notifKey,
-                message: <span className="font-semibold">Đã báo nhân sự GastroAI</span>,
+                title: <span className="font-semibold">Đã báo nhân sự GastroAI</span>,
                 description: (
                   <p className="mb-0 pt-1 text-sm leading-relaxed">
                     Chúng tôi sẽ gọi điện cho bạn hoặc người thân bạn đã khai trong hồ sơ. Nếu tình trạng nặng hơn,
@@ -198,9 +199,9 @@ export function AppHeader() {
 
         showCheckIn(false, null)
       } else {
-        notification.info({ message: item.title, description: item.message, placement: 'topRight' })
+        notification.info({ title: item.title, description: item.message, placement: 'topRight' })
       }
-    }, [navigate]),
+    }, [message, navigate, notification]),
   })
 
   async function handleLogout() {
