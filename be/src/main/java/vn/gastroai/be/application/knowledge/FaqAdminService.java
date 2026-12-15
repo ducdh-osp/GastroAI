@@ -13,25 +13,29 @@ import vn.gastroai.be.api.cms.knowledge.CmsFaqRequest;
 import vn.gastroai.be.api.cms.knowledge.CmsFaqResponse;
 import vn.gastroai.be.application.support.ResourceNotFoundException;
 import vn.gastroai.be.application.support.VietnameseText;
+import vn.gastroai.be.domain.knowledge.ArticleTopic;
 import vn.gastroai.be.domain.knowledge.Faq;
+import vn.gastroai.be.infrastructure.persistence.postgres.ArticleTopicRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.FaqRepository;
 
 import java.time.Instant;
 import java.util.List;
 
-/** UC0062 - Quản lý câu hỏi thường gặp (FAQ) cho Admin/Bác sĩ trong CMS. */
+/** UC0062 - Quản lý câu hỏi thường gặp (FAQ) cho Admin / Biên tập chuyên môn y khoa trong CMS. */
 @Service
 public class FaqAdminService {
 
     private static final String TX = "postgresTransactionManager";
     private static final int SORT_STEP = 10;
     private static final String MSG_REVIEW_REQUIRED =
-            "FAQ muốn xuất bản bắt buộc phải có thông tin bác sĩ kiểm duyệt y khoa cho nội dung hiện tại";
+            "FAQ muốn xuất bản bắt buộc phải có xác nhận đối chiếu nguồn từ Biên tập chuyên môn y khoa cho nội dung hiện tại";
 
     private final FaqRepository faqRepository;
+    private final ArticleTopicRepository topicRepository;
 
-    public FaqAdminService(FaqRepository faqRepository) {
+    public FaqAdminService(FaqRepository faqRepository, ArticleTopicRepository topicRepository) {
         this.faqRepository = faqRepository;
+        this.topicRepository = topicRepository;
     }
 
     @Transactional(value = TX, readOnly = true)
@@ -78,26 +82,16 @@ public class FaqAdminService {
 
     @Transactional(value = TX)
     public CmsFaqResponse create(CmsFaqRequest req) {
+        if (Boolean.TRUE.equals(req.published())) {
+            throw new IllegalArgumentException(
+                    "Không thể công khai FAQ ngay lúc tạo; vui lòng lưu ở trạng thái chờ duyệt và thực hiện duyệt riêng.");
+        }
         String question = clean(req.question(), "Câu hỏi không được để trống");
         String answer = clean(req.answer(), "Câu trả lời không được để trống");
-        String category = clean(req.category(), "Chủ đề không được để trống");
+        String category = validateCategory(req.category());
         int sortOrder = req.sortOrder() != null ? req.sortOrder() : nextSortOrder();
-        // Mặc định là bản nháp - chỉ công khai khi client yêu cầu rõ ràng VÀ có bác sĩ kiểm duyệt
-        boolean published = Boolean.TRUE.equals(req.published());
-        String reviewer = trimToNull(req.medicalReviewer());
 
         Faq faq = new Faq(question, answer, category, sortOrder, false);
-        if (published) {
-            if (reviewer == null) {
-                throw new IllegalArgumentException(MSG_REVIEW_REQUIRED);
-            }
-            faq.setPublished(true);
-        }
-        if (reviewer != null) {
-            faq.setMedicalReviewer(reviewer);
-            faq.setMedicalReviewedAt(Instant.now());
-        }
-
         return toResponse(faqRepository.saveAndFlush(faq));
     }
 
@@ -108,7 +102,7 @@ public class FaqAdminService {
 
         String question = clean(req.question(), "Câu hỏi không được để trống");
         String answer = clean(req.answer(), "Câu trả lời không được để trống");
-        String category = clean(req.category(), "Chủ đề không được để trống");
+        String category = validateCategory(req.category());
         String newReviewer = trimToNull(req.medicalReviewer());
 
         boolean contentChanged = !question.equals(faq.getQuestion()) || !answer.equals(faq.getAnswer());
@@ -166,7 +160,7 @@ public class FaqAdminService {
             // Cần có người duyệt VÀ lần duyệt phải còn hiệu lực cho nội dung hiện tại
             if (reviewer == null || (newReviewer == null && faq.getMedicalReviewedAt() == null)) {
                 throw new IllegalArgumentException(
-                        "Không thể xuất bản FAQ khi chưa có thông tin bác sĩ kiểm duyệt y khoa cho nội dung hiện tại");
+                        "Không thể xuất bản FAQ khi chưa có xác nhận đối chiếu nguồn từ Biên tập chuyên môn y khoa cho nội dung hiện tại");
             }
             faq.setPublished(true);
             faq.setMedicalReviewer(reviewer);
@@ -187,7 +181,17 @@ public class FaqAdminService {
 
     @Transactional(value = TX, readOnly = true)
     public List<String> getCategories() {
-        return faqRepository.findDistinctAllCategories();
+        return topicRepository.findAllByOrderBySortOrderAscNameAsc().stream()
+                .map(ArticleTopic::getName)
+                .toList();
+    }
+
+    private String validateCategory(String rawCategory) {
+        String cleaned = clean(rawCategory, "Chủ đề không được để trống");
+        ArticleTopic topic = topicRepository.findByNameIgnoreCase(cleaned)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Chủ đề \"" + cleaned + "\" không tồn tại trong hệ thống"));
+        return topic.getName();
     }
 
     private int nextSortOrder() {

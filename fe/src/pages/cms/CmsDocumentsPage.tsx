@@ -8,8 +8,8 @@ import {
   EyeInvisibleOutlined,
   EyeOutlined,
   FilePdfOutlined,
+  MoreOutlined,
   FileTextOutlined,
-  HistoryOutlined,
   InboxOutlined,
   LinkOutlined,
   LoadingOutlined,
@@ -17,53 +17,51 @@ import {
   ReloadOutlined,
   SearchOutlined,
   UploadOutlined,
+  FileSearchOutlined,
   FileWordOutlined,
 } from '@ant-design/icons'
 import {
+  Alert,
   Button,
   Card,
   Col,
-  Drawer,
+  DatePicker,
+  Dropdown,
   Empty,
   Input,
   Modal,
-  Popconfirm,
   Row,
+  Segmented,
   Select,
-  Space,
   Statistic,
   Table,
-  Tabs,
   Tag,
-  Tooltip,
   Typography,
   Upload,
   message,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import type { UploadFile } from 'antd/es/upload/interface'
-import dayjs from 'dayjs'
+import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  activateCmsDocumentVersion,
   deleteCmsDocument,
-  deleteCmsDocumentVersion,
   listCmsDocuments,
-  listCmsDocumentVersions,
   publishCmsDocument,
   retryCmsDocument,
   unpublishCmsDocument,
   updateCmsDocumentInfo,
   uploadCmsDocument,
-  uploadCmsDocumentVersion,
+  uploadCmsDocumentReplacement,
   type CmsDocumentItem,
   type CmsDocumentStats,
-  type CmsDocumentVersion,
   type DocumentProcessingStage,
   type DocumentStatus,
 } from '../../api/cmsDocuments'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
 import { DocumentContentSearch } from '../../components/cms/DocumentContentSearch'
+import { DocumentReviewDrawer } from '../../components/cms/DocumentReviewDrawer'
+import { useCmsAuth } from '../../stores/cmsAuthStore'
 
 const { Title, Text } = Typography
 const { Dragger } = Upload
@@ -82,6 +80,16 @@ function fileNameWithoutExtension(name: string) {
   return dot > 0 ? name.slice(0, dot) : name
 }
 
+// SCR-AD-04 §3.1 - bước xử lý nói bằng lời của người dùng, không dùng từ kỹ thuật.
+const STAGE_LABEL: Record<DocumentProcessingStage, string> = {
+  PENDING: 'Đang chờ xử lý',
+  EXTRACTION: 'Đang đọc nội dung',
+  CHUNKING: 'Đang chia đoạn',
+  EMBEDDING: 'Đang lập chỉ mục',
+  DONE: 'Đã xử lý xong',
+  ERROR: 'Lỗi xử lý',
+}
+
 function fileIconOf(source: string | null) {
   const ext = source?.split('.').pop()?.toLowerCase()
   if (ext === 'pdf') return <FilePdfOutlined className="text-red-500 text-base" />
@@ -90,6 +98,9 @@ function fileIconOf(source: string | null) {
 }
 
 export default function CmsDocumentsPage() {
+  const { user } = useCmsAuth()
+  // SCR-AD-04 §3.1b - chỉ Biên tập chuyên môn y khoa được xác nhận nội dung cho AI dùng.
+  const canApproveContent = user?.userType === 'CONTENT_EDITOR'
   const [items, setItems] = useState<CmsDocumentItem[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
@@ -98,6 +109,7 @@ export default function CmsDocumentsPage() {
   // Filters
   const [search, setSearch] = useState('')
   const [selectedStatus, setSelectedStatus] = useState<DocumentStatus | undefined>(undefined)
+  const [updatedRange, setUpdatedRange] = useState<[Dayjs, Dayjs] | null>(null)
 
   // So lieu 4 o thong ke - BE tinh tren TOAN BO tai lieu, khong theo bo loc/trang.
   const [stats, setStats] = useState<CmsDocumentStats>(EMPTY_STATS)
@@ -121,13 +133,26 @@ export default function CmsDocumentsPage() {
   // Modal xem lỗi chi tiết
   const [errorModalItem, setErrorModalItem] = useState<CmsDocumentItem | null>(null)
 
-  // UC0049 - tai ban moi: null = tai tai lieu moi (nhu cu), co gia tri = tai phien ban moi cho tai lieu do
+  // UC0049 / SCR-AD-04 §3.2 - null = tải tài liệu mới, có giá trị = tải bản thay thế cho tài liệu đó
   const [versionTarget, setVersionTarget] = useState<CmsDocumentItem | null>(null)
+  // SCR-AD-04 §3.3 - xoá phải gõ lại đúng tên tài liệu
+  const [deleteTarget, setDeleteTarget] = useState<CmsDocumentItem | null>(null)
+  const [deleteConfirmText, setDeleteConfirmText] = useState('')
+  // SCR-AD-04 §3.1b - bản đang mở trong ngăn kéo "Xem & xác nhận nội dung".
+  const [reviewId, setReviewId] = useState<number | null>(null)
+  // Từ khoá khi mở ngăn kéo từ ô "Tìm theo nội dung" - để ngăn kéo tô vàng và lọc các đoạn khớp.
+  const [reviewQuery, setReviewQuery] = useState<string | null>(null)
+  // Đoạn vừa bấm trong kết quả tìm - ngăn kéo cuộn thẳng tới đó.
+  const [reviewChunkIndex, setReviewChunkIndex] = useState<number | null>(null)
 
-  // UC0049 - ngan keo lich su phien ban
-  const [historyItem, setHistoryItem] = useState<CmsDocumentItem | null>(null)
-  const [versions, setVersions] = useState<CmsDocumentVersion[]>([])
-  const [versionsLoading, setVersionsLoading] = useState(false)
+  function openReview(documentId: number, query: string | null = null, chunkIndex: number | null = null) {
+    setReviewId(documentId)
+    setReviewQuery(query)
+    setReviewChunkIndex(chunkIndex)
+  }
+  // UC0055 - 2 kiểu tìm chung 1 chỗ (BA: cùng 1 màn): theo tên/nguồn lọc ngay trên bảng, theo nội dung
+  // thì thay bảng bằng danh sách tài liệu có từ khoá.
+  const [searchMode, setSearchMode] = useState<'name' | 'content'>('name')
 
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -135,6 +160,8 @@ export default function CmsDocumentsPage() {
       const res = await listCmsDocuments({
         q: search.trim() || undefined,
         status: selectedStatus,
+        updatedFrom: updatedRange?.[0].format('YYYY-MM-DD'),
+        updatedTo: updatedRange?.[1].format('YYYY-MM-DD'),
         page,
         size: PAGE_SIZE,
       })
@@ -146,7 +173,7 @@ export default function CmsDocumentsPage() {
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [search, selectedStatus, page])
+  }, [search, selectedStatus, updatedRange, page])
 
   useEffect(() => {
     loadData()
@@ -229,8 +256,8 @@ export default function CmsDocumentsPage() {
     setUploading(true)
     try {
       if (versionTarget) {
-        await uploadCmsDocumentVersion(versionTarget.id, file)
-        message.success(`Đã tải phiên bản mới cho "${versionTarget.title}". Bản cũ vẫn được dùng cho tới khi bản mới xử lý xong.`)
+        await uploadCmsDocumentReplacement(versionTarget.id, file)
+        message.success(`Đã tải bản thay thế cho "${versionTarget.title}". Chatbot vẫn dùng bản cũ cho tới khi bản mới được xác nhận.`)
       } else {
         await uploadCmsDocument(file, sourceUrlInput || undefined, titleInput)
         message.success('Đã tải lên tài liệu thành công. Hệ thống đang tiến hành số hóa tự động.')
@@ -267,48 +294,6 @@ export default function CmsDocumentsPage() {
         loadData()
       } catch (err: unknown) {
         message.error(errorMessageOf(err, 'Xóa tài liệu thất bại'))
-      }
-    })
-  }
-
-  async function openHistory(item: CmsDocumentItem) {
-    setHistoryItem(item)
-    setVersionsLoading(true)
-    try {
-      setVersions(await listCmsDocumentVersions(item.id))
-    } catch (err) {
-      message.error(errorMessageOf(err, 'Không tải được lịch sử phiên bản'))
-    } finally {
-      setVersionsLoading(false)
-    }
-  }
-
-  function handleActivate(version: CmsDocumentVersion) {
-    if (!historyItem) return Promise.resolve()
-    const target = historyItem
-    return runBusy(`activate-${version.id}`, async () => {
-      try {
-        await activateCmsDocumentVersion(target.id, version.id)
-        message.success(`Chatbot đã chuyển sang dùng phiên bản v${version.versionNo}`)
-        await openHistory(target)
-        loadData()
-      } catch (err) {
-        message.error(errorMessageOf(err, 'Không đổi được phiên bản'))
-      }
-    })
-  }
-
-  function handleDeleteVersion(version: CmsDocumentVersion) {
-    if (!historyItem) return Promise.resolve()
-    const target = historyItem
-    return runBusy(`deleteVersion-${version.id}`, async () => {
-      try {
-        await deleteCmsDocumentVersion(target.id, version.id)
-        message.success(`Đã xóa phiên bản v${version.versionNo}`)
-        await openHistory(target)
-        loadData()
-      } catch (err) {
-        message.error(errorMessageOf(err, 'Không xóa được phiên bản'))
       }
     })
   }
@@ -361,68 +346,138 @@ export default function CmsDocumentsPage() {
     })
   }
 
-  function renderStatusTag(status: DocumentStatus) {
-    switch (status) {
-      case 'DONE':
-        return (
-          <Tag icon={<CheckCircleOutlined />} color="success">
-            Sẵn sàng (RAG)
+  // SCR-AD-04 §3.2 - nói trước điều sẽ xảy ra khi tải bản thay thế, khớp đúng nhánh xử lý ở BE.
+  function replacementNotice(target: CmsDocumentItem): string {
+    // Có bản đã xác nhận (dòng chính) khi dòng đang hiện đã xác nhận, hoặc đang có bản thay thế.
+    if (!target.contentApproved && !target.replacing) {
+      return 'Bản cũ chưa được dùng cho AI nên bị xoá ngay.'
+    }
+    const notice = target.unpublished
+      ? 'Tài liệu đang bị gỡ. Bản hiện tại bị xoá vĩnh viễn khi bản mới được xác nhận.'
+      : 'Chatbot vẫn dùng bản hiện tại tới khi bản mới được xác nhận, sau đó bản hiện tại bị xoá vĩnh viễn.'
+    return target.replacing ? `${notice} Bản thay thế đang chờ sẽ bị bỏ.` : notice
+  }
+
+  // SCR-AD-04 §3.1 + §3.2 - gộp trạng thái và bước xử lý thành 1 câu: tài liệu này đang thế nào với chatbot.
+  // Không còn số phiên bản: mỗi tài liệu chỉ có bản đang dùng, cùng lắm thêm 1 bản thay thế đang chờ.
+  function renderProcessingState(record: CmsDocumentItem) {
+    const prefix = record.replacing ? 'Bản thay thế: ' : ''
+    const servingNote = record.inUse
+      ? 'Chatbot vẫn dùng bản hiện tại cho tới khi bản thay thế được xác nhận'
+      : 'Chatbot chưa dùng tài liệu này'
+
+    if (record.status === 'ERROR') {
+      return (
+        <div className="space-y-1">
+          <Tag icon={<CloseCircleOutlined />} color="error">{prefix}Lỗi xử lý</Tag>
+          {record.errorMessage && (
+            <button
+              type="button"
+              onClick={() => setErrorModalItem(record)}
+              className="block max-w-xs cursor-pointer truncate text-left text-xs text-red-500 hover:underline"
+            >
+              {record.errorMessage}
+            </button>
+          )}
+          <Text type="secondary" className="block text-xs">{servingNote}</Text>
+        </div>
+      )
+    }
+    if (record.status === 'PENDING' || record.status === 'PROCESSING') {
+      return (
+        <div className="space-y-1">
+          <Tag icon={record.status === 'PENDING' ? <ClockCircleOutlined /> : <LoadingOutlined spin />} color="processing">
+            {prefix}{STAGE_LABEL[record.processingStage]}
           </Tag>
-        )
-      case 'PROCESSING':
-        return (
-          <Tag icon={<LoadingOutlined spin />} color="processing">
-            Đang xử lý
-          </Tag>
-        )
-      case 'PENDING':
-        return (
-          <Tag icon={<ClockCircleOutlined />} color="warning">
-            Chờ xử lý
-          </Tag>
-        )
-      case 'ERROR':
-        return (
-          <Tag icon={<CloseCircleOutlined />} color="error">
-            Lỗi xử lý
-          </Tag>
-        )
-      default:
-        return <Tag>{status}</Tag>
+          <Text type="secondary" className="block text-xs">{servingNote}</Text>
+        </div>
+      )
+    }
+    if (!record.contentApproved) {
+      return (
+        <div className="space-y-1">
+          <Tag icon={<FileSearchOutlined />} color="gold">{prefix}Chờ xác nhận nội dung</Tag>
+          <Text type="secondary" className="block text-xs">{servingNote}</Text>
+        </div>
+      )
+    }
+    if (record.unpublished) {
+      return <Tag color="default">Đã gỡ khỏi chatbot</Tag>
+    }
+    return (
+      <Tag icon={<CheckCircleOutlined />} color="success">
+        Đang dùng cho AI
+      </Tag>
+    )
+  }
+
+  function confirmTogglePublish(record: CmsDocumentItem) {
+    Modal.confirm({
+      title: record.unpublished ? 'Đăng lại tài liệu cho chatbot?' : 'Gỡ tài liệu khỏi chatbot?',
+      content: record.unpublished
+        ? 'Chatbot sẽ dùng lại bản đã xác nhận nội dung.'
+        : 'Chatbot sẽ không trích dẫn tài liệu này nữa. Dữ liệu vẫn được giữ, có thể đăng lại.',
+      okText: 'Đồng ý',
+      cancelText: 'Hủy',
+      onOk: () => handleTogglePublish(record),
+    })
+  }
+
+  // SCR-AD-04 §3.3 - xoá là vĩnh viễn nên phải gõ lại đúng tên tài liệu, không chỉ bấm Có/Không.
+  function confirmDelete(record: CmsDocumentItem) {
+    setDeleteConfirmText('')
+    setDeleteTarget(record)
+  }
+
+  // SCR-AD-04 §2 - mọi thao tác gom vào 1 menu [···] có chữ, thay cho hàng biểu tượng không tên.
+  function actionMenu(record: CmsDocumentItem) {
+    const processing = record.status === 'PENDING' || record.status === 'PROCESSING'
+    return {
+      items: [
+        ...(record.status === 'DONE'
+          ? [{
+              key: 'review',
+              icon: <FileSearchOutlined />,
+              label: !record.contentApproved && canApproveContent ? 'Xem & xác nhận nội dung' : 'Xem nội dung',
+            }]
+          : []),
+        ...(record.status === 'ERROR' ? [{ key: 'retry', icon: <RedoOutlined />, label: 'Thử xử lý lại' }] : []),
+        { key: 'version', icon: <CloudUploadOutlined />, label: 'Tải bản thay thế', disabled: processing },
+        { key: 'rename', icon: <EditOutlined />, label: 'Sửa tên / nguồn' },
+        {
+          key: 'publish',
+          icon: record.unpublished ? <EyeOutlined /> : <EyeInvisibleOutlined />,
+          label: record.unpublished ? 'Đăng lại cho chatbot' : 'Gỡ khỏi chatbot',
+          disabled: !record.unpublished && !record.inUse,
+        },
+        { type: 'divider' as const },
+        { key: 'delete', icon: <DeleteOutlined />, label: 'Xóa tài liệu', danger: true },
+      ],
+      onClick: ({ key }: { key: string }) => {
+        if (key === 'review') openReview(record.id)
+        if (key === 'retry') void handleRetry(record)
+        if (key === 'version') openUploadVersion(record)
+        if (key === 'rename') openRename(record)
+        if (key === 'publish') confirmTogglePublish(record)
+        if (key === 'delete') confirmDelete(record)
+      },
     }
   }
 
-  function renderStageInfo(stage: DocumentProcessingStage, status: DocumentStatus) {
-    if (status === 'ERROR') {
-      return <Text type="danger" className="text-xs font-medium">Thất bại</Text>
-    }
-    switch (stage) {
-      case 'PENDING':
-        return <Text type="secondary" className="text-xs">Pending</Text>
-      case 'EXTRACTION':
-        return <Text className="text-xs text-blue-600 font-medium">Trích xuất văn bản</Text>
-      case 'CHUNKING':
-        return <Text className="text-xs text-purple-600 font-medium">Phân đoạn (Chunking)</Text>
-      case 'EMBEDDING':
-        return <Text className="text-xs text-amber-600 font-medium">Vector Embedding</Text>
-      case 'DONE':
-        return <Text type="success" className="text-xs font-medium">Hoàn tất 100%</Text>
-      default:
-        return <Text className="text-xs">{stage}</Text>
-    }
-  }
+  const searchModeSwitch = (
+    <Segmented
+      value={searchMode}
+      onChange={(value) => setSearchMode(value as 'name' | 'content')}
+      options={[
+        { label: 'Tên / nguồn', value: 'name' },
+        { label: 'Nội dung', value: 'content' },
+      ]}
+    />
+  )
 
   const columns: ColumnsType<CmsDocumentItem> = [
     {
-      title: 'Mã',
-      dataIndex: 'id',
-      key: 'id',
-      width: 65,
-      align: 'center',
-      render: (id: number) => <span className="text-slate-400 dark:text-white text-xs">#{id}</span>,
-    },
-    {
-      title: 'Tài liệu & Nguồn',
+      title: 'Tên tài liệu',
       key: 'title',
       render: (_, record) => (
         <div className="space-y-1">
@@ -437,7 +492,7 @@ export default function CmsDocumentsPage() {
                 href={record.sourceUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="hover:underline truncate max-w-sm"
+                className="max-w-sm truncate hover:underline"
               >
                 {record.sourceUrl}
               </a>
@@ -447,158 +502,41 @@ export default function CmsDocumentsPage() {
       ),
     },
     {
-      title: 'Trạng thái',
-      dataIndex: 'status',
-      key: 'status',
-      width: 140,
-      render: (status: DocumentStatus) => renderStatusTag(status),
+      title: 'Trạng thái xử lý',
+      key: 'state',
+      width: 280,
+      render: (_, record) => renderProcessingState(record),
     },
     {
-      title: 'Phiên bản',
-      key: 'version',
-      width: 140,
-      render: (_, record) => (
-        <Space orientation="vertical" size={2}>
-          <Text className="text-xs">v{record.versionNo} · {record.versionCount} phiên bản</Text>
-          {record.unpublished ? (
-            <Tag color="default">Đã gỡ</Tag>
-          ) : record.currentVersionNo !== null ? (
-            <Tag color="green">Đang dùng v{record.currentVersionNo}</Tag>
-          ) : (
-            <Tag color="orange">Chưa sẵn sàng</Tag>
-          )}
-        </Space>
-      ),
-    },
-    {
-      title: 'Giai đoạn số hóa',
-      key: 'processingStage',
-      width: 160,
-      render: (_, record) => (
-        <div className="space-y-0.5">
-          {renderStageInfo(record.processingStage, record.status)}
-          {record.status === 'ERROR' && record.errorMessage && (
-            <button
-              type="button"
-              onClick={() => setErrorModalItem(record)}
-              className="text-xs text-red-500 hover:underline block text-left cursor-pointer"
-            >
-              Xem chi tiết lỗi
-            </button>
-          )}
-        </div>
-      ),
-    },
-    {
-      title: 'Đoạn trích dẫn',
-      dataIndex: 'chunkCount',
-      key: 'chunkCount',
-      width: 120,
-      align: 'center',
-      render: (chunks: number, record) =>
-        record.status === 'DONE' ? (
-          <Tag color="cyan">{chunks} chunks</Tag>
-        ) : (
-          <span className="text-slate-300 text-xs">-</span>
-        ),
-    },
-    {
-      title: 'Thời gian tải lên',
-      dataIndex: 'uploadedAt',
-      key: 'uploadedAt',
-      width: 150,
+      title: 'Cập nhật',
+      dataIndex: 'updatedAt',
+      key: 'updatedAt',
+      width: 130,
       render: (val: string) => (
-        <span className="text-xs text-slate-500 dark:text-white">
-          {dayjs(val).format('DD/MM/YYYY HH:mm')}
-        </span>
+        <span className="text-xs text-slate-500 dark:text-white">{dayjs(val).format('DD/MM/YYYY HH:mm')}</span>
       ),
     },
     {
-      title: 'Thao tác',
+      title: '',
       key: 'actions',
-      width: 230,
+      width: 64,
       align: 'center',
       render: (_, record) => (
-        <Space size="small">
-          {record.status === 'ERROR' && (
-            <Button
-              type="text"
-              size="small"
-              icon={<RedoOutlined />}
-              title="Thử xử lý lại"
-              className="text-amber-600 hover:text-amber-700"
-              loading={busyKey === `retry-${record.id}`}
-              disabled={busyKey !== null}
-              onClick={() => handleRetry(record)}
-            />
-          )}
-          <Tooltip title="Lịch sử phiên bản">
-            <Button type="text" size="small" icon={<HistoryOutlined />} onClick={() => openHistory(record)} />
-          </Tooltip>
-          <Tooltip title="Đổi thông tin">
-            <Button
-              type="text"
-              size="small"
-              icon={<EditOutlined />}
-              disabled={busyKey !== null}
-              onClick={() => openRename(record)}
-            />
-          </Tooltip>
-          <Tooltip title="Tải phiên bản mới">
-            <Button
-              type="text"
-              size="small"
-              icon={<CloudUploadOutlined />}
-              disabled={busyKey !== null || record.status === 'PENDING' || record.status === 'PROCESSING'}
-              onClick={() => openUploadVersion(record)}
-            />
-          </Tooltip>
-          <Popconfirm
-            title={record.unpublished ? 'Đăng lại tài liệu?' : 'Gỡ tài liệu khỏi chatbot?'}
-            description={record.unpublished
-              ? 'Chatbot sẽ dùng lại phiên bản đã xử lý xong mới nhất.'
-              : 'Chatbot sẽ không trích dẫn tài liệu này nữa.'}
-            okText="Đồng ý"
-            cancelText="Hủy"
-            onConfirm={() => handleTogglePublish(record)}
-            disabled={busyKey !== null || (!record.unpublished && record.currentVersionNo === null)}
-          >
-            <Tooltip title={record.unpublished ? 'Đăng lại' : 'Gỡ khỏi chatbot'}>
-              <Button
-                type="text"
-                size="small"
-                loading={busyKey === `publish-${record.id}`}
-                disabled={busyKey !== null || (!record.unpublished && record.currentVersionNo === null)}
-                icon={record.unpublished ? <EyeOutlined /> : <EyeInvisibleOutlined />}
-              />
-            </Tooltip>
-          </Popconfirm>
-          <Popconfirm
-            title={`Xóa tài liệu và tất cả ${record.versionCount} phiên bản?`}
-            okText="Xóa tất cả"
-            cancelText="Hủy"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => handleDelete(record)}
-            disabled={busyKey !== null}
-          >
-            <Button
-              type="text"
-              size="small"
-              danger
-              loading={busyKey === `delete-${record.id}`}
-              disabled={busyKey !== null}
-              icon={<DeleteOutlined />}
-              title="Xóa tài liệu"
-            />
-          </Popconfirm>
-        </Space>
+        <Dropdown menu={actionMenu(record)} trigger={['click']} disabled={busyKey !== null}>
+          <Button
+            type="text"
+            icon={<MoreOutlined />}
+            aria-label={`Thao tác với ${record.title}`}
+            loading={busyKey !== null && busyKey.endsWith(`-${record.id}`)}
+          />
+        </Dropdown>
       ),
     },
   ]
 
   return (
     <CmsAppShell>
-      <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <div className="p-6 w-full space-y-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
@@ -626,206 +564,183 @@ export default function CmsDocumentsPage() {
           </div>
         </div>
 
-        <Tabs
-          defaultActiveKey="list"
-          items={[
-            {
-              key: 'list',
-              label: 'Danh sách tài liệu',
-              children: (
-                <div className="space-y-6">
-                  {/* KPI Stats */}
-                  <Row gutter={[16, 16]}>
-                    <Col xs={12} sm={6}>
-                      <Card className="rounded-xl shadow-xs">
-                        <Statistic title="Tổng số tài liệu" value={stats.total} />
-                      </Card>
-                    </Col>
-                    <Col xs={12} sm={6}>
-                      <Card className="rounded-xl shadow-xs border-green-100 bg-green-50/20 dark:border-green-900 dark:bg-green-900/20">
-                        <Statistic
-                          title="Sẵn sàng cho RAG"
-                          value={stats.ready}
-                          styles={{ content: { color: '#16a34a' } }}
-                        />
-                      </Card>
-                    </Col>
-                    <Col xs={12} sm={6}>
-                      <Card className="rounded-xl shadow-xs border-blue-100 bg-blue-50/20 dark:border-blue-900 dark:bg-blue-900/20">
-                        <Statistic
-                          title="Đang trong tiến trình"
-                          value={stats.processing}
-                          styles={{ content: { color: '#2563eb' } }}
-                        />
-                      </Card>
-                    </Col>
-                    <Col xs={12} sm={6}>
-                      <Card className="rounded-xl shadow-xs border-red-100 bg-red-50/20 dark:border-red-900 dark:bg-red-900/20">
-                        <Statistic
-                          title="Lỗi cần xử lý lại"
-                          value={stats.error}
-                          styles={{ content: { color: '#dc2626' } }}
-                        />
-                      </Card>
-                    </Col>
-                  </Row>
+        <div className="space-y-6">
+          {/* KPI Stats */}
+          <Row gutter={[16, 16]}>
+            <Col xs={12} sm={6}>
+              <Card className="rounded-xl shadow-xs">
+                <Statistic title="Tổng số tài liệu" value={stats.total} />
+              </Card>
+            </Col>
+            <Col xs={12} sm={6}>
+              <Card className="rounded-xl shadow-xs border-green-100 bg-green-50/20 dark:border-green-900! dark:bg-green-900/20!">
+                <Statistic
+                  title="Sẵn sàng cho RAG"
+                  value={stats.ready}
+                  styles={{ content: { color: '#16a34a' } }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={6}>
+              <Card className="rounded-xl shadow-xs border-blue-100 bg-blue-50/20 dark:border-blue-900! dark:bg-blue-900/20!">
+                <Statistic
+                  title="Đang trong tiến trình"
+                  value={stats.processing}
+                  styles={{ content: { color: '#2563eb' } }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={6}>
+              <Card className="rounded-xl shadow-xs border-red-100 bg-red-50/20 dark:border-red-900! dark:bg-red-900/20!">
+                <Statistic
+                  title="Lỗi cần xử lý lại"
+                  value={stats.error}
+                  styles={{ content: { color: '#dc2626' } }}
+                />
+              </Card>
+            </Col>
+          </Row>
 
-                  {/* Filter bar */}
-                  <Card styles={{ body: { padding: 16 } }}>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <Input
-                        placeholder="Tìm kiếm tài liệu hoặc URL nguồn..."
-                        prefix={<SearchOutlined className="text-slate-400 dark:text-white" />}
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        allowClear
-                        style={{ flex: 1, minWidth: 240 }}
-                      />
-                      <Select
-                        placeholder="Tất cả trạng thái"
-                        value={selectedStatus}
-                        onChange={setSelectedStatus}
-                        allowClear
-                        style={{ width: 180 }}
-                        options={[
-                          { label: 'Sẵn sàng (RAG)', value: 'DONE' },
-                          { label: 'Đang xử lý', value: 'PROCESSING' },
-                          { label: 'Chờ xử lý', value: 'PENDING' },
-                          { label: 'Lỗi', value: 'ERROR' },
-                        ]}
-                      />
-                      {(search || selectedStatus !== undefined) && (
-                        <Button
-                          type="link"
-                          onClick={() => {
-                            setSearch('')
-                            setSelectedStatus(undefined)
-                          }}
-                        >
-                          Đặt lại bộ lọc
-                        </Button>
-                      )}
-                    </div>
-                  </Card>
-
-                  {/* Table */}
-                  <Card styles={{ body: { padding: 0 } }}>
-                    <Table
-                      rowKey="id"
-                      columns={columns}
-                      dataSource={items}
-                      loading={loading}
-                      pagination={{
-                        current: page + 1,
-                        pageSize: PAGE_SIZE,
-                        total,
-                        showSizeChanger: false,
-                        showTotal: (totalCount) => `Tổng cộng ${totalCount} tài liệu`,
-                        onChange: (p) => setPage(p - 1),
+          {searchMode === 'content' ? (
+            <DocumentContentSearch modeSwitch={searchModeSwitch} onOpenDocument={openReview} />
+          ) : (
+            <>
+              {/* Filter bar */}
+              <Card styles={{ body: { padding: 16 } }}>
+                <div className="flex flex-wrap items-center gap-3">
+                  {searchModeSwitch}
+                  <Input
+                    placeholder="Tìm kiếm tài liệu hoặc URL nguồn..."
+                    prefix={<SearchOutlined className="text-slate-400 dark:text-white" />}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    allowClear
+                    style={{ flex: 1, minWidth: 240 }}
+                  />
+                  <Select
+                    placeholder="Tất cả trạng thái"
+                    value={selectedStatus}
+                    onChange={setSelectedStatus}
+                    allowClear
+                    style={{ width: 180 }}
+                    options={[
+                      { label: 'Sẵn sàng (RAG)', value: 'DONE' },
+                      { label: 'Đang xử lý', value: 'PROCESSING' },
+                      { label: 'Chờ xử lý', value: 'PENDING' },
+                      { label: 'Lỗi', value: 'ERROR' },
+                    ]}
+                  />
+                  <DatePicker.RangePicker
+                    format="DD/MM/YYYY"
+                    placeholder={['Cập nhật từ ngày', 'Đến ngày']}
+                    value={updatedRange}
+                    onChange={(range) => {
+                      setUpdatedRange(range && range[0] && range[1] ? [range[0], range[1]] : null)
+                      setPage(0)
+                    }}
+                    disabledDate={(date) => date.isAfter(dayjs(), 'day')}
+                  />
+                  {(search || selectedStatus !== undefined || updatedRange) && (
+                    <Button
+                      type="link"
+                      onClick={() => {
+                        setSearch('')
+                        setSelectedStatus(undefined)
+                        setUpdatedRange(null)
                       }}
-                      locale={{
-                        emptyText: (
-                          <Empty
-                            image={Empty.PRESENTED_IMAGE_SIMPLE}
-                            description="Chưa có tài liệu y khoa nào được tải lên"
-                          />
-                        ),
-                      }}
-                    />
-                  </Card>
+                    >
+                      Đặt lại bộ lọc
+                    </Button>
+                  )}
                 </div>
-              ),
-            },
-            {
-              key: 'search',
-              label: 'Tìm kiếm nội dung tài liệu',
-              children: <DocumentContentSearch />,
-            },
-          ]}
+              </Card>
+
+              {/* Table */}
+              <Card styles={{ body: { padding: 0 } }}>
+                <Table
+                  rowKey="id"
+                  columns={columns}
+                  dataSource={items}
+                  loading={loading}
+                  pagination={{
+                    current: page + 1,
+                    pageSize: PAGE_SIZE,
+                    total,
+                    showSizeChanger: false,
+                    showTotal: (totalCount) => `Tổng cộng ${totalCount} tài liệu`,
+                    onChange: (p) => setPage(p - 1),
+                  }}
+                  locale={{
+                    emptyText: (
+                      <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description="Chưa có tài liệu y khoa nào được tải lên"
+                      />
+                    ),
+                  }}
+                />
+              </Card>
+            </>
+          )}
+        </div>
+
+        {/* SCR-AD-04 §3.1b - Xem file gốc cạnh các đoạn chatbot sẽ trích, rồi xác nhận */}
+        <DocumentReviewDrawer
+          documentId={reviewId}
+          canApprove={canApproveContent}
+          highlightQuery={reviewQuery}
+          focusChunkIndex={reviewChunkIndex}
+          onClose={() => {
+            setReviewId(null)
+            setReviewQuery(null)
+            setReviewChunkIndex(null)
+          }}
+          onApproved={() => loadData()}
         />
 
-        {/* UC0049 - Ngăn kéo lịch sử phiên bản */}
-        <Drawer
-          title={historyItem ? `Lịch sử phiên bản — ${historyItem.title}` : ''}
-          open={historyItem !== null}
-          onClose={() => setHistoryItem(null)}
-          width={560}
+        {/* SCR-AD-04 §3.3 - xoá vĩnh viễn: bắt gõ lại tên tài liệu */}
+        <Modal
+          title="Xoá vĩnh viễn tài liệu?"
+          open={deleteTarget !== null}
+          onCancel={() => setDeleteTarget(null)}
+          okText="Xoá vĩnh viễn"
+          cancelText="Hủy"
+          okButtonProps={{
+            danger: true,
+            disabled: deleteTarget === null || deleteConfirmText.trim() !== deleteTarget.title.trim(),
+            loading: deleteTarget !== null && busyKey === `delete-${deleteTarget.id}`,
+          }}
+          onOk={async () => {
+            if (!deleteTarget) return
+            await handleDelete(deleteTarget)
+            setDeleteTarget(null)
+          }}
+          destroyOnHidden
         >
-          <Table<CmsDocumentVersion>
-            rowKey="id"
-            size="small"
-            loading={versionsLoading}
-            dataSource={versions}
-            pagination={false}
-            columns={[
-              { title: 'Bản', dataIndex: 'versionNo', width: 60, render: (v: number) => `v${v}` },
-              { title: 'Trạng thái', dataIndex: 'status', width: 120, render: (s: DocumentStatus) => renderStatusTag(s) },
-              {
-                title: 'Thời gian tải lên',
-                dataIndex: 'uploadedAt',
-                render: (val: string) => dayjs(val).format('DD/MM/YYYY HH:mm'),
-              },
-              {
-                title: '',
-                key: 'action',
-                width: 190,
-                render: (_, v) => {
-                  const canDelete = !v.currentVersion
-                    && v.versionNo !== 1
-                    && v.status !== 'PENDING'
-                    && v.status !== 'PROCESSING'
-                  return (
-                    <Space size={4}>
-                      {v.currentVersion ? (
-                        <Tag color="green">Đang dùng</Tag>
-                      ) : v.status === 'DONE' ? (
-                        <Popconfirm
-                          title={`Chuyển chatbot sang dùng phiên bản v${v.versionNo}?`}
-                          description="Từ giờ chatbot sẽ trích dẫn nội dung của phiên bản này thay cho bản đang dùng."
-                          okText="Dùng bản này"
-                          cancelText="Hủy"
-                          disabled={busyKey !== null}
-                          onConfirm={() => handleActivate(v)}
-                        >
-                          <Button
-                            size="small"
-                            loading={busyKey === `activate-${v.id}`}
-                            disabled={busyKey !== null}
-                          >
-                            Dùng bản này
-                          </Button>
-                        </Popconfirm>
-                      ) : null}
-                      {canDelete && (
-                        <Popconfirm
-                          title={`Xóa phiên bản v${v.versionNo}?`}
-                          okText="Xóa"
-                          cancelText="Hủy"
-                          okButtonProps={{ danger: true }}
-                          disabled={busyKey !== null}
-                          onConfirm={() => handleDeleteVersion(v)}
-                        >
-                          <Button
-                            size="small"
-                            danger
-                            icon={<DeleteOutlined />}
-                            title="Xóa phiên bản này"
-                            loading={busyKey === `deleteVersion-${v.id}`}
-                            disabled={busyKey !== null}
-                          />
-                        </Popconfirm>
-                      )}
-                    </Space>
-                  )
-                },
-              },
-            ]}
-          />
-        </Drawer>
+          {deleteTarget && (
+            <div className="space-y-3">
+              <Alert
+                type="error"
+                showIcon
+                message="Không thể khôi phục"
+                description="Chatbot sẽ không còn trích dẫn tài liệu này cho bệnh nhân. Toàn bộ nội dung, các đoạn đã chia và bản thay thế đang chờ (nếu có) bị xoá vĩnh viễn."
+              />
+              <Text>
+                Gõ lại đúng tên tài liệu <Text strong copyable>{deleteTarget.title}</Text> để xác nhận:
+              </Text>
+              <Input
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder={deleteTarget.title}
+                autoFocus
+              />
+            </div>
+          )}
+        </Modal>
 
         {/* Modal Tải lên tài liệu */}
         <Modal
-          title={versionTarget ? `Tải phiên bản mới cho "${versionTarget.title}"` : 'Tải lên tài liệu phác đồ y khoa mới'}
+          title={versionTarget ? 'Tải bản thay thế' : 'Tải lên tài liệu'}
           open={uploadModalOpen}
           onCancel={() => {
             if (uploading) return
@@ -842,17 +757,20 @@ export default function CmsDocumentsPage() {
               loading={uploading}
               onClick={handleUpload}
             >
-              Bắt đầu tải lên & số hóa
+              Tải lên
             </Button>,
           ]}
-          width={580}
+          width={520}
           destroyOnHidden
         >
           <div className="space-y-4 py-2">
+            {versionTarget && (
+              <div className="space-y-2">
+                <Text strong className="block">{versionTarget.title}</Text>
+                <Alert type="info" showIcon message={replacementNotice(versionTarget)} />
+              </div>
+            )}
             <div>
-              <Text className="font-semibold text-slate-700 dark:text-white block mb-1">
-                Chọn tệp tài liệu:
-              </Text>
               <Dragger
                 accept=".pdf,.docx"
                 fileList={uploadFileList}
@@ -877,37 +795,28 @@ export default function CmsDocumentsPage() {
                 <p className="ant-upload-drag-icon">
                   <InboxOutlined className="text-teal-600 text-3xl" />
                 </p>
-                <p className="ant-upload-text text-sm font-medium">
-                  Kéo thả file vào đây hoặc bấm để chọn tệp từ máy tính
-                </p>
-                <p className="ant-upload-hint text-xs text-slate-400 dark:text-white">
-                  Chỉ nhận PDF hoặc DOCX, tối đa 20MB.
-                </p>
+                <p className="ant-upload-text text-sm">Kéo thả hoặc bấm để chọn file</p>
+                <p className="ant-upload-hint text-xs text-slate-400 dark:text-white">PDF, DOCX · tối đa 20MB</p>
               </Dragger>
             </div>
 
             {!versionTarget && (
               <div>
-                <Text className="font-semibold text-slate-700 dark:text-white block mb-1">
-                  Tên tài liệu:
-                </Text>
+                <Text className="text-sm text-slate-600 dark:text-white block mb-1">Tên tài liệu</Text>
                 <Input
-                  placeholder="VD: Trào ngược dạ dày thực quản (GERD)"
+                  placeholder="Tự lấy theo tên file"
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
                   maxLength={255}
-                  showCount
                 />
               </div>
             )}
 
             {!versionTarget && (
               <div>
-                <Text className="font-semibold text-slate-700 dark:text-white block mb-1">
-                  URL nguồn công khai (Tùy chọn):
-                </Text>
+                <Text className="text-sm text-slate-600 dark:text-white block mb-1">URL nguồn</Text>
                 <Input
-                  placeholder="VD: https://benhvien.vn/phac-do-dieu-tri-ibs.pdf"
+                  placeholder="Không bắt buộc"
                   value={sourceUrlInput}
                   onChange={(e) => setSourceUrlInput(e.target.value)}
                   prefix={<LinkOutlined className="text-slate-400 dark:text-white" />}
@@ -929,20 +838,19 @@ export default function CmsDocumentsPage() {
         >
           <div className="space-y-4 py-2">
             <div>
-              <Text className="font-semibold text-slate-700 dark:text-white block mb-1">Tên tài liệu:</Text>
+              <Text className="text-sm text-slate-600 dark:text-white block mb-1">Tên tài liệu</Text>
               <Input
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
                 onPressEnter={handleRename}
                 maxLength={255}
-                showCount
                 autoFocus
               />
             </div>
             <div>
-              <Text className="font-semibold text-slate-700 dark:text-white block mb-1">URL nguồn công khai (Tùy chọn):</Text>
+              <Text className="text-sm text-slate-600 dark:text-white block mb-1">URL nguồn</Text>
               <Input
-                placeholder="VD: https://benhvien.vn/phac-do-dieu-tri-ibs.pdf"
+                placeholder="Không bắt buộc"
                 value={renameUrl}
                 onChange={(e) => setRenameUrl(e.target.value)}
                 onPressEnter={handleRename}

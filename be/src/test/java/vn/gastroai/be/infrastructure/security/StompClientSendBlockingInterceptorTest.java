@@ -42,6 +42,17 @@ class StompClientSendBlockingInterceptorTest {
     }
 
     @Test
+    void cmsCanSubscribeToTriageActivityButPatientCannot() {
+        Message<byte[]> cms = stompMessage(StompCommand.SUBSCRIBE, "/topic/triage-alerts-activity",
+                Map.of("HTTP_SESSION_ID", "s1", "CMS_USER_TYPE", "OPERATIONS"));
+        Message<byte[]> patient = stompMessage(StompCommand.SUBSCRIBE, "/topic/triage-alerts-activity",
+                Map.of("PATIENT_ID", 7L));
+
+        assertSame(cms, interceptor.preSend(cms, null));
+        assertThrows(MessageDeliveryException.class, () -> interceptor.preSend(patient, null));
+    }
+
+    @Test
     void blocksSubscribeToDisallowedDestination() {
         Message<byte[]> message = stompMessage(StompCommand.SUBSCRIBE, "/topic/khac");
 
@@ -66,11 +77,22 @@ class StompClientSendBlockingInterceptorTest {
     void onlyAdminCmsSessionCanSubscribeToAdminNotifications() {
         Message<byte[]> admin = stompMessage(StompCommand.SUBSCRIBE, "/topic/notifications/admin",
                 Map.of("HTTP_SESSION_ID", "s1", "CMS_USER_TYPE", "ADMIN"));
-        Message<byte[]> doctor = stompMessage(StompCommand.SUBSCRIBE, "/topic/notifications/admin",
-                Map.of("HTTP_SESSION_ID", "s2", "CMS_USER_TYPE", "DOCTOR"));
+        Message<byte[]> editor = stompMessage(StompCommand.SUBSCRIBE, "/topic/notifications/admin",
+                Map.of("HTTP_SESSION_ID", "s2", "CMS_USER_TYPE", "CONTENT_EDITOR"));
 
         assertSame(admin, interceptor.preSend(admin, null));
-        assertThrows(MessageDeliveryException.class, () -> interceptor.preSend(doctor, null));
+        assertThrows(MessageDeliveryException.class, () -> interceptor.preSend(editor, null));
+    }
+
+    @Test
+    void operationsCanSubscribeToTriageAlertsButNotAdminNotifications() {
+        Message<byte[]> triage = stompMessage(StompCommand.SUBSCRIBE, "/topic/triage-alerts",
+                Map.of("HTTP_SESSION_ID", "s3", "CMS_USER_TYPE", "OPERATIONS"));
+        Message<byte[]> adminNotifications = stompMessage(StompCommand.SUBSCRIBE, "/topic/notifications/admin",
+                Map.of("HTTP_SESSION_ID", "s3", "CMS_USER_TYPE", "OPERATIONS"));
+
+        assertSame(triage, interceptor.preSend(triage, null));
+        assertThrows(MessageDeliveryException.class, () -> interceptor.preSend(adminNotifications, null));
     }
 
     @Test

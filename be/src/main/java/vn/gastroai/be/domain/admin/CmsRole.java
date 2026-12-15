@@ -1,9 +1,12 @@
 package vn.gastroai.be.domain.admin;
 
-/** Vai trò phân quyền CMS; loại tài khoản đăng nhập được xác định riêng bởi CmsAccountType. */
+/**
+ * 4 vai trò nhân sự CMS theo SCR-AD-03 v1.2, đều ở bảng admins.
+ */
 public enum CmsRole {
     ADMIN,
-    DOCTOR,
-    CONTENT_EDITOR
+    CONTENT_EDITOR,
+    CONTENT_AUTHOR,
+    OPERATIONS
 }
 

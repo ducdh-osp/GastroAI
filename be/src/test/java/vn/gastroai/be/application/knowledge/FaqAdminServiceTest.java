@@ -1,5 +1,6 @@
 package vn.gastroai.be.application.knowledge;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import vn.gastroai.be.api.cms.knowledge.CmsFaqPageResponse;
@@ -7,7 +8,9 @@ import vn.gastroai.be.api.cms.knowledge.CmsFaqPublishRequest;
 import vn.gastroai.be.api.cms.knowledge.CmsFaqRequest;
 import vn.gastroai.be.api.cms.knowledge.CmsFaqResponse;
 import vn.gastroai.be.application.support.ResourceNotFoundException;
+import vn.gastroai.be.domain.knowledge.ArticleTopic;
 import vn.gastroai.be.domain.knowledge.Faq;
+import vn.gastroai.be.infrastructure.persistence.postgres.ArticleTopicRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.FaqRepository;
 
 import java.time.Instant;
@@ -21,7 +24,16 @@ import static org.mockito.Mockito.*;
 class FaqAdminServiceTest {
 
     private final FaqRepository faqRepository = mock(FaqRepository.class);
-    private final FaqAdminService service = new FaqAdminService(faqRepository);
+    private final ArticleTopicRepository topicRepository = mock(ArticleTopicRepository.class);
+    private final FaqAdminService service = new FaqAdminService(faqRepository, topicRepository);
+
+    @BeforeEach
+    void setupTopicMock() {
+        when(topicRepository.findByNameIgnoreCase(any())).thenAnswer(inv -> {
+            String name = inv.getArgument(0);
+            return Optional.of(new ArticleTopic(name, 10));
+        });
+    }
 
     private Faq faq(Long id, String q, String a, String category, int sortOrder, boolean published) {
         Faq f = new Faq(q, a, category, sortOrder, published);
@@ -58,7 +70,7 @@ class FaqAdminServiceTest {
     void createAutoAssignsSortOrderAndDefaultsToDraft() {
         Faq existing = faq(1L, "Q1", "A1", "Cat1", 50, true);
         when(faqRepository.findAllByOrderBySortOrderAscIdAsc()).thenReturn(List.of(existing));
-        when(faqRepository.save(any(Faq.class))).thenAnswer(inv -> {
+        when(faqRepository.saveAndFlush(any(Faq.class))).thenAnswer(inv -> {
             Faq saved = inv.getArgument(0);
             saved.setId(10L);
             return saved;
@@ -78,26 +90,21 @@ class FaqAdminServiceTest {
     void createPublishedWithoutReviewerIsRejected() {
         CmsFaqRequest req = new CmsFaqRequest("Q", "A", "Cat", 10, true, "   ", null);
         assertThrows(IllegalArgumentException.class, () -> service.create(req));
-        verify(faqRepository, never()).save(any());
+        verify(faqRepository, never()).saveAndFlush(any());
     }
 
     @Test
-    void createPublishedWithReviewerStampsReviewTime() {
-        when(faqRepository.save(any(Faq.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        CmsFaqRequest req = new CmsFaqRequest("Q", "A", "Cat", 10, true, "  BS. CKII Trần B  ", null);
-        CmsFaqResponse res = service.create(req);
-
-        assertTrue(res.published());
-        assertEquals("BS. CKII Trần B", res.medicalReviewer());
-        assertNotNull(res.medicalReviewedAt());
+    void createPublishedEvenWithReviewerIsRejectedToEnforceSeparateReviewStep() {
+        CmsFaqRequest req = new CmsFaqRequest("Q", "A", "Cat", 10, true, "BS. CKII Trần B", null);
+        assertThrows(IllegalArgumentException.class, () -> service.create(req));
+        verify(faqRepository, never()).saveAndFlush(any());
     }
 
     @Test
     void updateModifiesFieldsAndUnpublishes() {
         Faq existing = reviewed(faq(5L, "Q cũ", "A cũ", "Cat cũ", 10, true));
         when(faqRepository.findById(5L)).thenReturn(Optional.of(existing));
-        when(faqRepository.save(existing)).thenReturn(existing);
+        when(faqRepository.saveAndFlush(existing)).thenReturn(existing);
 
         CmsFaqRequest req = new CmsFaqRequest("Q mới", "A mới", "Cat mới", 15, false);
         CmsFaqResponse res = service.update(5L, req);
@@ -114,7 +121,7 @@ class FaqAdminServiceTest {
     void updateContentOfPublishedFaqWithoutNewReviewAutoUnpublishes() {
         Faq existing = reviewed(faq(5L, "Q", "A cũ", "Cat", 10, true));
         when(faqRepository.findById(5L)).thenReturn(Optional.of(existing));
-        when(faqRepository.save(existing)).thenReturn(existing);
+        when(faqRepository.saveAndFlush(existing)).thenReturn(existing);
 
         CmsFaqResponse res = service.update(5L, new CmsFaqRequest("Q", "A mới", "Cat", 10, true));
 
@@ -127,7 +134,7 @@ class FaqAdminServiceTest {
         Faq existing = reviewed(faq(5L, "Q", "A cũ", "Cat", 10, true));
         Instant oldReview = existing.getMedicalReviewedAt();
         when(faqRepository.findById(5L)).thenReturn(Optional.of(existing));
-        when(faqRepository.save(existing)).thenReturn(existing);
+        when(faqRepository.saveAndFlush(existing)).thenReturn(existing);
 
         CmsFaqResponse res = service.update(5L,
                 new CmsFaqRequest("Q", "A mới", "Cat", 10, true, "BS. Lê C", 0L));
@@ -141,7 +148,7 @@ class FaqAdminServiceTest {
     void updateCategoryOnlyKeepsPublishedWithExistingReview() {
         Faq existing = reviewed(faq(5L, "Q", "A", "Cat cũ", 10, true));
         when(faqRepository.findById(5L)).thenReturn(Optional.of(existing));
-        when(faqRepository.save(existing)).thenReturn(existing);
+        when(faqRepository.saveAndFlush(existing)).thenReturn(existing);
 
         CmsFaqResponse res = service.update(5L, new CmsFaqRequest("Q", "A", "Cat mới", 10, true));
 
@@ -158,7 +165,7 @@ class FaqAdminServiceTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> service.update(5L, new CmsFaqRequest("Q", "A", "Cat", 10, true)));
-        verify(faqRepository, never()).save(any());
+        verify(faqRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -169,14 +176,14 @@ class FaqAdminServiceTest {
 
         assertThrows(ObjectOptimisticLockingFailureException.class,
                 () -> service.update(5L, new CmsFaqRequest("Q", "A", "Cat", 10, false, null, 2L)));
-        verify(faqRepository, never()).save(any());
+        verify(faqRepository, never()).saveAndFlush(any());
     }
 
     @Test
     void setPublishedFalseUnpublishes() {
         Faq existing = reviewed(faq(5L, "Q", "A", "Cat", 10, true));
         when(faqRepository.findById(5L)).thenReturn(Optional.of(existing));
-        when(faqRepository.save(existing)).thenReturn(existing);
+        when(faqRepository.saveAndFlush(existing)).thenReturn(existing);
 
         CmsFaqResponse res = service.setPublished(5L, new CmsFaqPublishRequest(false));
         assertFalse(res.published());
@@ -189,14 +196,14 @@ class FaqAdminServiceTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> service.setPublished(5L, new CmsFaqPublishRequest(true)));
-        verify(faqRepository, never()).save(any());
+        verify(faqRepository, never()).saveAndFlush(any());
     }
 
     @Test
     void setPublishedTrueReusesStillValidReview() {
         Faq existing = reviewed(faq(5L, "Q", "A", "Cat", 10, false));
         when(faqRepository.findById(5L)).thenReturn(Optional.of(existing));
-        when(faqRepository.save(existing)).thenReturn(existing);
+        when(faqRepository.saveAndFlush(existing)).thenReturn(existing);
 
         CmsFaqResponse res = service.setPublished(5L, new CmsFaqPublishRequest(true));
         assertTrue(res.published());
@@ -220,8 +227,29 @@ class FaqAdminServiceTest {
     }
 
     @Test
-    void getCategoriesReturnsAllDistinctCategories() {
-        when(faqRepository.findDistinctAllCategories()).thenReturn(List.of("Dạ dày", "Đại tràng"));
+    void createRejectsNonExistentCategory() {
+        when(topicRepository.findByNameIgnoreCase("Chủ đề rác")).thenReturn(Optional.empty());
+        CmsFaqRequest req = new CmsFaqRequest("Q", "A", "Chủ đề rác", 10, false);
+
+        assertThrows(IllegalArgumentException.class, () -> service.create(req));
+        verify(faqRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void updateRejectsNonExistentCategory() {
+        Faq existing = faq(5L, "Q", "A", "Dạ dày", 10, false);
+        when(faqRepository.findById(5L)).thenReturn(Optional.of(existing));
+        when(topicRepository.findByNameIgnoreCase("Chủ đề rác")).thenReturn(Optional.empty());
+
+        CmsFaqRequest req = new CmsFaqRequest("Q", "A", "Chủ đề rác", 10, false);
+        assertThrows(IllegalArgumentException.class, () -> service.update(5L, req));
+        verify(faqRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void getCategoriesReturnsSharedArticleTopics() {
+        when(topicRepository.findAllByOrderBySortOrderAscNameAsc())
+                .thenReturn(List.of(new ArticleTopic("Dạ dày", 10), new ArticleTopic("Đại tràng", 20)));
         List<String> categories = service.getCategories();
         assertEquals(2, categories.size());
         assertEquals("Dạ dày", categories.get(0));

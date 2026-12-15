@@ -20,15 +20,21 @@ export interface CmsDocumentItem {
   chunkCount: number
   uploadedAt: string
   updatedAt: string
-  versionNo: number
-  currentVersionNo: number | null
-  versionCount: number
+  /** Chatbot đang dùng tài liệu này (có bản đã xác nhận và không bị gỡ). */
+  inUse: boolean
+  /** Dòng đang hiện là bản thay thế chờ xử lý / chờ xác nhận; bản cũ vẫn phục vụ chatbot. */
+  replacing: boolean
   unpublished: boolean
+  /** Dòng đang hiện đã được Biên tập xác nhận nội dung chưa (SCR-AD-04 §3.1b). */
+  contentApproved: boolean
 }
 
 export async function listCmsDocuments(params: {
   q?: string
   status?: DocumentStatus
+  /** Ngày cập nhật, dạng YYYY-MM-DD theo giờ Việt Nam. */
+  updatedFrom?: string
+  updatedTo?: string
   page?: number
   size?: number
 } = {}): Promise<CmsDocumentPage> {
@@ -62,15 +68,6 @@ export async function deleteCmsDocument(documentId: number): Promise<void> {
   await cmsApiClient.delete(`/documents/${documentId}`)
 }
 
-export interface CmsDocumentVersion {
-  id: number
-  versionNo: number
-  title: string
-  status: DocumentStatus
-  currentVersion: boolean
-  uploadedAt: string
-  errorMessage: string | null
-}
 export interface CmsDocumentStats {
   total: number
   ready: number
@@ -86,37 +83,64 @@ export interface CmsDocumentPage {
   stats: CmsDocumentStats
 }
 
+/** UC0055 - 1 tài liệu khớp từ khoá: số đoạn khớp + câu trích quanh chỗ khớp đầu tiên. */
 export interface CmsDocumentSearchHit {
   documentId: number
   title: string
-  chunkIndex: number
+  matchCount: number
   snippet: string
-  content: string
 }
 
+/** Tối đa 20 tài liệu khớp nhiều nhất; totalDocuments lớn hơn items.length là còn tài liệu chưa hiện. */
 export interface CmsDocumentSearchResult {
   items: CmsDocumentSearchHit[]
-  truncated: boolean
+  totalDocuments: number
 }
 
-export async function uploadCmsDocumentVersion(documentId: number, file: File): Promise<void> {
+/**
+ * UC0049 / SCR-AD-04 §3.2 - tải bản thay thế. Bản đang dùng vẫn phục vụ AI cho tới khi Biên tập
+ * xác nhận bản mới; lúc đó bản cũ bị xoá vĩnh viễn (không giữ lịch sử phiên bản).
+ */
+export async function uploadCmsDocumentReplacement(documentId: number, file: File): Promise<void> {
   const formData = new FormData()
   formData.append('file', file)
-  await cmsApiClient.post(`/documents/${documentId}/versions`, formData, {
+  await cmsApiClient.post(`/documents/${documentId}/replacement`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
 }
 
-export async function listCmsDocumentVersions(documentId: number): Promise<CmsDocumentVersion[]> {
-  const { data } = await cmsApiClient.get<CmsDocumentVersion[]>(`/documents/${documentId}/versions`)
+/** SCR-AD-04 §3.1b - nội dung 1 bản để đối chiếu trước khi xác nhận. */
+export interface CmsDocumentReview {
+  id: number
+  title: string
+  status: DocumentStatus
+  /** Chatbot đang dùng đúng bản này. */
+  inUse: boolean
+  contentApproved: boolean
+  contentApprovedBy: string | null
+  contentApprovedAt: string | null
+  /** PDF xem bằng iframe; DOCX hoặc không có file gốc thì xem fullText. */
+  originalFileType: 'PDF' | 'DOCX' | null
+  /** true = bản thay thế: xác nhận sẽ xoá vĩnh viễn bản đang dùng (SCR-AD-04 §3.2). */
+  replacesExisting: boolean
+  fullText: string | null
+  chunks: { chunkIndex: number; content: string }[]
+}
+
+export async function getCmsDocumentReview(documentId: number): Promise<CmsDocumentReview> {
+  const { data } = await cmsApiClient.get<CmsDocumentReview>(`/documents/${documentId}/review`)
   return data
 }
 
-export async function activateCmsDocumentVersion(documentId: number, versionId: number): Promise<void> {
-  await cmsApiClient.post(`/documents/${documentId}/versions/${versionId}/activate`)
+/** Tải file gốc kèm phiên đăng nhập, trả về Blob để tạo đường dẫn blob: cho iframe. */
+export async function getCmsDocumentFile(documentId: number): Promise<Blob> {
+  const { data } = await cmsApiClient.get<Blob>(`/documents/${documentId}/file`, { responseType: 'blob' })
+  return data
 }
-export async function deleteCmsDocumentVersion(documentId: number, versionId: number): Promise<void> {
-  await cmsApiClient.delete(`/documents/${documentId}/versions/${versionId}`)
+
+/** SCR-AD-04 §3.1b - chỉ Biên tập gọi được (BE trả 403 với Admin). */
+export async function approveCmsDocumentContent(documentId: number): Promise<void> {
+  await cmsApiClient.post(`/documents/${documentId}/approve`)
 }
 export async function updateCmsDocumentInfo(
   documentId: number,
@@ -134,5 +158,17 @@ export async function unpublishCmsDocument(documentId: number): Promise<void> {
 
 export async function searchCmsDocumentContent(q: string): Promise<CmsDocumentSearchResult> {
   const { data } = await cmsApiClient.get<CmsDocumentSearchResult>('/documents/search', { params: { q } })
+  return data
+}
+
+/** Các đoạn khớp từ khoá trong 1 tài liệu - gọi khi bấm "Xem các đoạn". */
+export async function searchCmsDocumentChunks(
+  documentId: number,
+  q: string,
+): Promise<{ chunkIndex: number; content: string }[]> {
+  const { data } = await cmsApiClient.get<{ chunkIndex: number; content: string }[]>(
+    `/documents/${documentId}/search`,
+    { params: { q } },
+  )
   return data
 }

@@ -102,14 +102,16 @@ public class ChatExportService {
 
         // Chi in nguon co duong dan cong khai de bac si kiem chung duoc. Tai lieu seed / noi bo
         // (khong co sourceUrl) bi bo; khong con nguon nao thi khong in dong "Nguon tham khao".
-        String joined = sources.stream()
+        // In thanh lien ket that de bam vao mo dung dia chi ca khi url dai bi xuong dong.
+        List<String[]> links = sources.stream()
                 .filter(s -> s.sourceUrl() != null && !s.sourceUrl().isBlank())
-                .map(s -> displayTitle(s.documentTitle()) + " (" + s.sourceUrl().trim() + ")")
+                .map(s -> List.of(displayTitle(s.documentTitle()), s.sourceUrl().trim()))
                 .distinct()
-                .collect(Collectors.joining("; "));
-        if (joined.isEmpty())
+                .map(pair -> pair.toArray(String[]::new))
+                .toList();
+        if (links.isEmpty())
             return;
-        builder.keyValue("Nguồn tham khảo", joined);
+        builder.keyValueLinks("Nguồn tham khảo", links);
     }
 
     /** Bo duoi file (.pdf / .docx, khong phan biet hoa thuong) khoi ten tai lieu khi in. */

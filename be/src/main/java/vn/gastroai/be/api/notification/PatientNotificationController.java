@@ -16,9 +16,24 @@ import java.security.Principal;
 public class PatientNotificationController {
 
     private final AppNotificationService service;
+    private final vn.gastroai.be.application.notification.PatientNotificationSettingService settingService;
 
-    public PatientNotificationController(AppNotificationService service) {
+    public PatientNotificationController(AppNotificationService service,
+                                       vn.gastroai.be.application.notification.PatientNotificationSettingService settingService) {
         this.service = service;
+        this.settingService = settingService;
+    }
+
+    @GetMapping("/settings")
+    public PatientNotificationSettingResponse getSettings(Principal principal, Authentication authentication) {
+        return settingService.getSettings(patientId(principal, authentication));
+    }
+
+    @PutMapping("/settings")
+    public PatientNotificationSettingResponse updateSettings(
+            @jakarta.validation.Valid @RequestBody PatientNotificationSettingRequest request,
+            Principal principal, Authentication authentication) {
+        return settingService.updateSettings(patientId(principal, authentication), request);
     }
 
     @GetMapping
@@ -53,6 +68,12 @@ public class PatientNotificationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void markAllRead(Principal principal, Authentication authentication) {
         service.markAllRead(NotificationRecipientType.PATIENT, patientId(principal, authentication));
+    }
+
+    @DeleteMapping
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteAll(Principal principal, Authentication authentication) {
+        service.deleteAll(NotificationRecipientType.PATIENT, patientId(principal, authentication));
     }
 
     @DeleteMapping("/{id}")

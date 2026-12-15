@@ -1,5 +1,5 @@
 import { Alert, Button, Card, DatePicker, Form, Input, InputNumber, Select, Spin, Typography } from 'antd'
-import { FilePdfOutlined, LoadingOutlined } from '@ant-design/icons'
+import { LoadingOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -7,7 +7,7 @@ import { getMedicalProfile, updateMedicalProfile } from '../../api/medicalProfil
 import type { Gender } from '../../api/medicalProfile'
 import { listCatalogItems } from '../../api/catalogs'
 import { AppShell } from '../../components/layout/AppShell'
-import { HealthReportModal } from '../../components/healthReport/HealthReportModal'
+import { HealthReportButton } from '../../components/healthReport/HealthReportButton'
 
 const { Title, Text } = Typography
 
@@ -28,6 +28,9 @@ interface MedicalProfileFormValues {
   pastSurgeries: string
   currentMedications: string[]
   dietaryRestrictions: string
+  emergencyContactName: string
+  emergencyContactPhone: string
+  emergencyContactRelationship: string
 }
 
 function listToText(items: string[]): string {
@@ -54,9 +57,6 @@ export default function MedicalProfilePage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
-  const [reportOpen, setReportOpen] = useState(false)
-  // exists + updatedAt tach rieng khoi form (khong phai du lieu nguoi dung go) - dung de
-  // hien "Cap nhat lan cuoi" va doi nhan nut Tao/Cap nhat.
   const [exists, setExists] = useState(false)
   const [version, setVersion] = useState<number | null>(null)
   const [updatedAt, setUpdatedAt] = useState<string | null>(null)
@@ -81,6 +81,9 @@ export default function MedicalProfilePage() {
           pastSurgeries: listToText(profile.pastSurgeries),
           currentMedications: profile.currentMedications,
           dietaryRestrictions: listToText(profile.dietaryRestrictions),
+          emergencyContactName: profile.emergencyContactName ?? '',
+          emergencyContactPhone: profile.emergencyContactPhone ?? '',
+          emergencyContactRelationship: profile.emergencyContactRelationship ?? '',
         })
         setExists(profile.exists)
         setVersion(profile.version)
@@ -121,6 +124,13 @@ export default function MedicalProfilePage() {
   }
 
   async function onFinish(values: MedicalProfileFormValues) {
+    const contactName = values.emergencyContactName?.trim() ?? ''
+    const contactPhone = values.emergencyContactPhone?.trim() ?? ''
+    const contactRelationship = values.emergencyContactRelationship?.trim() ?? ''
+    if ((contactName || contactPhone || contactRelationship) && !(contactName && contactPhone && contactRelationship)) {
+      setSaveError('Vui lòng điền đủ họ tên, số điện thoại và mối quan hệ của liên hệ khẩn cấp, hoặc để trống cả ba trường.')
+      return
+    }
     setSaveError(null)
     setSuccess(null)
     setSaving(true)
@@ -137,6 +147,9 @@ export default function MedicalProfilePage() {
         pastSurgeries: textToList(values.pastSurgeries),
         currentMedications: values.currentMedications ?? [],
         dietaryRestrictions: textToList(values.dietaryRestrictions),
+        emergencyContactName: contactName || null,
+        emergencyContactPhone: contactPhone || null,
+        emergencyContactRelationship: contactRelationship || null,
       })
       setExists(profile.exists)
       setVersion(profile.version)
@@ -151,7 +164,7 @@ export default function MedicalProfilePage() {
 
   return (
     <AppShell fixedViewport>
-      <div className="mx-auto h-full max-w-4xl overflow-y-auto overscroll-contain pr-2">
+      <div className="h-full w-full overflow-y-auto overscroll-contain pr-2">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <Text type="secondary">Thông tin sức khỏe</Text>
@@ -160,12 +173,10 @@ export default function MedicalProfilePage() {
               Khai báo thông tin cơ bản, tiền sử bệnh, dị ứng và thuốc không cần lịch nhắc để trợ lý AI tham khảo trong tương lai. Đây là thông tin tham khảo, không thay thế chẩn đoán y tế.
             </Text>
           </div>
-          <Button icon={<FilePdfOutlined />} onClick={() => setReportOpen(true)}>
-            Xuất báo cáo cho bác sĩ
-          </Button>
+          <HealthReportButton />
         </div>
 
-        <Card className="rounded-2xl border-black/5 shadow-sm">
+        <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
           {loading ? (
             <div className="flex justify-center py-12">
               <Spin indicator={<LoadingOutlined className="text-teal-600 text-xl" spin />} />
@@ -237,6 +248,24 @@ export default function MedicalProfilePage() {
                   <Input.TextArea rows={3} placeholder="Thông tin khác chưa có mục riêng ở trên" />
                 </Form.Item>
 
+                <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900 dark:bg-amber-950/20">
+                  <Text strong className="block">Liên hệ khẩn cấp</Text>
+                  <Text type="secondary" className="mb-4 block text-sm">
+                    Chỉ dùng khi hệ thống phát hiện dấu hiệu nguy hiểm mà không liên lạc được trực tiếp với bạn. Bạn có thể để trống mục này.
+                  </Text>
+                  <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+                    <Form.Item label="Họ tên người liên hệ" name="emergencyContactName" rules={[{ max: 150, message: 'Họ tên tối đa 150 ký tự' }]}>
+                      <Input maxLength={150} autoComplete="off" placeholder="Họ tên người thân" />
+                    </Form.Item>
+                    <Form.Item label="Số điện thoại" name="emergencyContactPhone" rules={[{ pattern: /^\+?\d{9,15}$/, message: 'Nhập 9–15 chữ số, có thể bắt đầu bằng +' }]}>
+                      <Input maxLength={16} inputMode="tel" autoComplete="off" placeholder="Ví dụ: 0901234567 hoặc +84901234567" />
+                    </Form.Item>
+                    <Form.Item label="Mối quan hệ với bạn" name="emergencyContactRelationship" rules={[{ max: 80, message: 'Mối quan hệ tối đa 80 ký tự' }]}>
+                      <Input maxLength={80} autoComplete="off" placeholder="Ví dụ: Vợ/chồng, cha/mẹ" />
+                    </Form.Item>
+                  </div>
+                </div>
+
                 <Button type="primary" htmlType="submit" loading={saving}>
                   {exists ? 'Cập nhật hồ sơ' : 'Tạo hồ sơ bệnh lý'}
                 </Button>
@@ -245,7 +274,6 @@ export default function MedicalProfilePage() {
           )}
         </Card>
       </div>
-      <HealthReportModal open={reportOpen} onClose={() => setReportOpen(false)} />
     </AppShell>
   )
 }

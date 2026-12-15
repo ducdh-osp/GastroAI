@@ -44,12 +44,13 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
+        String[] origins = AllowedOrigins.parse(allowedOrigin).toArray(String[]::new);
         registry.addEndpoint("/ws")
-                .setAllowedOrigins(allowedOrigin)
+                .setAllowedOriginPatterns(origins)
                 .addInterceptors(adminWebSocketHandshakeInterceptor)
                 .withSockJS();
         registry.addEndpoint("/ws/patient")
-                .setAllowedOrigins(allowedOrigin)
+                .setAllowedOriginPatterns(origins)
                 .addInterceptors(patientWebSocketHandshakeInterceptor)
                 .withSockJS();
     }

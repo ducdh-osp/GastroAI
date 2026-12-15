@@ -62,7 +62,7 @@ export default function CmsRuntimeConfigPage() {
 
   return (
     <CmsAppShell>
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto w-full max-w-3xl">
         <div className="mb-6">
           <Text type="secondary">Cấu hình</Text>
           <Title level={2} className="mb-1! mt-1!">
@@ -79,7 +79,7 @@ export default function CmsRuntimeConfigPage() {
         {success && <Alert type="success" message={success} showIcon className="mb-4" closable onClose={() => setSuccess(null)} />}
 
         <Spin spinning={loading}>
-          <Card className="rounded-2xl border-black/5 shadow-sm">
+          <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
             <Form form={form} layout="vertical" onFinish={handleSubmit}>
               <Form.Item
                 name="ragTopK"

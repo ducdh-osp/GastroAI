@@ -2,14 +2,20 @@ package vn.gastroai.be.application.auth;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.DisplayName;
+import org.mockito.InOrder;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import vn.gastroai.be.application.commands.LoginCommand;
+import vn.gastroai.be.application.notification.AppNotificationService;
+import vn.gastroai.be.application.notification.PatientNotificationSettingService;
 import vn.gastroai.be.application.readmodel.AuthResult;
 import vn.gastroai.be.domain.auth.Patient;
 import vn.gastroai.be.domain.auth.PatientLoginHistory;
 import vn.gastroai.be.domain.auth.UserRole;
 import vn.gastroai.be.infrastructure.persistence.postgres.PatientLoginHistoryRepository;
+import vn.gastroai.be.infrastructure.persistence.postgres.PatientPasswordHistoryRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.PatientRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.RevokedTokenRepository;
 import vn.gastroai.be.infrastructure.security.JwtService;
@@ -18,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,21 +34,26 @@ import static org.mockito.Mockito.*;
 class AuthServiceTest {
     private final PatientRepository patients = mock(PatientRepository.class);
     private final PatientLoginHistoryRepository history = mock(PatientLoginHistoryRepository.class);
+    private final PatientPasswordHistoryRepository passwordHistory = mock(PatientPasswordHistoryRepository.class);
     private final RevokedTokenRepository revoked = mock(RevokedTokenRepository.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final JwtService jwt = mock(JwtService.class);
     private final EmailVerificationService mail = mock(EmailVerificationService.class);
+    private final AppNotificationService notifications = mock(AppNotificationService.class);
+    private final PatientNotificationSettingService notificationSettings = mock(PatientNotificationSettingService.class);
     private final LoginSecurityPolicy policy = new LoginSecurityPolicy(3, 10, 90);
     private AuthService service;
 
     @BeforeEach
     void setUp() {
-        service = new AuthService(patients, history, revoked, encoder, jwt, mail, policy);
+        when(notificationSettings.isSecurityAlertEnabled(anyLong())).thenReturn(true);
+        when(passwordHistory.findPasswordHashesByPatientId(anyLong())).thenReturn(List.of());
+        service = new AuthService(patients, history, passwordHistory, revoked, encoder, jwt, mail, policy, notifications, notificationSettings);
     }
 
     @Test
     void registerStoresHashAndSendsVerificationMail() {
-        when(patients.findByEmail("user@example.com")).thenReturn(Optional.empty());
+        when(patients.findByEmailForUpdate("user@example.com")).thenReturn(Optional.empty());
         when(encoder.encode("Password1!")).thenReturn("bcrypt");
         when(patients.saveAndFlush(any(Patient.class))).thenAnswer(invocation -> {
             Patient patient = invocation.getArgument(0);
@@ -60,24 +72,24 @@ class AuthServiceTest {
                         && !patient.isEmailVerified()
                         && patient.getVerificationTokenHash() != null
                         && patient.getVerificationTokenExpiresAt().isAfter(Instant.now())));
-        verify(mail).send(eq("user@example.com"), anyString());
+        verify(mail).send(argThat(patient -> patient.getEmail().equals("user@example.com")), anyString());
     }
 
     @Test
     void registerRejectsPasswordOverBcryptUtf8LimitBeforeDatabaseCall() {
-        String password = "ă".repeat(37); // 74 UTF-8 bytes
+        String password = "A1!" + "ă".repeat(35); // 73 UTF-8 bytes
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> service.register("user@example.com", password, "User"));
 
-        assertEquals("Mat khau khong duoc vuot qua 72 byte UTF-8", exception.getMessage());
+        assertEquals("Mật khẩu tối đa 72 byte UTF-8", exception.getMessage());
         verifyNoInteractions(patients, encoder, mail);
     }
 
     @Test
     void registerAccepts72Utf8BytesEvenWhenCharacterCountIsBelowLimit() {
-        String password = "ă".repeat(36); // 72 UTF-8 bytes
-        when(patients.findByEmail("user@example.com")).thenReturn(Optional.empty());
+        String password = "A1!" + "ă".repeat(34) + "a"; // 72 UTF-8 bytes
+        when(patients.findByEmailForUpdate("user@example.com")).thenReturn(Optional.empty());
         when(encoder.encode(password)).thenReturn("bcrypt");
         when(patients.saveAndFlush(any(Patient.class))).thenAnswer(invocation ->
                 (Patient) invocation.getArgument(0));
@@ -85,7 +97,87 @@ class AuthServiceTest {
         service.register("user@example.com", password, "User");
 
         verify(encoder).encode(password);
-        verify(mail).send(eq("user@example.com"), anyString());
+        verify(mail).send(any(Patient.class), anyString());
+    }
+
+    @Test
+    void registerDeletesExpiredUnverifiedAccountBeforeReusingEmail() {
+        Patient expired = patient();
+        expired.setEmailVerified(false);
+        expired.setVerificationTokenExpiresAt(Instant.now().minusSeconds(1));
+        when(patients.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(expired));
+        when(encoder.encode("Password1!")).thenReturn("new-bcrypt");
+        when(patients.saveAndFlush(any(Patient.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.register("user@example.com", "Password1!", "New User");
+
+        InOrder order = inOrder(patients);
+        order.verify(patients).delete(expired);
+        order.verify(patients).flush();
+        order.verify(patients).saveAndFlush(argThat((Patient patient) -> patient != expired
+                && patient.getEmail().equals("user@example.com")
+                && !patient.isEmailVerified()));
+        verify(mail).send(argThat(patient -> patient != expired), anyString());
+    }
+
+    @Test
+    void registerDoesNotDeleteVerifiedAccountEvenIfOldExpiryRemains() {
+        Patient verified = patient();
+        verified.setEmailVerified(true);
+        verified.setVerificationTokenExpiresAt(Instant.now().minusSeconds(1));
+        when(patients.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(verified));
+
+        assertEquals("Email đã được sử dụng", assertThrows(IllegalStateException.class,
+                () -> service.register("user@example.com", "Password1!", "User")).getMessage());
+
+        verify(patients, never()).delete(any(Patient.class));
+        verify(encoder, never()).encode(anyString());
+        verifyNoInteractions(mail);
+    }
+
+    @Test
+    void registerKeepsUnverifiedAccountWhileVerificationTokenIsStillValid() {
+        Patient unverified = patient();
+        unverified.setEmailVerified(false);
+        unverified.setVerificationTokenExpiresAt(Instant.now().plusSeconds(60));
+        when(patients.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(unverified));
+
+        assertEquals("Email đã được sử dụng", assertThrows(IllegalStateException.class,
+                () -> service.register("user@example.com", "Password1!", "User")).getMessage());
+
+        verify(patients, never()).delete(any(Patient.class));
+        verify(encoder, never()).encode(anyString());
+        verifyNoInteractions(mail);
+    }
+
+    @Test
+    void resendDeletesExpiredUnverifiedAccountInsteadOfExtendingIt() {
+        Patient expired = patient();
+        expired.setEmailVerified(false);
+        expired.setVerificationTokenExpiresAt(Instant.now().minusSeconds(1));
+        when(patients.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(expired));
+
+        service.resendVerification("USER@example.com");
+
+        verify(patients).delete(expired);
+        verify(patients).flush();
+        verifyNoInteractions(mail);
+    }
+
+    @Test
+    void resendReplacesTokenWhileExistingVerificationTokenIsStillValid() {
+        Patient unverified = patient();
+        unverified.setEmailVerified(false);
+        unverified.setVerificationTokenHash("old-hash");
+        unverified.setVerificationTokenExpiresAt(Instant.now().plusSeconds(60));
+        when(patients.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(unverified));
+
+        service.resendVerification("USER@example.com");
+
+        assertNotEquals("old-hash", unverified.getVerificationTokenHash());
+        assertTrue(unverified.getVerificationTokenExpiresAt().isAfter(Instant.now().plusSeconds(23 * 60 * 60)));
+        verify(patients, never()).delete(any(Patient.class));
+        verify(mail).send(same(unverified), anyString());
     }
 
     @Test
@@ -135,6 +227,41 @@ class AuthServiceTest {
         assertEquals(0, patient.getFailedLoginAttempts());
         assertNull(patient.getLockedUntil());
         assertEquals(5, patient.getTokenVersion());
+        verify(passwordHistory).save(argThat(item -> item.getPasswordHash().equals("old-bcrypt")));
+    }
+
+    @Test
+    void resetPasswordRejectsCurrentPasswordAndKeepsResetTokenUsable() {
+        Patient patient = patient();
+        patient.setPasswordResetTokenHash(hash("reset-token"));
+        patient.setPasswordResetTokenExpiresAt(Instant.now().plusSeconds(60));
+        when(patients.findByPasswordResetTokenHash(hash("reset-token"))).thenReturn(Optional.of(patient));
+        when(encoder.matches("OldPassword1!", "old-bcrypt")).thenReturn(true);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.resetPassword("reset-token", "OldPassword1!"));
+
+        assertEquals("Mật khẩu mới không được trùng với mật khẩu đã từng sử dụng", error.getMessage());
+        assertNotNull(patient.getPasswordResetTokenHash());
+        verify(passwordHistory, never()).save(any());
+        verify(encoder, never()).encode(anyString());
+    }
+
+    @Test
+    void resetPasswordRejectsPreviouslyUsedPassword() {
+        Patient patient = patient();
+        patient.setPasswordResetTokenHash(hash("reset-token"));
+        patient.setPasswordResetTokenExpiresAt(Instant.now().plusSeconds(60));
+        when(patients.findByPasswordResetTokenHash(hash("reset-token"))).thenReturn(Optional.of(patient));
+        when(passwordHistory.findPasswordHashesByPatientId(1L)).thenReturn(List.of("older-bcrypt"));
+        when(encoder.matches("OlderPassword1!", "old-bcrypt")).thenReturn(false);
+        when(encoder.matches("OlderPassword1!", "older-bcrypt")).thenReturn(true);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.resetPassword("reset-token", "OlderPassword1!"));
+
+        verify(passwordHistory, never()).save(any());
+        verify(encoder, never()).encode(anyString());
     }
 
     @Test
@@ -146,7 +273,7 @@ class AuthServiceTest {
 
         assertNotNull(patient.getPasswordResetTokenHash());
         assertTrue(patient.getPasswordResetTokenExpiresAt().isAfter(Instant.now()));
-        verify(mail).sendPasswordReset(eq("user@example.com"), anyString());
+        verify(mail).sendPasswordReset(argThat(p -> p.getEmail().equals("user@example.com")), anyString());
     }
 
     @Test
@@ -172,6 +299,23 @@ class AuthServiceTest {
 
         assertEquals("new-bcrypt", patient.getPasswordHash());
         assertEquals(3, patient.getTokenVersion());
+        verify(passwordHistory).save(argThat(item -> item.getPasswordHash().equals("old-bcrypt")));
+    }
+
+    @Test
+    void changePasswordRejectsPreviouslyUsedPassword() {
+        Patient patient = patient();
+        when(patients.findByIdForUpdate(1L)).thenReturn(Optional.of(patient));
+        when(passwordHistory.findPasswordHashesByPatientId(1L)).thenReturn(List.of("older-bcrypt"));
+        when(encoder.matches("OldPassword1!", "old-bcrypt")).thenReturn(true);
+        when(encoder.matches("OlderPassword1!", "old-bcrypt")).thenReturn(false);
+        when(encoder.matches("OlderPassword1!", "older-bcrypt")).thenReturn(true);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.changePassword(1L, "OldPassword1!", "OlderPassword1!"));
+
+        verify(passwordHistory, never()).save(any());
+        verify(encoder, never()).encode(anyString());
     }
 
     @Test
@@ -258,6 +402,75 @@ class AuthServiceTest {
         assertNotNull(patient.getLockedUntil());
         verify(history).save(argThat((PatientLoginHistory item) ->
                 item.getOutcome().name().equals("BLOCKED")));
+        verify(notifications).createFailedLoginAlert(1L, "unknown", "unknown", true);
+    }
+
+    @Test
+    void wrongPasswordCreatesSecurityNotificationForPatient() {
+        Patient patient = patient();
+        patient.setPasswordHash("bcrypt");
+        patient.setEmailVerified(true);
+        when(patients.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(patient));
+        when(encoder.matches("wrong", "bcrypt")).thenReturn(false);
+        ClientRequestInfo requestInfo = new ClientRequestInfo(
+                "203.0.113.10", "Mozilla/5.0", "Chrome on Windows");
+
+        assertThrows(BadCredentialsException.class,
+                () -> service.login(new LoginCommand("user@example.com", "wrong"), requestInfo));
+
+        verify(notifications).createFailedLoginAlert(
+                1L, "Chrome on Windows", "203.0.113.10", false);
+    }
+
+    @Test
+    void wrongPasswordDoesNotCreateSecurityNotificationWhenDisabledByPatientSetting() {
+        Patient patient = patient();
+        patient.setPasswordHash("bcrypt");
+        patient.setEmailVerified(true);
+        when(patients.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(patient));
+        when(encoder.matches("wrong", "bcrypt")).thenReturn(false);
+        when(notificationSettings.isSecurityAlertEnabled(1L)).thenReturn(false);
+
+        ClientRequestInfo requestInfo = new ClientRequestInfo(
+                "203.0.113.10", "Mozilla/5.0", "Chrome on Windows");
+
+        assertThrows(BadCredentialsException.class,
+                () -> service.login(new LoginCommand("user@example.com", "wrong"), requestInfo));
+
+        // Xac nhan khong goi createFailedLoginAlert khi benh nhan da tat toggle Canh bao an toan & bao mat
+        verify(notifications, never()).createFailedLoginAlert(any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("Verify Spring container can instantiate AuthService unambiguously with @Autowired")
+    void verifySpringInstantiation() {
+        GenericApplicationContext context = new GenericApplicationContext();
+        context.registerBean("patients", PatientRepository.class, () -> patients);
+        context.registerBean("history", PatientLoginHistoryRepository.class, () -> history);
+        context.registerBean("passwordHistory", PatientPasswordHistoryRepository.class, () -> passwordHistory);
+        context.registerBean("revoked", RevokedTokenRepository.class, () -> revoked);
+        context.registerBean("encoder", PasswordEncoder.class, () -> encoder);
+        context.registerBean("jwt", JwtService.class, () -> jwt);
+        context.registerBean("mail", EmailVerificationService.class, () -> mail);
+        context.registerBean("policy", LoginSecurityPolicy.class, () -> policy);
+        context.registerBean("notifications", AppNotificationService.class, () -> notifications);
+        context.registerBean("notificationSettings", PatientNotificationSettingService.class, () -> notificationSettings);
+        context.registerBean(AuthService.class);
+        context.refresh();
+
+        AuthService bean = context.getBean(AuthService.class);
+        assertNotNull(bean);
+        context.close();
+    }
+
+    @Test
+    void unknownEmailDoesNotCreateSecurityNotification() {
+        when(patients.findByEmailForUpdate("unknown@example.com")).thenReturn(Optional.empty());
+
+        assertThrows(BadCredentialsException.class,
+                () -> service.login(new LoginCommand("unknown@example.com", "wrong")));
+
+        verifyNoInteractions(notifications);
     }
 
     @Test
@@ -277,7 +490,7 @@ class AuthServiceTest {
     @Test
     void manuallyDisabledAccountCannotLoginEvenWithCorrectPassword() {
         Patient patient = patient();
-        patient.setAdminLocked(true);
+        patient.setAdminLockedAt(Instant.now());
         patient.setPasswordHash("bcrypt");
         patient.setEmailVerified(true);
         when(patients.findByEmailForUpdate("user@example.com")).thenReturn(Optional.of(patient));

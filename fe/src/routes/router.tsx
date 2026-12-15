@@ -1,4 +1,4 @@
-import { createBrowserRouter, Outlet } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom'
 import LoginPage from '../pages/auth/LoginPage'
 import CmsLoginPage from '../pages/cms/CmsLoginPage'
 import CmsHomePage from '../pages/cms/CmsHomePage'
@@ -9,21 +9,18 @@ import ResetPasswordPage from '../pages/auth/ResetPasswordPage'
 import ChangePasswordPage from '../pages/auth/ChangePasswordPage'
 import VerifyEmailPage from '../pages/auth/VerifyEmailPage'
 import HomePage from '../pages/patient/HomePage'
-import LoginHistoryPage from '../pages/patient/LoginHistoryPage'
 import MedicalProfilePage from '../pages/patient/MedicalProfilePage'
 import FoodDiaryPage from '../pages/patient/FoodDiaryPage'
 import FoodDiaryHistoryPage from '../pages/patient/FoodDiaryHistoryPage'
-import FoodSensitivityProfilePage from '../pages/patient/FoodSensitivityProfilePage'
-import AdherencePage from '../pages/patient/AdherencePage'
+import FoodSensitivityPage from '../pages/patient/FoodSensitivityPage'
 import BristolPage from '../pages/patient/BristolPage'
 import BristolHistoryPage from '../pages/patient/BristolHistoryPage'
 import MedicationRemindersPage from '../pages/patient/MedicationRemindersPage'
 import ChatPage from '../pages/chat/ChatPage'
-import ChatHistoryPage from '../pages/chat/ChatHistoryPage'
 import SymptomAssessmentPage from '../pages/chat/SymptomAssessmentPage'
 import { ProtectedRoute } from './ProtectedRoute'
 import { CmsProtectedRoute } from './CmsProtectedRoute'
-import { CmsAdminRoute } from './CmsAdminRoute'
+import { CmsRoleRoute } from './CmsRoleRoute'
 import { CmsAuthProvider } from '../stores/cmsAuthStore'
 import { FaviconSwitcher } from '../components/brand/FaviconSwitcher'
 import CmsTriageAlertsPage from '../pages/cms/CmsTriageAlertsPage'
@@ -41,7 +38,13 @@ import NotificationsPage from '../pages/patient/NotificationsPage'
 import CmsNotificationsPage from '../pages/cms/CmsNotificationsPage'
 import CmsUsersPage from '../pages/cms/CmsUsersPage'
 import CmsRbacPage from '../pages/cms/CmsRbacPage'
+import CmsCreateAccountPage from '../pages/cms/CmsCreateAccountPage'
 import CmsChangePasswordPage from '../pages/cms/CmsChangePasswordPage'
+import CmsDashboardPage from '../pages/cms/CmsDashboardPage'
+import CmsBroadcastPage from '../pages/cms/CmsBroadcastPage'
+import CmsAuditLogsPage from '../pages/cms/CmsAuditLogsPage'
+import CmsEmailTemplatesPage from '../pages/cms/CmsEmailTemplatesPage'
+import CmsEvaluationPage from '../pages/cms/CmsEvaluationPage'
 
 export const router = createBrowserRouter([
   {
@@ -73,14 +76,6 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <NotificationsPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: '/login-history',
-        element: (
-          <ProtectedRoute>
-            <LoginHistoryPage />
           </ProtectedRoute>
         ),
       },
@@ -120,7 +115,7 @@ export const router = createBrowserRouter([
         path: '/food-sensitivity',
         element: (
           <ProtectedRoute>
-            <FoodSensitivityProfilePage />
+            <FoodSensitivityPage />
           </ProtectedRoute>
         ),
       },
@@ -128,7 +123,7 @@ export const router = createBrowserRouter([
         path: '/adherence',
         element: (
           <ProtectedRoute>
-            <AdherencePage />
+            <Navigate to="/" replace />
           </ProtectedRoute>
         ),
       },
@@ -168,7 +163,7 @@ export const router = createBrowserRouter([
         path: '/chat-history',
         element: (
           <ProtectedRoute>
-            <ChatHistoryPage />
+            <Navigate to="/chat" replace />
           </ProtectedRoute>
         ),
       },
@@ -205,7 +200,7 @@ export const router = createBrowserRouter([
         ),
       },
 
-      // CMS - Admin / Doctor. Dùng 1 CmsAuthProvider chung cho cả nhánh /cms/* — nếu mỗi route
+      // CMS - nhân sự CMS (4 vai trò). Dùng 1 CmsAuthProvider chung cho cả nhánh /cms/* — nếu mỗi route
       // tự bọc provider riêng, state đăng nhập ở /cms/login sẽ mất ngay khi điều hướng sang /cms
       // (mỗi provider là 1 instance context độc lập, không chia sẻ được cho nhau).
       {
@@ -235,17 +230,57 @@ export const router = createBrowserRouter([
           {
             path: '/cms/users',
             element: (
-              <CmsAdminRoute>
+              <CmsRoleRoute path="/cms/users">
                 <CmsUsersPage />
-              </CmsAdminRoute>
+              </CmsRoleRoute>
             ),
           },
           {
             path: '/cms/rbac',
             element: (
-              <CmsAdminRoute>
+              <CmsRoleRoute path="/cms/rbac">
                 <CmsRbacPage />
-              </CmsAdminRoute>
+              </CmsRoleRoute>
+            ),
+          },
+          {
+            path: '/cms/rbac/new',
+            element: (
+              <CmsRoleRoute path="/cms/rbac">
+                <CmsCreateAccountPage />
+              </CmsRoleRoute>
+            ),
+          },
+          {
+            path: '/cms/dashboard',
+            element: (
+              <CmsRoleRoute path="/cms/dashboard">
+                <CmsDashboardPage />
+              </CmsRoleRoute>
+            ),
+          },
+          {
+            path: '/cms/broadcast',
+            element: (
+              <CmsRoleRoute path="/cms/broadcast">
+                <CmsBroadcastPage />
+              </CmsRoleRoute>
+            ),
+          },
+          {
+            path: '/cms/audit-logs',
+            element: (
+              <CmsRoleRoute path="/cms/audit-logs">
+                <CmsAuditLogsPage />
+              </CmsRoleRoute>
+            ),
+          },
+          {
+            path: '/cms/evaluation',
+            element: (
+              <CmsRoleRoute path="/cms/evaluation">
+                <CmsEvaluationPage />
+              </CmsRoleRoute>
             ),
           },
           {
@@ -267,85 +302,95 @@ export const router = createBrowserRouter([
           {
             path: '/cms/triage-alerts',
             element: (
-              <CmsProtectedRoute>
+              <CmsRoleRoute path="/cms/triage-alerts">
                 <CmsTriageAlertsPage />
-              </CmsProtectedRoute>
+              </CmsRoleRoute>
             ),
           },
           {
             path: '/cms/documents',
             element: (
-              <CmsProtectedRoute>
+              <CmsRoleRoute path="/cms/documents">
                 <CmsDocumentsPage />
-              </CmsProtectedRoute>
+              </CmsRoleRoute>
             ),
           },
           {
             path: '/cms/triage-keywords',
             element: (
-              <CmsProtectedRoute>
+              <CmsRoleRoute path="/cms/triage-keywords">
                 <CmsTriageKeywordsPage />
-              </CmsProtectedRoute>
+              </CmsRoleRoute>
             ),
           },
           {
             path: '/cms/runtime-config',
             element: (
-              <CmsProtectedRoute>
+              <CmsRoleRoute path="/cms/runtime-config">
                 <CmsRuntimeConfigPage />
-              </CmsProtectedRoute>
+              </CmsRoleRoute>
+            ),
+          },
+          {
+            path: '/cms/email-templates',
+            element: (
+              <CmsRoleRoute path="/cms/email-templates">
+                <CmsEmailTemplatesPage />
+              </CmsRoleRoute>
             ),
           },
           {
             path: '/cms/article-topics',
             element: (
-              <CmsProtectedRoute>
+              <CmsRoleRoute path="/cms/article-topics">
                 <CmsArticleTopicsPage />
-              </CmsProtectedRoute>
+              </CmsRoleRoute>
             ),
           },
           {
             path: '/cms/articles',
             element: (
-              <CmsProtectedRoute>
+              <CmsRoleRoute path="/cms/articles">
                 <CmsArticlesPage />
-              </CmsProtectedRoute>
+              </CmsRoleRoute>
             ),
           },
           {
             path: '/cms/articles/new',
             element: (
-              <CmsProtectedRoute>
+              <CmsRoleRoute path="/cms/articles">
                 <CmsArticleEditorPage />
-              </CmsProtectedRoute>
+              </CmsRoleRoute>
             ),
           },
           {
             path: '/cms/articles/:id/edit',
             element: (
-              <CmsProtectedRoute>
+              <CmsRoleRoute path="/cms/articles">
                 <CmsArticleEditorPage />
-              </CmsProtectedRoute>
+              </CmsRoleRoute>
             ),
           },
           {
             path: '/cms/faq',
             element: (
-              <CmsProtectedRoute>
+              <CmsRoleRoute path="/cms/faq">
                 <CmsFaqPage />
-              </CmsProtectedRoute>
+              </CmsRoleRoute>
             ),
           },
           {
             path: '/cms/catalogs',
             element: (
-              <CmsProtectedRoute>
+              <CmsRoleRoute path="/cms/catalogs">
                 <CmsCatalogsPage />
-              </CmsProtectedRoute>
+              </CmsRoleRoute>
             ),
           },
+          { path: '/cms/*', element: <Navigate to="/cms" replace /> },
         ],
       },
+      { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
 ])

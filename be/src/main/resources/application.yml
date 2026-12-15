@@ -22,6 +22,7 @@ spring:
     properties:
       mail.smtp.auth: ${SMTP_AUTH:false}
       mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.ssl.enable: ${SMTP_SSL:false}
       # Fail quickly when MailHog/Mailpit is not running instead of blocking registration.
       mail.smtp.connectiontimeout: ${SMTP_CONNECTION_TIMEOUT:3000}
       mail.smtp.timeout: ${SMTP_TIMEOUT:5000}
@@ -42,7 +43,7 @@ spring:
       max-request-size: 25MB
 
 server:
-  # 1 cổng HTTP duy nhất phục vụ cả API Bệnh nhân (JWT, api/v1/auth/**, api/v1/me/**) lẫn
+  # 1 cổng HTTP duy nhất phục vụ cả API Bệnh nhân (JWT, api/v1/auth/**, api/v1/patient/**) lẫn
   # API CMS (session, api/v1/cms/**) — không phải 2 server riêng.
   port: 8080
 
@@ -76,6 +77,18 @@ app:
     from: ${MAIL_FROM:no-reply@gastroai.vn}
     verification-base-url: ${VERIFICATION_BASE_URL:http://localhost:5173/verify-email}
     reset-password-base-url: ${RESET_PASSWORD_BASE_URL:http://localhost:5173/reset-password}
+    application-base-url: ${APPLICATION_BASE_URL:http://localhost:5173}
+    # Ma hoa token mot lan trong email_outbox. Production bat buoc override bang secret rieng,
+    # toi thieu 32 ky tu; khong dung chung voi JWT_SECRET.
+    payload-encryption-key: ${EMAIL_PAYLOAD_ENCRYPTION_KEY:dev-only-email-outbox-key-change-me-32-chars}
+    medication-offline-grace-minutes: ${MEDICATION_EMAIL_GRACE_MINUTES:3}
+    max-attempts: ${EMAIL_MAX_ATTEMPTS:4}
+    worker-delay-ms: ${EMAIL_WORKER_DELAY_MS:15000}
+    worker-batch-size: ${EMAIL_WORKER_BATCH_SIZE:20}
+    rate-limit:
+      recipient-cooldown-seconds: ${EMAIL_RECIPIENT_COOLDOWN_SECONDS:60}
+      ip-window-minutes: ${EMAIL_IP_RATE_WINDOW_MINUTES:15}
+      ip-max-requests: ${EMAIL_IP_MAX_REQUESTS:20}
   # Đọc bởi LoginSecurityPolicy — dùng chung cho cả AuthService (Bệnh nhân) lẫn CmsAuthService
   # (Admin/Bác sĩ), xem UC0008.
   security:
@@ -91,6 +104,9 @@ app:
     revoked-token:
       # Runs after the login-history cleanup by default; override in production if needed.
       cleanup-cron: ${REVOKED_TOKEN_CLEANUP_CRON:0 30 3 * * *}
+    unverified-account:
+      # Xoa trong toi da 1 phut sau khi token xac thuc email het han.
+      cleanup-cron: ${UNVERIFIED_ACCOUNT_CLEANUP_CRON:0 * * * * *}
     # Đọc bởi ClientRequestInfoResolver — danh sách IP reverse proxy tin cậy, CHỈ các IP này
     # mới được phép "khai" IP thật qua header X-Forwarded-For (chống giả mạo IP trong log).
     # Để trống nếu chạy local không qua proxy nào.
@@ -130,7 +146,12 @@ app:
     dir: ./storage
     max-file-size: 20971520
   cors:
+    # Origin của FE được gọi API + mở WebSocket. Nhiều giá trị cách nhau dấu phẩy, cho phép mẫu *,
+    # vd CORS_ALLOWED_ORIGIN=http://localhost:5173,http://192.168.1.*:5173 khi test từ máy khác trong LAN.
     allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+  # Đọc bởi LoggingFilterConfig -> AccessLogFilter: request chạy lâu hơn ngưỡng này (ms) ghi WARN "CHAM".
+  logging:
+    slow-request-ms: ${SLOW_REQUEST_MS:2000}
 
 # Ghi log ra file ./logs/gastroai.log (ngoài console mặc định) — chủ yếu để BackupScheduler/
 # RestoreService (chạy nền, không ai theo dõi console lúc 2-3h sáng) có nơi lưu lại lỗi thật
@@ -138,3 +159,18 @@ app:
 logging:
   file:
     name: ./logs/gastroai.log
+  # Console: chèn mã tra cứu + người gọi ngay sau mức log, vd "INFO [3f9a1c2e] [PATIENT#12]".
+  # Dùng pattern.level (không viết lại cả pattern console) để giữ nguyên định dạng mặc định của Spring Boot.
+  pattern:
+    level: "%5p [%X{requestId:-}] [%X{actor:-}]"
+  # File: JSON theo chuẩn ECS (structured logging có sẵn của Spring Boot) — dễ lọc theo requestId/actor;
+  # các giá trị MDC (requestId, actor) tự có trong mỗi dòng JSON.
+  structured:
+    format:
+      file: ecs
+  # Xoay vòng file log: tối đa 10MB/file, giữ 14 ngày, tổng không quá 500MB.
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 14
+      total-size-cap: 500MB

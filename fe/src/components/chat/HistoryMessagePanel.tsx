@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react'
 import { downloadChatAttachment, loadAttachmentForDisplay } from '../../api/chat'
 import type { ChatAttachmentDto, ChatMessageDetail, ChatSessionSummary } from '../../api/chat'
 import { describeMatchedGroups } from '../../api/chat'
+import { formatChatSessionTitle } from '../../lib/format'
 import { MarkdownContent } from './MarkdownContent'
 import { SourceReferences } from './SourceReferences'
 
@@ -126,7 +127,7 @@ export function HistoryMessagePanel({
       {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-white/10">
         <div className="min-w-0">
-          <p className="m-0 truncate font-semibold text-slate-800 dark:text-white">{session.title}</p>
+          <p className="m-0 truncate font-semibold text-slate-800 dark:text-white">{formatChatSessionTitle(session.title)}</p>
           <p className="m-0 text-xs text-slate-400 dark:text-white">
             {new Intl.DateTimeFormat('vi-VN', {
               day: '2-digit',
@@ -189,11 +190,11 @@ export function HistoryMessagePanel({
                 <div className={`flex max-w-[80%] flex-col ${isPatient ? 'items-end' : 'items-start'}`}>
                   {/* Cảnh báo khẩn cấp */}
                   {!isPatient && msg.emergency && (
-                    <div className="mb-2 flex items-start gap-2 rounded-xl border-2 border-red-400 bg-red-50 px-3 py-2.5 text-sm text-red-900">
-                      <WarningFilled className="shrink-0 text-red-600 mt-0.5" />
+                    <div className="mb-2 flex items-start gap-2 rounded-xl border-2 border-red-400 bg-red-50 px-3 py-2.5 text-sm text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-100">
+                      <WarningFilled className="shrink-0 text-red-600 mt-0.5 dark:text-red-400" />
                       <span>
                         <strong className="block">Phát hiện dấu hiệu cần cấp cứu!</strong>
-                        Vui lòng gọi <PhoneOutlined /> <strong>115</strong>.
+                        Vui lòng gọi <PhoneOutlined /> <a href="tel:115" className="font-bold text-red-900 underline">115</a>.
                         {matchedGroupsText && (
                           <span className="mt-1 block text-red-800">Dấu hiệu phát hiện: {matchedGroupsText}</span>
                         )}

@@ -6,6 +6,7 @@ export interface KnowledgeArticleSummary {
   title: string
   summary: string
   category: string
+  readingMinutes: number
 }
 
 export interface KnowledgeArticleDetail extends KnowledgeArticleSummary {
@@ -13,6 +14,7 @@ export interface KnowledgeArticleDetail extends KnowledgeArticleSummary {
   sourceName: string
   sourceUrl: string
   sourceCheckedAt: string
+  updatedAt?: string | null
 }
 
 export interface KnowledgeArticlePage {

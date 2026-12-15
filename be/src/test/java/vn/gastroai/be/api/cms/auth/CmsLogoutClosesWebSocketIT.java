@@ -10,6 +10,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import vn.gastroai.be.config.AllowedOrigins;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -66,7 +67,7 @@ class CmsLogoutClosesWebSocketIT {
                 .uri(URI.create("http://localhost:" + port + "/api/v1/cms/auth/login"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(
-                        "{\"email\":\"admin@gastroai.vn\",\"password\":\"1\",\"role\":\"ADMIN\"}"))
+                    "{\"email\":\"admin@gastroai.vn\",\"password\":\"1\"}"))
                 .build();
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -86,7 +87,11 @@ class CmsLogoutClosesWebSocketIT {
 
         WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
         headers.add("Cookie", sessionCookie);
-        headers.add("Origin", allowedOrigin);
+        String origin = AllowedOrigins.parse(allowedOrigin).stream()
+                .filter(o -> !o.contains("*"))
+                .findFirst()
+                .orElseThrow();
+        headers.add("Origin", origin);
 
         return client.execute(new TextWebSocketHandler() {
             @Override

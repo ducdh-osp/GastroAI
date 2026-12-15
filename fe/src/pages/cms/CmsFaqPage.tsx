@@ -2,7 +2,6 @@ import {
   CheckCircleOutlined,
   DeleteOutlined,
   EditOutlined,
-  ExclamationCircleOutlined,
   EyeInvisibleOutlined,
   EyeOutlined,
   PlusOutlined,
@@ -24,7 +23,6 @@ import {
   Radio,
   Select,
   Space,
-  Switch,
   Table,
   Tag,
   Tooltip,
@@ -33,11 +31,10 @@ import {
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   createCmsFaq,
   deleteCmsFaq,
-  listCmsFaqCategories,
   listCmsFaqs,
   setCmsFaqPublished,
   updateCmsFaq,
@@ -45,20 +42,21 @@ import {
   type CmsFaqItem,
 } from '../../api/cmsFaqs'
 import { listArticleTopics } from '../../api/cmsArticleTopics'
-import { listCmsDoctors, type CmsDoctorOption } from '../../api/cmsDoctors'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
 import { MarkdownContent } from '../../components/chat/MarkdownContent'
+import { RichTextEditor } from '../../components/editor/RichTextEditor'
+import { useCmsAuth } from '../../stores/cmsAuthStore'
 
 const { Title, Text, Paragraph } = Typography
 
-type FaqFormValues = CmsFaqFormValues & { reviewConfirmed?: boolean }
+type FaqFormValues = CmsFaqFormValues
 
 interface ReviewFormValues {
   medicalReviewer: string
   reviewConfirmed: boolean
 }
 
-/** Lần duyệt y khoa còn hiệu lực cho nội dung hiện tại (BE xoá medicalReviewedAt khi nội dung đổi). */
+/** Lần đối chiếu nguồn y khoa còn hiệu lực cho nội dung hiện tại (BE xoá medicalReviewedAt khi nội dung đổi). */
 function hasValidReview(item: CmsFaqItem | null | undefined): boolean {
   return Boolean(item?.medicalReviewer?.trim() && item?.medicalReviewedAt)
 }
@@ -75,10 +73,12 @@ const REVIEW_CONFIRM_RULE = {
   validator: (_: unknown, value: boolean) =>
     value
       ? Promise.resolve()
-      : Promise.reject(new Error('Vui lòng xác nhận nội dung đã được bác sĩ kiểm duyệt')),
+      : Promise.reject(new Error('Vui lòng xác nhận đã đối chiếu nội dung với tài liệu y khoa đã công bố')),
 }
 
 export default function CmsFaqPage() {
+  const { user } = useCmsAuth()
+  const canApprove = user?.userType !== 'CONTENT_AUTHOR'
   const [items, setItems] = useState<CmsFaqItem[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
@@ -87,41 +87,13 @@ export default function CmsFaqPage() {
 
   // Bộ lọc
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined)
   const [selectedPublished, setSelectedPublished] = useState<boolean | undefined>(undefined)
+  const loadRequestIdRef = useRef(0)
 
-  // Danh sách chủ đề có sẵn (kết hợp từ article_topics và các category đang có trong FAQ)
+  // Danh sách chủ đề dùng chung từ bảng article_topics (SCR-AD-10, SCR-AD-12)
   const [categoryOptions, setCategoryOptions] = useState<string[]>([])
-  const [doctors, setDoctors] = useState<CmsDoctorOption[]>([])
-
-  const getDoctorSelectOptions = (existingReviewer?: string | null) => {
-    const list = doctors.map((d) => {
-      const val = d.fullName ? `${d.fullName} (${d.email})` : d.displayName
-      return {
-        value: val,
-        label: (
-          <div className="flex items-center justify-between py-0.5">
-            <span className="font-medium text-slate-800 dark:text-white">{d.fullName ?? d.displayName}</span>
-            <span className="text-xs text-slate-400">({d.email})</span>
-          </div>
-        ),
-        searchKey: `${d.fullName ?? ''} ${d.displayName} ${d.email}`.toLowerCase(),
-      }
-    })
-    if (existingReviewer && existingReviewer.trim() && !list.some((o) => o.value === existingReviewer.trim())) {
-      list.unshift({
-        value: existingReviewer.trim(),
-        label: (
-          <div className="flex items-center justify-between py-0.5">
-            <span className="font-medium text-slate-800 dark:text-white">{existingReviewer.trim()}</span>
-            <span className="text-xs text-amber-500">(Bác sĩ đã duyệt trước đó)</span>
-          </div>
-        ),
-        searchKey: existingReviewer.toLowerCase(),
-      })
-    }
-    return list
-  }
 
   // Modal Thêm/Sửa
   const [modalOpen, setModalOpen] = useState(false)
@@ -129,57 +101,63 @@ export default function CmsFaqPage() {
   const [submitting, setSubmitting] = useState(false)
   const [previewTab, setPreviewTab] = useState<'edit' | 'preview'>('edit')
   const [form] = Form.useForm<FaqFormValues>()
-  const answerValue = Form.useWatch('answer', form)
-  const publishedValue = Form.useWatch('published', form)
-  const reviewerValue = Form.useWatch('medicalReviewer', form)
+  const answerValue = Form.useWatch('answer', form) ?? editingItem?.answer ?? ''
+  const questionValue = Form.useWatch('question', form) ?? editingItem?.question ?? ''
 
   // Modal Xem chi tiết
   const [detailItem, setDetailItem] = useState<CmsFaqItem | null>(null)
 
-  // Modal Kiểm duyệt & xuất bản
+  // Modal Đối chiếu nguồn & Duyệt
   const [reviewItem, setReviewItem] = useState<CmsFaqItem | null>(null)
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
   const [togglingId, setTogglingId] = useState<number | null>(null)
   const [reviewForm] = Form.useForm<ReviewFormValues>()
 
-  // Tải danh mục gợi ý
+  // Tải danh mục chủ đề dùng chung từ article_topics
   const loadCategories = useCallback(async () => {
     try {
-      const [faqCats, topics] = await Promise.all([
-        listCmsFaqCategories().catch(() => [] as string[]),
-        listArticleTopics().catch(() => []),
-      ])
-      const combined = Array.from(
-        new Set([...faqCats, ...topics.map((t) => t.name)]),
-      ).filter(Boolean)
-      setCategoryOptions(combined)
+      const topics = await listArticleTopics()
+      setCategoryOptions(Array.from(new Set(topics.map((t) => t.name))).filter(Boolean))
     } catch {
       // ignore
     }
   }, [])
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim())
+    }, search.trim() ? 250 : 0)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
   const loadData = useCallback(async () => {
+    const reqId = ++loadRequestIdRef.current
     setLoading(true)
     try {
       const res = await listCmsFaqs({
-        q: search.trim() || undefined,
+        q: debouncedSearch || undefined,
         category: selectedCategory,
         published: selectedPublished,
         page,
         size: pageSize,
       })
-      setItems(res.items)
-      setTotal(res.total)
+      if (reqId === loadRequestIdRef.current) {
+        setItems(res.items)
+        setTotal(res.total)
+      }
     } catch {
-      message.error('Không thể tải danh sách câu hỏi thường gặp')
+      if (reqId === loadRequestIdRef.current) {
+        message.error('Không thể tải danh sách câu hỏi thường gặp')
+      }
     } finally {
-      setLoading(false)
+      if (reqId === loadRequestIdRef.current) {
+        setLoading(false)
+      }
     }
-  }, [search, selectedCategory, selectedPublished, page, pageSize])
+  }, [debouncedSearch, selectedCategory, selectedPublished, page, pageSize])
 
   useEffect(() => {
     loadCategories()
-    listCmsDoctors().then(setDoctors).catch(() => {})
   }, [loadCategories])
 
   useEffect(() => {
@@ -191,12 +169,10 @@ export default function CmsFaqPage() {
     setPreviewTab('edit')
     form.resetFields()
     form.setFieldsValue({
-      // Mặc định là bản nháp - chỉ công khai sau khi có bác sĩ kiểm duyệt y khoa
+      // Bắt buộc chuyển trạng thái chờ duyệt, không tự động công khai ngay lúc lưu (SCR-AD-10)
       published: false,
       sortOrder: undefined,
-      medicalReviewer: undefined,
-      reviewConfirmed: false,
-      category: categoryOptions[0] || 'Trào ngược dạ dày thực quản',
+      category: categoryOptions[0],
     })
     setModalOpen(true)
   }
@@ -211,26 +187,8 @@ export default function CmsFaqPage() {
       category: item.category,
       sortOrder: item.sortOrder,
       published: item.published,
-      // Không tự điền reviewer cũ: chỉ nhập khi bác sĩ thực sự duyệt lại nội dung lần này
-      medicalReviewer: undefined,
-      reviewConfirmed: false,
     })
     setModalOpen(true)
-  }
-
-  function handleInsertFormatting(prefix: string, suffix: string = prefix, placeholder: string = 'chữ in đậm') {
-    const textarea = document.getElementById('faq-answer-textarea') as HTMLTextAreaElement | null
-    if (!textarea) return
-    const start = textarea.selectionStart || 0
-    const end = textarea.selectionEnd || 0
-    const value = form.getFieldValue('answer') || ''
-    const selected = value.substring(start, end) || placeholder
-    const nextValue = value.substring(0, start) + prefix + selected + suffix + value.substring(end)
-    form.setFieldsValue({ answer: nextValue })
-    setTimeout(() => {
-      textarea.focus()
-      textarea.setSelectionRange(start + prefix.length, start + prefix.length + selected.length)
-    }, 0)
   }
 
   async function handleFormSubmit(values: FaqFormValues) {
@@ -240,22 +198,23 @@ export default function CmsFaqPage() {
       answer: values.answer,
       category: Array.isArray(values.category) ? values.category[0] : values.category,
       sortOrder: values.sortOrder,
-      published: Boolean(values.published),
-      medicalReviewer: values.medicalReviewer?.trim() || undefined,
+      // FAQ mới luôn ở trạng thái Chờ duyệt; khi sửa câu đã duyệt, BE tự chuyển về Chờ duyệt nếu nội dung đổi
+      published: editingItem ? editingItem.published : false,
+      medicalReviewer: undefined,
     }
     try {
       if (editingItem) {
         const saved = await updateCmsFaq(editingItem.id, { ...payload, version: editingItem.version })
-        if (payload.published && !saved.published) {
+        if (editingItem.published && !saved.published) {
           message.warning(
-            'Nội dung y khoa đã thay đổi nhưng chưa được kiểm duyệt lại - câu hỏi đã tự động chuyển về Bản nháp.',
+            'Nội dung câu hỏi đã thay đổi và tự động chuyển về trạng thái Chờ duyệt để đối chiếu nguồn lại trước khi hiển thị.',
           )
         } else {
           message.success('Cập nhật câu hỏi thành công')
         }
       } else {
         await createCmsFaq(payload)
-        message.success(payload.published ? 'Đã thêm và xuất bản câu hỏi' : 'Đã lưu câu hỏi dưới dạng bản nháp')
+        message.success('Đã lưu câu hỏi sang trạng thái Chờ duyệt')
       }
       setModalOpen(false)
       loadData()
@@ -303,6 +262,13 @@ export default function CmsFaqPage() {
 
   function handleOpenReview(item: CmsFaqItem) {
     reviewForm.resetFields()
+    const defaultReviewer = user?.fullName
+      ? `${user.fullName} (${user.email})`
+      : user?.email || ''
+    reviewForm.setFieldsValue({
+      medicalReviewer: defaultReviewer,
+      reviewConfirmed: false,
+    })
     setReviewItem(item)
   }
 
@@ -315,12 +281,12 @@ export default function CmsFaqPage() {
         medicalReviewer: values.medicalReviewer.trim(),
         version: reviewItem.version,
       })
-      message.success('Đã kiểm duyệt và xuất bản câu hỏi')
+      message.success('Đã đối chiếu nguồn và duyệt câu hỏi')
       setItems((prev) => prev.map((f) => (f.id === reviewItem.id ? saved : f)))
       setReviewItem(null)
       loadData()
     } catch (err) {
-      message.error(extractError(err, 'Không thể xuất bản câu hỏi'))
+      message.error(extractError(err, 'Không thể duyệt câu hỏi'))
       if ((err as { response?: { status?: number } })?.response?.status === 409) {
         setReviewItem(null)
         loadData()
@@ -342,6 +308,9 @@ export default function CmsFaqPage() {
   }
 
   function renderPublishAction(record: CmsFaqItem) {
+    if (!canApprove) {
+      return null
+    }
     if (record.published) {
       return (
         <Popconfirm
@@ -360,22 +329,22 @@ export default function CmsFaqPage() {
     if (hasValidReview(record)) {
       return (
         <Popconfirm
-          title="Xuất bản câu hỏi này?"
-          description={`Nội dung hiện tại đã được ${record.medicalReviewer} kiểm duyệt lúc ${dayjs(record.medicalReviewedAt).format('DD/MM/YYYY HH:mm')}.`}
-          okText="Xuất bản"
+          title="Hiển thị lại câu hỏi này?"
+          description={`Nội dung hiện tại đã được ${record.medicalReviewer} đối chiếu nguồn lúc ${dayjs(record.medicalReviewedAt).format('DD/MM/YYYY HH:mm')}.`}
+          okText="Hiển thị"
           cancelText="Hủy"
           onConfirm={() => handlePublishWithExistingReview(record)}
         >
           <Button size="small" type="primary" ghost icon={<CheckCircleOutlined />} loading={togglingId === record.id} className="whitespace-nowrap shrink-0">
-            Xuất bản
+            Hiển thị lại
           </Button>
         </Popconfirm>
       )
     }
     return (
-      <Tooltip title="Nội dung chưa được bác sĩ kiểm duyệt - cần duyệt trước khi xuất bản">
-        <Button size="small" icon={<SafetyCertificateOutlined />} onClick={() => handleOpenReview(record)} className="whitespace-nowrap shrink-0">
-          Duyệt & xuất bản
+      <Tooltip title="Biên tập chuyên môn y khoa đối chiếu nguồn y khoa công bố trước khi công khai">
+        <Button size="small" type="primary" ghost icon={<SafetyCertificateOutlined />} onClick={() => handleOpenReview(record)} className="whitespace-nowrap shrink-0">
+          Duyệt
         </Button>
       </Tooltip>
     )
@@ -419,23 +388,25 @@ export default function CmsFaqPage() {
       ),
     },
     {
-      title: 'Xuất bản & Kiểm duyệt',
+      title: 'Trạng thái & Duyệt nguồn',
       key: 'published',
       width: 280,
       render: (_, record) => (
         <div className="space-y-1.5 py-0.5">
           <div className="flex items-center gap-2 flex-wrap">
             {record.published ? (
-              <Tag color="green" className="m-0 shrink-0">Đang xuất bản</Tag>
+              <Tag color="green" className="m-0 shrink-0">Đã duyệt</Tag>
+            ) : hasValidReview(record) ? (
+              <Tag color="default" className="m-0 shrink-0">Đang ẩn</Tag>
             ) : (
-              <Tag color="orange" className="m-0 shrink-0">Bản nháp</Tag>
+              <Tag color="orange" className="m-0 shrink-0">Chờ duyệt</Tag>
             )}
             {renderPublishAction(record)}
           </div>
           <div className="text-xs text-slate-400 dark:text-slate-300">
             {hasValidReview(record)
-              ? `Duyệt: ${record.medicalReviewer}`
-              : 'Chưa kiểm duyệt y khoa'}
+              ? `Đối chiếu: ${record.medicalReviewer}`
+              : 'Chờ biên tập chuyên môn đối chiếu nguồn'}
           </div>
         </div>
       ),
@@ -456,45 +427,53 @@ export default function CmsFaqPage() {
       key: 'actions',
       width: 110,
       align: 'center',
-      render: (_, record) => (
-        <Space size="small">
-          <Button
-            type="text"
-            size="small"
-            icon={<EyeOutlined />}
-            title="Xem chi tiết"
-            onClick={() => setDetailItem(record)}
-          />
-          <Button
-            type="text"
-            size="small"
-            icon={<EditOutlined />}
-            className="text-blue-600 hover:text-blue-700"
-            onClick={() => handleOpenEdit(record)}
-          />
-          <Popconfirm
-            title="Xóa câu hỏi này?"
-            description="Câu hỏi sẽ bị xóa vĩnh viễn khỏi hệ thống."
-            okText="Xóa"
-            cancelText="Hủy"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => handleDelete(record)}
-          >
+      render: (_, record) => {
+        const lockedForAuthor = !canApprove && record.published
+        return (
+          <Space size="small">
             <Button
               type="text"
               size="small"
-              danger
-              icon={<DeleteOutlined />}
+              icon={<EyeOutlined />}
+              title="Xem chi tiết"
+              onClick={() => setDetailItem(record)}
             />
-          </Popconfirm>
-        </Space>
-      ),
+            <Button
+              type="text"
+              size="small"
+              icon={<EditOutlined />}
+              className="text-blue-600 hover:text-blue-700"
+              disabled={lockedForAuthor}
+              title={lockedForAuthor ? 'Cộng tác viên không thể sửa FAQ đã xuất bản' : 'Chỉnh sửa'}
+              onClick={() => handleOpenEdit(record)}
+            />
+            <Popconfirm
+              title="Xóa câu hỏi này?"
+              description="Câu hỏi sẽ bị xóa vĩnh viễn khỏi hệ thống."
+              okText="Xóa"
+              cancelText="Hủy"
+              okButtonProps={{ danger: true }}
+              disabled={lockedForAuthor}
+              onConfirm={() => handleDelete(record)}
+            >
+              <Button
+                type="text"
+                size="small"
+                danger
+                disabled={lockedForAuthor}
+                title={lockedForAuthor ? 'Cộng tác viên không thể xóa FAQ đã xuất bản' : 'Xóa'}
+                icon={<DeleteOutlined />}
+              />
+            </Popconfirm>
+          </Space>
+        )
+      },
     },
   ]
 
   return (
     <CmsAppShell>
-      <div className="mx-auto max-w-7xl space-y-6">
+      <div className="flex w-full flex-col gap-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
@@ -503,7 +482,7 @@ export default function CmsFaqPage() {
             Câu hỏi thường gặp (FAQ)
           </Title>
           <Text type="secondary">
-            Quản lý ngân hàng câu hỏi y khoa & giải đáp nhanh cho bệnh nhân tiêu hóa (UC0062)
+            Soạn thảo và đối chiếu nguồn y khoa công bố cho ngân hàng câu hỏi thường gặp hiển thị tới bệnh nhân
           </Text>
         </div>
         <Button
@@ -512,25 +491,31 @@ export default function CmsFaqPage() {
           className="bg-teal-600 hover:bg-teal-700"
           onClick={handleOpenCreate}
         >
-          Thêm câu hỏi mới
+          Thêm câu hỏi
         </Button>
       </div>
 
       {/* Filter bar */}
-      <Card bodyStyle={{ padding: 16 }}>
+      <Card styles={{ body: { padding: 16 } }}>
         <div className="flex flex-wrap items-center gap-3">
           <Input
             placeholder="Tìm kiếm theo câu hỏi hoặc câu trả lời..."
             prefix={<SearchOutlined className="text-slate-400 dark:text-white" />}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setPage(0)
+              setSearch(e.target.value)
+            }}
             allowClear
             className="w-72"
           />
           <Select
             placeholder="Chủ đề / Danh mục"
             value={selectedCategory}
-            onChange={setSelectedCategory}
+            onChange={(value) => {
+              setPage(0)
+              setSelectedCategory(value)
+            }}
             allowClear
             className="w-56"
             options={[
@@ -541,19 +526,23 @@ export default function CmsFaqPage() {
           <Select
             placeholder="Trạng thái"
             value={selectedPublished}
-            onChange={setSelectedPublished}
+            onChange={(value) => {
+              setPage(0)
+              setSelectedPublished(value)
+            }}
             allowClear
-            className="w-40"
+            className="w-44"
             options={[
               { label: 'Tất cả trạng thái', value: undefined as unknown as boolean },
-              { label: 'Đã xuất bản', value: true },
-              { label: 'Bản nháp / Ẩn', value: false },
+              { label: 'Đã duyệt', value: true },
+              { label: 'Chờ duyệt / Đang ẩn', value: false },
             ]}
           />
           {(search || selectedCategory !== undefined || selectedPublished !== undefined) && (
             <Button
               type="link"
               onClick={() => {
+                setPage(0)
                 setSearch('')
                 setSelectedCategory(undefined)
                 setSelectedPublished(undefined)
@@ -566,7 +555,7 @@ export default function CmsFaqPage() {
       </Card>
 
       {/* Table */}
-      <Card bodyStyle={{ padding: 0 }}>
+      <Card styles={{ body: { padding: 0 } }}>
         <Table
           rowKey="id"
           columns={columns}
@@ -605,13 +594,15 @@ export default function CmsFaqPage() {
         onCancel={() => setModalOpen(false)}
         footer={null}
         width={720}
-        destroyOnClose
+        centered
+        destroyOnHidden
+        styles={{ body: { maxHeight: '74vh', overflowY: 'auto', paddingRight: 4 } }}
       >
         <Form
           form={form}
           layout="vertical"
           onFinish={handleFormSubmit}
-          className="mt-4"
+          className="mt-4!"
         >
           <Form.Item
             label="Câu hỏi"
@@ -634,12 +625,12 @@ export default function CmsFaqPage() {
               label="Chủ đề / Danh mục"
               name="category"
               className="sm:col-span-3"
-              rules={[{ required: true, message: 'Vui lòng chọn hoặc nhập chủ đề' }]}
+              rules={[{ required: true, message: 'Vui lòng chọn chủ đề' }]}
             >
               <Select
-                placeholder="Chọn hoặc nhập chủ đề mới"
-                mode="tags"
-                maxCount={1}
+                showSearch
+                optionFilterProp="label"
+                placeholder="Chọn chủ đề"
                 options={categoryOptions.map((c) => ({ label: c, value: c }))}
               />
             </Form.Item>
@@ -654,120 +645,21 @@ export default function CmsFaqPage() {
             </Form.Item>
           </div>
 
-          {/* Khối Kiểm duyệt y khoa & Xuất bản được cân đối, rõ ràng */}
-          <div className="mb-5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/60">
-            {/* Header: Tiêu đề + Huy hiệu trạng thái kiểm duyệt hiện tại */}
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 pb-2.5 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <SafetyCertificateOutlined className="text-teal-600 dark:text-teal-400 text-base" />
-                <span className="font-semibold text-slate-800 dark:text-slate-200 text-sm">
-                  Kiểm duyệt y khoa & Xuất bản
-                </span>
-              </div>
-              <div>
-                {editingItem ? (
-                  hasValidReview(editingItem) ? (
-                    <Tag color="success" icon={<CheckCircleOutlined />} className="m-0 text-xs py-0.5 px-2">
-                      Đã duyệt: {editingItem.medicalReviewer} ({dayjs(editingItem.medicalReviewedAt).format('DD/MM/YYYY HH:mm')})
-                    </Tag>
-                  ) : (
-                    <Tag color="warning" icon={<ExclamationCircleOutlined />} className="m-0 text-xs py-0.5 px-2">
-                      Chưa có duyệt / Đã hết hiệu lực
-                    </Tag>
-                  )
-                ) : (
-                  <Tag color="default" className="m-0 text-xs py-0.5 px-2">
-                    Bản nháp mới
-                  </Tag>
-                )}
-              </div>
-            </div>
-
-            {/* Chú thích quy định kiểm duyệt ngắn gọn */}
-            <p className="mb-3 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              {editingItem
-                ? 'Lưu ý: Nếu chỉnh sửa nội dung câu hỏi hoặc câu trả lời, lần kiểm duyệt trước sẽ hết hiệu lực. Cần chọn bác sĩ kiểm duyệt lại để xuất bản công khai.'
-                : 'Lưu ý: FAQ mới mặc định lưu bản nháp. Để xuất bản công khai cho bệnh nhân, bắt buộc phải có bác sĩ kiểm duyệt độc lập.'}
-            </p>
-
-            {/* Bố cục 2 cột cân xứng: Trạng thái (Trái) & Bác sĩ kiểm duyệt (Phải) */}
-            {(() => {
-              const reviewerRequired = Boolean(publishedValue) && !hasValidReview(editingItem)
-              const hasReviewer = Boolean(reviewerValue?.trim())
-              return (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-                    <div className="sm:col-span-4">
-                      <Form.Item
-                        label={<span className="font-medium text-slate-700 dark:text-slate-300">Trạng thái</span>}
-                        name="published"
-                        valuePropName="checked"
-                        className="!mb-0"
-                      >
-                        <Switch
-                          checkedChildren="Công khai"
-                          unCheckedChildren="Bản nháp"
-                        />
-                      </Form.Item>
-                      <div className="mt-1 text-xs text-slate-400">
-                        {publishedValue ? 'Hiển thị cho bệnh nhân' : 'Chỉ lưu nội bộ'}
-                      </div>
-                    </div>
-
-                    <div className="sm:col-span-8">
-                      <Form.Item
-                        name="medicalReviewer"
-                        label={
-                          <span className="font-medium text-slate-700 dark:text-slate-300">
-                            Bác sĩ kiểm duyệt y khoa {reviewerRequired && <span className="text-red-500">*</span>}
-                          </span>
-                        }
-                        className="!mb-0"
-                        rules={[
-                          {
-                            required: reviewerRequired,
-                            whitespace: true,
-                            message: 'Vui lòng chọn bác sĩ kiểm duyệt trước khi công khai FAQ',
-                          },
-                          { max: 200, message: 'Tối đa 200 ký tự' },
-                        ]}
-                      >
-                        <Select
-                          showSearch
-                          allowClear
-                          placeholder="Tìm kiếm và chọn bác sĩ..."
-                          options={getDoctorSelectOptions(editingItem?.medicalReviewer)}
-                          filterOption={(input, option) =>
-                            Boolean((option as { searchKey?: string })?.searchKey?.includes(input.toLowerCase().trim()))
-                          }
-                          notFoundContent="Không tìm thấy bác sĩ phù hợp"
-                        />
-                      </Form.Item>
-                      <div className="mt-1 text-xs text-slate-400">
-                        {editingItem
-                          ? 'Chỉ chọn nếu bác sĩ đã xác nhận nội dung này'
-                          : 'Bác sĩ kiểm duyệt phải độc lập với người soạn'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {hasReviewer && (
-                    <div className="mt-3 pt-3 border-t border-slate-200/60 dark:border-slate-800">
-                      <Form.Item name="reviewConfirmed" valuePropName="checked" rules={[REVIEW_CONFIRM_RULE]} className="!mb-0">
-                        <Checkbox className="text-xs text-slate-700 dark:text-slate-300">
-                          Tôi xác nhận bác sĩ trên đã kiểm duyệt y khoa đúng nội dung câu hỏi & câu trả lời này
-                        </Checkbox>
-                      </Form.Item>
-                    </div>
-                  )}
-                </>
-              )
-            })()}
-          </div>
+          <Alert
+            type="info"
+            showIcon
+            className="mb-5!"
+            title="Quy trình duyệt nội dung FAQ"
+            description={
+              editingItem
+                ? 'Khi chỉnh sửa nội dung câu hỏi hoặc câu trả lời, câu hỏi sẽ tự động quay về trạng thái Chờ duyệt. Biên tập chuyên môn y khoa cần đối chiếu với tài liệu y khoa đã công bố và bấm Duyệt riêng trước khi hiển thị cho bệnh nhân.'
+                : 'FAQ mới sau khi soạn sẽ được lưu ở trạng thái Chờ duyệt, không tự động công khai ngay. Biên tập chuyên môn y khoa cần đối chiếu với tài liệu y khoa đã công bố và bấm Duyệt riêng ở danh sách.'
+            }
+          />
 
           <div className="mb-2 flex items-center justify-between">
             <span className="font-semibold text-slate-700 dark:text-white text-sm">
-              Câu trả lời y khoa (Định dạng in đậm với **chữ**):
+              Câu trả lời y khoa <span className="text-red-500">*</span>
             </span>
             <Radio.Group
               size="small"
@@ -775,68 +667,35 @@ export default function CmsFaqPage() {
               onChange={(e) => setPreviewTab(e.target.value)}
             >
               <Radio.Button value="edit">Soạn thảo</Radio.Button>
-              <Radio.Button value="preview">Xem toàn màn</Radio.Button>
+              <Radio.Button value="preview">Xem hiển thị</Radio.Button>
             </Radio.Group>
           </div>
 
-          {previewTab === 'edit' ? (
-            <div>
-              {/* Thanh công cụ định dạng in đậm / gạch đầu dòng */}
-              <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs">
-                <Button
-                  size="small"
-                  type="default"
-                  onClick={() => handleInsertFormatting('**', '**', 'từ cần in đậm')}
-                  className="font-bold px-2.5 h-6 text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700"
-                  title="In đậm từ được chọn"
-                >
-                  <span className="font-black text-sm mr-1">B</span> In đậm
-                </Button>
-                <Button
-                  size="small"
-                  type="default"
-                  onClick={() => handleInsertFormatting('- ', '', 'Mục danh sách')}
-                  className="px-2.5 h-6 text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700"
-                  title="Thêm gạch đầu dòng"
-                >
-                  • Danh sách
-                </Button>
-                <span className="text-slate-400 dark:text-slate-500 text-[11px]">
-                  (Bôi đen từ rồi bấm <b>B In đậm</b> hoặc gõ <b>**từ cần in đậm**</b>)
-                </span>
-              </div>
+          <div className={previewTab === 'edit' ? 'mb-4' : 'hidden'}>
+            <Form.Item
+              name="answer"
+              className="!mb-0"
+              rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập câu trả lời' }]}
+            >
+              <RichTextEditor
+                id="faq-answer-editor"
+                minHeight={180}
+                placeholder="Nhập nội dung câu trả lời y khoa (dùng thanh công cụ phía trên để in đậm, in nghiêng hoặc tạo danh sách)..."
+              />
+            </Form.Item>
+          </div>
 
-              <Form.Item
-                name="answer"
-                className="!mb-2"
-                rules={[{ required: true, message: 'Vui lòng nhập câu trả lời' }]}
-              >
-                <Input.TextArea
-                  id="faq-answer-textarea"
-                  rows={6}
-                  placeholder="Nhập nội dung câu trả lời. Bạn có thể dùng Markdown như gạch đầu dòng (-), in đậm (**chữ đậm**)..."
-                />
-              </Form.Item>
-
-              {/* Khung hiển thị thực tế: chữ trong ** tự động in đậm trực quan */}
-              <div className="mb-4 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/50">
-                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-400 mb-1 flex items-center gap-1.5">
-                  <EyeOutlined className="text-teal-600 dark:text-teal-400" />
-                  <span>Hiển thị thực tế cho bệnh nhân (các từ trong ** được in đậm hoàn toàn):</span>
+          {previewTab === 'preview' && (
+            <div className="mb-6 max-h-[340px] min-h-[220px] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-neutral-700 dark:bg-neutral-900/70">
+              {questionValue.trim() && (
+                <div className="mb-3 border-b border-slate-200 pb-2 text-sm font-semibold text-slate-800 dark:border-neutral-700 dark:text-white">
+                  {questionValue}
                 </div>
-                <div className="text-xs text-slate-700 dark:text-slate-200 max-h-40 overflow-y-auto pr-1">
-                  {answerValue ? (
-                    <MarkdownContent content={answerValue} />
-                  ) : (
-                    <span className="text-slate-400 italic">Chưa có nội dung</span>
-                  )}
+              )}
+              {(form.getFieldValue('answer') ?? answerValue)?.trim() ? (
+                <div className="text-sm leading-relaxed text-slate-700 dark:text-slate-100">
+                  <MarkdownContent content={(form.getFieldValue('answer') ?? answerValue) as string} />
                 </div>
-              </div>
-            </div>
-          ) : (
-            <div className="mb-6 min-h-[180px] max-h-[300px] overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-900/60">
-              {answerValue ? (
-                <MarkdownContent content={answerValue} />
               ) : (
                 <Text type="secondary">Chưa có nội dung xem trước</Text>
               )}
@@ -895,9 +754,11 @@ export default function CmsFaqPage() {
               <div className="mt-1 flex items-center gap-2">
                 <Tag color="cyan">{detailItem.category}</Tag>
                 {detailItem.published ? (
-                  <Tag color="green">Đang xuất bản</Tag>
+                  <Tag color="green">Đã duyệt</Tag>
+                ) : hasValidReview(detailItem) ? (
+                  <Tag color="default">Đang ẩn</Tag>
                 ) : (
-                  <Tag color="orange">Bản nháp</Tag>
+                  <Tag color="orange">Chờ duyệt</Tag>
                 )}
                 <Tag color="blue">STT: {detailItem.sortOrder}</Tag>
               </div>
@@ -905,7 +766,7 @@ export default function CmsFaqPage() {
 
             <div>
               <Text type="secondary" className="text-xs uppercase font-medium">
-                Kiểm duyệt y khoa
+                Đối chiếu nguồn y khoa
               </Text>
               <div className="mt-1 text-sm">
                 {hasValidReview(detailItem) ? (
@@ -914,7 +775,7 @@ export default function CmsFaqPage() {
                     {detailItem.medicalReviewer} — {dayjs(detailItem.medicalReviewedAt).format('DD/MM/YYYY HH:mm')}
                   </span>
                 ) : (
-                  <span className="text-orange-600">Chưa được kiểm duyệt cho nội dung hiện tại</span>
+                  <span className="text-orange-600">Chờ biên tập chuyên môn y khoa đối chiếu nguồn cho nội dung hiện tại</span>
                 )}
               </div>
             </div>
@@ -932,12 +793,12 @@ export default function CmsFaqPage() {
               <Text type="secondary" className="text-xs uppercase font-medium">
                 Câu trả lời
               </Text>
-              <div className="mt-2 rounded-lg border border-slate-100 bg-slate-50 p-4">
+              <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-neutral-700 dark:bg-neutral-900/60">
                 <MarkdownContent content={detailItem.answer} />
               </div>
             </div>
 
-            <div className="text-xs text-slate-400 dark:text-white pt-2 border-t border-slate-100 flex justify-between">
+            <div className="text-xs text-slate-400 dark:text-white pt-2 border-t border-slate-100 dark:border-white/10 flex justify-between">
               <span>Mã câu hỏi: #{detailItem.id}</span>
               <span>Cập nhật: {dayjs(detailItem.updatedAt).format('DD/MM/YYYY HH:mm')}</span>
             </div>
@@ -945,28 +806,28 @@ export default function CmsFaqPage() {
         )}
       </Modal>
 
-      {/* Modal Kiểm duyệt & xuất bản */}
+      {/* Modal Đối chiếu nguồn & Duyệt */}
       <Modal
         title={
           <div className="flex items-center gap-2 text-teal-700">
             <SafetyCertificateOutlined />
-            <span>Kiểm duyệt y khoa & xuất bản</span>
+            <span>Đối chiếu nguồn y khoa & Duyệt FAQ</span>
           </div>
         }
         open={Boolean(reviewItem)}
         onCancel={() => setReviewItem(null)}
         footer={null}
         width={640}
-        destroyOnClose
+        destroyOnHidden
       >
         {reviewItem && (
-          <Form form={reviewForm} layout="vertical" onFinish={handleReviewSubmit} className="mt-2">
+          <Form form={reviewForm} layout="vertical" onFinish={handleReviewSubmit} className="mt-2!">
             <Alert
               type="warning"
               showIcon
-              className="mb-4"
-              message="Nội dung này sẽ hiển thị cho bệnh nhân"
-              description="Chỉ xuất bản khi bác sĩ độc lập đã đọc và xác nhận tính chính xác y khoa của câu trả lời bên dưới."
+              className="mb-4!"
+              title="Nội dung này sẽ hiển thị cho bệnh nhân"
+              description="Chỉ duyệt khi Biên tập chuyên môn y khoa đã đối chiếu câu trả lời với tài liệu y khoa đã công bố (phác đồ, hướng dẫn điều trị chính thức). Nội dung này không phải thẩm định của bác sĩ hành nghề."
             />
             <Paragraph className="!mb-2 font-semibold text-slate-800 dark:text-white">{reviewItem.question}</Paragraph>
             <div className="mb-4 max-h-[260px] overflow-y-auto rounded-lg border border-slate-200/80 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/60">
@@ -975,25 +836,17 @@ export default function CmsFaqPage() {
 
             <Form.Item
               name="medicalReviewer"
-              label="Bác sĩ kiểm duyệt y khoa"
+              label="Người đối chiếu (Tài khoản CMS đang đăng nhập)"
               rules={[
-                { required: true, whitespace: true, message: 'Vui lòng chọn bác sĩ kiểm duyệt' },
+                { required: true, whitespace: true, message: 'Vui lòng nhập tên người đối chiếu nguồn' },
                 { max: 200, message: 'Tối đa 200 ký tự' },
               ]}
             >
-              <Select
-                showSearch
-                placeholder="Tìm kiếm và chọn bác sĩ kiểm duyệt..."
-                options={getDoctorSelectOptions(reviewItem?.medicalReviewer)}
-                filterOption={(input, option) =>
-                  Boolean((option as { searchKey?: string })?.searchKey?.includes(input.toLowerCase().trim()))
-                }
-                notFoundContent="Không tìm thấy bác sĩ phù hợp"
-              />
+              <Input disabled maxLength={200} />
             </Form.Item>
 
             <Form.Item name="reviewConfirmed" valuePropName="checked" rules={[REVIEW_CONFIRM_RULE]}>
-              <Checkbox>Tôi xác nhận bác sĩ trên đã kiểm duyệt y khoa đúng nội dung này</Checkbox>
+              <Checkbox>Tôi xác nhận đã đối chiếu nội dung này với tài liệu y khoa đã công bố</Checkbox>
             </Form.Item>
 
             <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -1004,7 +857,7 @@ export default function CmsFaqPage() {
                 loading={reviewSubmitting}
                 className="bg-teal-600 hover:bg-teal-700"
               >
-                Duyệt & xuất bản
+                Duyệt
               </Button>
             </div>
           </Form>

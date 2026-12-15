@@ -40,7 +40,7 @@ export function BristolLogModal({ open, log, saving, onCancel, onSubmit }: Brist
       onSubmit({
         loggedAt: values.loggedAt.toISOString(),
         bristolType: values.bristolType,
-        notes: values.notes || null,
+        notes: values.notes?.trim() || null,
       })
     })
   }

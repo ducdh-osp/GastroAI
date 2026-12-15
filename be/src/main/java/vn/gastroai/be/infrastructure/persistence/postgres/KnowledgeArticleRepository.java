@@ -13,7 +13,14 @@ public interface KnowledgeArticleRepository extends JpaRepository<KnowledgeArtic
 
     List<KnowledgeArticle> findByPublishedTrueOrderBySortOrderAscTitleAsc();
 
-    @Query("SELECT DISTINCT a.category FROM KnowledgeArticle a WHERE a.published = true ORDER BY a.category")
+    @Query("""
+            SELECT a.category
+            FROM KnowledgeArticle a
+            LEFT JOIN ArticleTopic t ON LOWER(t.name) = LOWER(a.category)
+            WHERE a.published = true
+            GROUP BY a.category, t.sortOrder
+            ORDER BY COALESCE(t.sortOrder, 999999) ASC, a.category ASC
+            """)
     List<String> findPublishedCategories();
 
     Optional<KnowledgeArticle> findBySlugAndPublishedTrue(String slug);

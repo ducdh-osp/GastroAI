@@ -27,6 +27,8 @@ import java.util.Optional;
 import org.springframework.http.MediaType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import vn.gastroai.be.application.audit.AuditLogService;
+import vn.gastroai.be.domain.audit.AuditAction;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -46,6 +48,16 @@ class DocumentUploadControllerTest {
         private DocumentStatusService documentStatusService;
 
         @MockitoBean
+        private AuditLogService auditLogService;
+
+        @MockitoBean
+        private vn.gastroai.be.application.document.DocumentReviewService documentReviewService;
+
+        
+        @MockitoBean
+        private vn.gastroai.be.application.document.DocumentContentSearchService documentContentSearchService;
+
+        @MockitoBean
         private JwtService jwtService;
 
         @MockitoBean
@@ -58,7 +70,7 @@ class DocumentUploadControllerTest {
         @WithMockUser(roles = "ADMIN")
         void uploadResponseIncludesInitialStatusAndStage() throws Exception {
                 when(documentUploadService.upload(any(), any(), any()))
-                                .thenReturn(document(DocumentStatus.PENDING, DocumentProcessingStage.PENDING));
+                                .thenReturn(document(DocumentProcessingStage.PENDING));
                 MockMultipartFile file = new MockMultipartFile(
                                 "file", "ibs.pdf", "application/pdf", new byte[] { 1 });
 
@@ -72,7 +84,7 @@ class DocumentUploadControllerTest {
         @Test
         @WithMockUser(roles = "ADMIN")
         void getStatusReturnsLifecycleStageAndErrorDetails() throws Exception {
-                Document document = document(DocumentStatus.ERROR, DocumentProcessingStage.ERROR);
+                Document document = document(DocumentProcessingStage.ERROR);
                 document.setErrorMessage("Embedding failed");
                 when(documentStatusService.findDocument(42L)).thenReturn(Optional.of(document));
 
@@ -86,11 +98,11 @@ class DocumentUploadControllerTest {
         }
 
         @Test
-        @WithMockUser(roles = "DOCTOR")
-        void doctorsCanReadDocumentStatus() throws Exception {
+        @WithMockUser(roles = "CONTENT_EDITOR")
+        void contentEditorsCanReadDocumentStatus() throws Exception {
                 when(documentStatusService.findDocument(42L))
                                 .thenReturn(Optional.of(
-                                                document(DocumentStatus.PROCESSING, DocumentProcessingStage.CHUNKING)));
+                                                document(DocumentProcessingStage.CHUNKING)));
 
                 mockMvc.perform(get("/api/v1/documents/42"))
                                 .andExpect(status().isOk())
@@ -121,8 +133,8 @@ class DocumentUploadControllerTest {
                                 42L, "IBS guide", "/path", "https://example.com",
                                 DocumentStatus.DONE, DocumentProcessingStage.DONE,
                                 null, 10L, java.time.Instant.now(), java.time.Instant.now(),
-                                1, 1, 1, false);
-                when(documentStatusService.list(null, null, 0, 15))
+                                true, false, false, true);
+                when(documentStatusService.list(null, null, null, null, 0, 15))
                                 .thenReturn(new DocumentPageResponse(java.util.List.of(docSummary), 1, 0, 15,
                                                 new DocumentStats(1, 1, 0, 0)));
 
@@ -130,19 +142,22 @@ class DocumentUploadControllerTest {
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.total").value(1))
                                 .andExpect(jsonPath("$.items[0].id").value(42))
-                                .andExpect(jsonPath("$.items[0].chunkCount").value(10));
+                                .andExpect(jsonPath("$.items[0].chunkCount").value(10))
+                                .andExpect(jsonPath("$.items[0].inUse").value(true))
+                                .andExpect(jsonPath("$.items[0].replacing").value(false));
         }
 
         @Test
-        @WithMockUser(roles = "DOCTOR")
+        @WithMockUser(roles = "CONTENT_EDITOR")
         void retryDelegatesToStatusService() throws Exception {
-                Document retried = document(DocumentStatus.PENDING, DocumentProcessingStage.PENDING);
+                Document retried = document(DocumentProcessingStage.PENDING);
                 when(documentStatusService.retry(42L)).thenReturn(retried);
 
                 mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                                 .post("/api/v1/documents/42/retry"))
                                 .andExpect(status().isAccepted())
                                 .andExpect(jsonPath("$.status").value("PENDING"));
+                verify(auditLogService).record(AuditAction.DOCUMENT_RETRY, "DOCUMENT", 42L, null);
         }
 
         @Test
@@ -169,46 +184,94 @@ class DocumentUploadControllerTest {
                                 .andExpect(status().isOk());
         }
 
-        private Document document(DocumentStatus status, DocumentProcessingStage stage) {
+         @Test
+        @WithMockUser(roles = "CONTENT_EDITOR")
+        void contentEditorCanListMatchingChunksOfADocument() throws Exception {
+                when(documentContentSearchService.searchInDocument(42L, "da day")).thenReturn(
+                                java.util.List.of(new DocumentReviewResponse.Chunk(3, "Viêm dạ dày")));
+
+                mockMvc.perform(get("/api/v1/documents/42/search").param("q", "da day"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$[0].chunkIndex").value(3))
+                                .andExpect(jsonPath("$[0].content").value("Viêm dạ dày"));
+        }
+        
+        // Chỉ đặt bước xử lý - trạng thái (status) trong response suy ra từ bước này.
+        private Document document(DocumentProcessingStage stage) {
                 Document document = new Document();
                 document.setId(42L);
                 document.setTitle("IBS guide");
-                document.setStatus(status);
                 document.setProcessingStage(stage);
                 return document;
         }
 
         @Test
         @WithMockUser(roles = "ADMIN")
-        void uploadVersionAcceptedForAdmin() throws Exception {
-                when(documentUploadService.uploadNewVersion(eq(42L), any()))
-                                .thenReturn(document(DocumentStatus.PENDING, DocumentProcessingStage.PENDING));
+        void uploadReplacementAcceptedForAdmin() throws Exception {
+                when(documentUploadService.uploadReplacement(eq(42L), any()))
+                                .thenReturn(document(DocumentProcessingStage.PENDING));
                 MockMultipartFile file = new MockMultipartFile(
                                 "file", "ibs-v2.pdf", "application/pdf", new byte[] { 1 });
 
-                mockMvc.perform(multipart("/api/v1/documents/42/versions").file(file))
+                mockMvc.perform(multipart("/api/v1/documents/42/replacement").file(file))
                                 .andExpect(status().isAccepted())
                                 .andExpect(jsonPath("$.documentId").value(42))
                                 .andExpect(jsonPath("$.status").value("PENDING"));
+                verify(auditLogService).record(AuditAction.DOCUMENT_REPLACE, "DOCUMENT", 42L,
+                                "Bản thay thế id=42");
         }
 
+        // SCR-AD-04 §3.1b - chi Bien tap duoc xac nhan noi dung, ghi lai ai xac nhan.
         @Test
-        @WithMockUser(roles = "ADMIN")
-        void listVersionsOkForAdmin() throws Exception {
-                when(documentStatusService.listVersions(42L)).thenReturn(java.util.List.of());
+        @WithMockUser(roles = "CONTENT_EDITOR")
+        void contentEditorCanApproveDocumentContent() throws Exception {
+                when(auditLogService.currentActorEmail()).thenReturn("bientap@gastroai.vn");
 
-                mockMvc.perform(get("/api/v1/documents/42/versions"))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$").isArray());
-        }
-
-        @Test
-        @WithMockUser(roles = "ADMIN")
-        void activateVersionReturnsNoContentForAdmin() throws Exception {
-                mockMvc.perform(post("/api/v1/documents/42/versions/7/activate"))
+                mockMvc.perform(post("/api/v1/documents/42/approve"))
                                 .andExpect(status().isNoContent());
 
-                verify(documentStatusService).activateVersion(42L, 7L);
+                verify(documentStatusService).approveContent(42L, "bientap@gastroai.vn");
+                verify(auditLogService).record(AuditAction.DOCUMENT_APPROVE_CONTENT, "DOCUMENT", 42L,
+                                "Xác nhận nội dung");
+        }
+
+        // Admin tai len va xu ly ky thuat, nhung KHONG tu xac nhan noi dung y khoa (SecurityConfig).
+        @Test
+        @WithMockUser(roles = "ADMIN")
+        void adminCannotApproveDocumentContent() throws Exception {
+                mockMvc.perform(post("/api/v1/documents/42/approve"))
+                                .andExpect(status().isForbidden());
+
+                verify(documentStatusService, never()).approveContent(any(), any());
+        }
+
+        // SCR-AD-04 §3.2: xac nhan ban thay the -> nhat ky ghi ro ban cu da bi xoa vinh vien.
+        @Test
+        @WithMockUser(roles = "CONTENT_EDITOR")
+        void approvingReplacementRecordsThatOldVersionWasDeleted() throws Exception {
+                when(auditLogService.currentActorEmail()).thenReturn("bientap@gastroai.vn");
+                when(documentStatusService.approveContent(42L, "bientap@gastroai.vn")).thenReturn(true);
+
+                mockMvc.perform(post("/api/v1/documents/42/approve"))
+                                .andExpect(status().isNoContent());
+
+                verify(auditLogService).record(AuditAction.DOCUMENT_APPROVE_CONTENT, "DOCUMENT", 42L,
+                                "Xác nhận bản thay thế · đã xoá vĩnh viễn bản cũ");
+        }
+
+        // Admin tai len va xu ly ky thuat, nhung khong tu duyet noi dung y khoa.
+        @Test
+        @WithMockUser(roles = "CONTENT_EDITOR")
+        void contentEditorCanOpenReviewOfAReplacement() throws Exception {
+                when(documentReviewService.review(42L)).thenReturn(new DocumentReviewResponse(
+                                42L, "Phác đồ HP", DocumentStatus.DONE, false, false, null, null,
+                                "PDF", true, null, java.util.List.of(new DocumentReviewResponse.Chunk(0, "Đoạn 1"))));
+
+                mockMvc.perform(get("/api/v1/documents/42/review"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.originalFileType").value("PDF"))
+                                .andExpect(jsonPath("$.replacesExisting").value(true))
+                                .andExpect(jsonPath("$.chunks[0].content").value("Đoạn 1"));
         }
 
         @Test
@@ -218,6 +281,7 @@ class DocumentUploadControllerTest {
                                 .andExpect(status().isNoContent());
 
                 verify(documentStatusService).publish(42L);
+                verify(auditLogService).record(AuditAction.DOCUMENT_PUBLISH, "DOCUMENT", 42L, null);
         }
 
         @Test
@@ -227,15 +291,7 @@ class DocumentUploadControllerTest {
                                 .andExpect(status().isNoContent());
 
                 verify(documentStatusService).unpublish(42L);
-        }
-
-        @Test
-        @WithMockUser(roles = "ADMIN")
-        void deleteVersionReturnsNoContentForAdmin() throws Exception {
-                mockMvc.perform(delete("/api/v1/documents/42/versions/7"))
-                                .andExpect(status().isNoContent());
-
-                verify(documentUploadService).deleteVersion(42L, 7L);
+                verify(auditLogService).record(AuditAction.DOCUMENT_UNPUBLISH, "DOCUMENT", 42L, null);
         }
 
         // Benh nhan khong duoc go tai lieu: SecurityConfig chan o tang quyen, service
@@ -250,15 +306,6 @@ class DocumentUploadControllerTest {
         }
 
         @Test
-        @WithMockUser(roles = "PATIENT")
-        void deleteVersionForbiddenForPatient() throws Exception {
-                mockMvc.perform(delete("/api/v1/documents/42/versions/7"))
-                                .andExpect(status().isForbidden());
-
-                verify(documentUploadService, never()).deleteVersion(any(), any());
-        }
-
-        @Test
         @WithMockUser(roles = "ADMIN")
         void updateInfoReturnsNoContentForAdmin() throws Exception {
                 mockMvc.perform(patch("/api/v1/documents/42")
@@ -266,6 +313,8 @@ class DocumentUploadControllerTest {
                                 .content("{\"title\":\"Trào ngược dạ dày\",\"sourceUrl\":\"https://moh.gov.vn/gerd\"}"))
                                 .andExpect(status().isNoContent());
                 verify(documentStatusService).updateInfo(42L, "Trào ngược dạ dày", "https://moh.gov.vn/gerd");
+                verify(auditLogService).record(AuditAction.DOCUMENT_UPDATE_INFO, "DOCUMENT", 42L,
+                                "Tên: Trào ngược dạ dày | URL: https://moh.gov.vn/gerd");
         }
 
         @Test
@@ -276,6 +325,17 @@ class DocumentUploadControllerTest {
                                 .content("{\"title\":\"x\",\"sourceUrl\":null}"))
                                 .andExpect(status().isForbidden());
                 verify(documentStatusService, never()).updateInfo(any(), any(), any());
+                verify(auditLogService, never()).record(any(), any(), any(), any());
+        }
+
+        @Test
+        @WithMockUser(roles = "ADMIN")
+        void deleteDocumentIsAudited() throws Exception {
+                mockMvc.perform(delete("/api/v1/documents/42"))
+                                .andExpect(status().isNoContent());
+
+                verify(documentUploadService).delete(42L);
+                verify(auditLogService).record(AuditAction.DOCUMENT_DELETE, "DOCUMENT", 42L, null);
         }
 
 }

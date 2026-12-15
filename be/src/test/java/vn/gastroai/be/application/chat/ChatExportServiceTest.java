@@ -2,6 +2,8 @@ package vn.gastroai.be.application.chat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 import vn.gastroai.be.api.chat.ChatSourceResponse;
@@ -195,6 +197,33 @@ class ChatExportServiceTest {
 
         assertTrue(text.contains("Phac do HP"));
         assertFalse(text.contains(".PDF"));
+    }
+
+    // URL dai bi xuong dong trong PDF van phai bam mo dung toan bo dia chi (ca ".pdf" o dong sau).
+    @Test
+    void exportSourceUrlIsClickableLinkWithFullAddress() throws IOException {
+        Patient patient = patient();
+        ChatSession session = session(patient);
+        String url = "https://www.health.nsw.gov.au/Infectious/factsheets/Factsheets/typhoid.pdf";
+        String sourcesJson = objectMapper.writeValueAsString(
+                List.of(new ChatSourceResponse("Thương hàn – NSW Health", "doan trich", url)));
+        ChatMessage aiMsg = message(session, 101L, "assistant", "Tra loi co nguon", sourcesJson, false);
+
+        when(chatHistoryService.getOwnedSession(PATIENT_ID, SESSION_ID)).thenReturn(session);
+        when(chatHistoryService.listMessagesForSession(session)).thenReturn(List.of(aiMsg));
+        when(chatHistoryService.listAttachments(List.of(101L))).thenReturn(List.of());
+
+        byte[] pdf = service.exportSession(PATIENT_ID, SESSION_ID);
+        List<String> uris = new java.util.ArrayList<>();
+        try (var document = Loader.loadPDF(pdf)) {
+            for (var page : document.getPages())
+                for (var annotation : page.getAnnotations())
+                    if (annotation instanceof PDAnnotationLink link && link.getAction() instanceof PDActionURI action)
+                        uris.add(action.getURI());
+        }
+
+        assertFalse(uris.isEmpty());
+        assertTrue(uris.stream().allMatch(url::equals));
     }
 
     // Nguon khong co duong dan cong khai (vd tai lieu seed) bi bo, nguon co URL van

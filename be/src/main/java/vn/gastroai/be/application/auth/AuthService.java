@@ -1,20 +1,23 @@
 package vn.gastroai.be.application.auth;
 
 import io.jsonwebtoken.Claims;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.gastroai.be.application.commands.LoginCommand;
+import vn.gastroai.be.application.notification.AppNotificationService;
+import vn.gastroai.be.application.notification.PatientNotificationSettingService;
 import vn.gastroai.be.application.readmodel.AuthResult;
 import vn.gastroai.be.domain.auth.LoginOutcome;
 import vn.gastroai.be.domain.auth.Patient;
 import vn.gastroai.be.domain.auth.PatientLoginHistory;
+import vn.gastroai.be.domain.auth.PatientPasswordHistory;
 import vn.gastroai.be.domain.auth.RevokedToken;
 import vn.gastroai.be.domain.auth.UserRole;
 import vn.gastroai.be.infrastructure.persistence.postgres.PatientLoginHistoryRepository;
+import vn.gastroai.be.infrastructure.persistence.postgres.PatientPasswordHistoryRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.PatientRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.RevokedTokenRepository;
 import vn.gastroai.be.infrastructure.security.JwtService;
@@ -31,7 +34,7 @@ import java.util.UUID;
 
 /**
  * Nghiệp vụ xác thực cho Bệnh nhân (UC0001-0008): đăng ký, xác thực email,
- * quên/đổi mật khẩu, đăng nhập, đăng xuất, lịch sử đăng nhập.
+ * quên/đổi mật khẩu, đăng nhập và đăng xuất.
  * Chỉ thao tác trên PostgreSQL (bảng patients) — không liên quan Admin/Bác sĩ,
  * 2 nhóm đó dùng CmsAuthService riêng trên MySQL.
  */
@@ -45,23 +48,32 @@ public class AuthService {
 
     private final PatientRepository patients;
     private final PatientLoginHistoryRepository history;
+    private final PatientPasswordHistoryRepository passwordHistory;
     private final RevokedTokenRepository revoked;
     private final PasswordEncoder encoder;
     private final JwtService jwt;
     private final EmailVerificationService mail;
     private final LoginSecurityPolicy policy;
+    private final AppNotificationService notifications;
+    private final PatientNotificationSettingService notificationSettings;
 
+    @Autowired
     public AuthService(PatientRepository patients, PatientLoginHistoryRepository history,
+                       PatientPasswordHistoryRepository passwordHistory,
                        RevokedTokenRepository revoked, PasswordEncoder encoder,
                        JwtService jwt, EmailVerificationService mail,
-                       LoginSecurityPolicy policy) {
+                       LoginSecurityPolicy policy, AppNotificationService notifications,
+                       PatientNotificationSettingService notificationSettings) {
         this.patients = patients;
         this.history = history;
+        this.passwordHistory = passwordHistory;
         this.revoked = revoked;
         this.encoder = encoder;
         this.jwt = jwt;
         this.mail = mail;
         this.policy = policy;
+        this.notifications = notifications;
+        this.notificationSettings = notificationSettings;
     }
 
     /**
@@ -71,10 +83,14 @@ public class AuthService {
      */
     @Transactional("postgresTransactionManager")
     public void register(String email, String password, String name) {
-        validatePasswordLength(password);
+        PasswordPolicy.validate(password);
         String normalizedEmail = normalize(email);
-        if (patients.findByEmail(normalizedEmail).isPresent()) {
-            throw new IllegalStateException("Email da duoc su dung");
+        Instant now = Instant.now();
+        Patient existing = patients.findByEmailForUpdate(normalizedEmail).orElse(null);
+        // Scheduler chay moi phut, nhung xoa lai tai day de nguoi dung co the dang ky
+        // ngay lap tuc trong khoang thoi gian giua hai lan scheduler chay.
+        if (existing != null && !deleteIfExpiredUnverified(existing, now)) {
+            throw new IllegalStateException("Email đã được sử dụng");
         }
         String rawToken = UUID.randomUUID() + UUID.randomUUID().toString();
         Patient patient = new Patient();
@@ -84,9 +100,9 @@ public class AuthService {
         patient.setRole(UserRole.PATIENT);
         patient.setEmailVerified(false);
         patient.setVerificationTokenHash(hash(rawToken));
-        patient.setVerificationTokenExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
-        patients.saveAndFlush(patient);
-        mail.send(normalizedEmail, rawToken);
+        patient.setVerificationTokenExpiresAt(now.plus(24, ChronoUnit.HOURS));
+        patient = patients.saveAndFlush(patient);
+        mail.send(patient, rawToken);
     }
 
     /** Xác thực email từ link trong mail. Token dùng 1 lần — xoá hash ngay sau khi verify. */
@@ -100,6 +116,7 @@ public class AuthService {
         patient.setEmailVerified(true);
         patient.setVerificationTokenHash(null);
         patient.setVerificationTokenExpiresAt(null);
+        mail.cancelVerification(patient.getId());
     }
 
     /**
@@ -112,15 +129,30 @@ public class AuthService {
     @Transactional("postgresTransactionManager")
     public void resendVerification(String email) {
         String normalizedEmail = normalize(email);
-        Patient patient = patients.findByEmail(normalizedEmail).orElse(null);
+        Patient patient = patients.findByEmailForUpdate(normalizedEmail).orElse(null);
         if (patient == null || patient.isEmailVerified()) {
             return;
         }
 
+        Instant now = Instant.now();
+        if (deleteIfExpiredUnverified(patient, now)) {
+            return;
+        }
         String rawToken = UUID.randomUUID() + UUID.randomUUID().toString();
         patient.setVerificationTokenHash(hash(rawToken));
-        patient.setVerificationTokenExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
-        mail.send(normalizedEmail, rawToken);
+        patient.setVerificationTokenExpiresAt(now.plus(24, ChronoUnit.HOURS));
+        mail.send(patient, rawToken);
+    }
+
+    private boolean deleteIfExpiredUnverified(Patient patient, Instant now) {
+        if (patient.isEmailVerified()
+                || patient.getVerificationTokenExpiresAt() == null
+                || patient.getVerificationTokenExpiresAt().isAfter(now)) {
+            return false;
+        }
+        patients.delete(patient);
+        patients.flush();
+        return true;
     }
 
     /**
@@ -138,12 +170,12 @@ public class AuthService {
         String rawToken = UUID.randomUUID() + UUID.randomUUID().toString();
         patient.setPasswordResetTokenHash(hash(rawToken));
         patient.setPasswordResetTokenExpiresAt(Instant.now().plus(30, ChronoUnit.MINUTES));
-        mail.sendPasswordReset(patient.getEmail(), rawToken);
+        mail.sendPasswordReset(patient, rawToken);
     }
 
     @Transactional("postgresTransactionManager")
     public void resetPassword(String token, String newPassword) {
-        validatePasswordLength(newPassword);
+        PasswordPolicy.validate(newPassword);
         Patient patient = patients.findByPasswordResetTokenHash(hash(token))
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Token dat lai mat khau khong hop le"));
@@ -151,9 +183,12 @@ public class AuthService {
                 || patient.getPasswordResetTokenExpiresAt().isBefore(Instant.now())) {
             throw new IllegalArgumentException("Token dat lai mat khau da het han");
         }
+        rejectReusedPassword(patient, newPassword);
+        rememberCurrentPassword(patient);
         patient.setPasswordHash(encoder.encode(newPassword));
         patient.setPasswordResetTokenHash(null);
         patient.setPasswordResetTokenExpiresAt(null);
+        mail.cancelPasswordReset(patient.getId());
         patient.setFailedLoginAttempts(0);
         patient.setLockedUntil(null);
         // Tăng tokenVersion để mọi JWT đã phát hành trước đó bị vô hiệu ngay lập tức
@@ -205,9 +240,14 @@ public class AuthService {
             boolean locked = patient.getFailedLoginAttempts() >= policy.maxFailedAttempts();
             if (locked) {
                 patient.setLockedUntil(now.plus(policy.lockDuration()));
+                patient.setTokenVersion(patient.getTokenVersion() + 1);
             }
             record(patient, locked ? LoginOutcome.BLOCKED : LoginOutcome.FAILURE,
                     locked ? "TOO_MANY_ATTEMPTS" : "BAD_PASSWORD", requestInfo);
+            if (notificationSettings == null || notificationSettings.isSecurityAlertEnabled(patient.getId())) {
+                notifications.createFailedLoginAlert(patient.getId(), requestInfo.deviceLabel(),
+                        requestInfo.ipAddress(), locked);
+            }
             if (locked) {
                 throw new AccountLockedException(patient.getLockedUntil());
             }
@@ -258,7 +298,7 @@ public class AuthService {
     public void changePassword(Long id, String oldPassword, String newPassword,
                                ClientRequestInfo requestInfo) {
         validatePasswordLength(oldPassword);
-        validatePasswordLength(newPassword);
+        PasswordPolicy.validate(newPassword);
         Patient patient = patients.findByIdForUpdate(id)
                 .orElseThrow(() -> new BadCredentialsException("Tai khoan khong ton tai"));
         Instant now = Instant.now();
@@ -279,6 +319,7 @@ public class AuthService {
             boolean locked = patient.getFailedLoginAttempts() >= policy.maxFailedAttempts();
             if (locked) {
                 patient.setLockedUntil(now.plus(policy.lockDuration()));
+                patient.setTokenVersion(patient.getTokenVersion() + 1);
             }
             record(patient, locked ? LoginOutcome.BLOCKED : LoginOutcome.FAILURE,
                     locked ? "TOO_MANY_ATTEMPTS" : "BAD_CURRENT_PASSWORD", requestInfo);
@@ -287,11 +328,10 @@ public class AuthService {
             }
             throw new BadCredentialsException("Mat khau hien tai khong dung");
         }
-        if (encoder.matches(newPassword, patient.getPasswordHash())) {
-            throw new IllegalArgumentException("Mat khau moi phai khac mat khau hien tai");
-        }
+        rejectReusedPassword(patient, newPassword);
         patient.setFailedLoginAttempts(0);
         patient.setLockedUntil(null);
+        rememberCurrentPassword(patient);
         patient.setPasswordHash(encoder.encode(newPassword));
         patient.setTokenVersion(patient.getTokenVersion() + 1);
     }
@@ -302,26 +342,23 @@ public class AuthService {
                 new ClientRequestInfo("unknown", "unknown", "unknown"));
     }
 
-    /** UC0007 - Xem lịch sử đăng nhập của chính mình, phân trang theo thời gian gần nhất. */
-    public Page<PatientLoginHistory> history(Long patientId, Pageable pageable) {
-        return history.findByPatientId(patientId, pageable);
-    }
-
-    /**
-     * Số lần đăng nhập KHÔNG thành công trong 7 ngày gần nhất, tính trên toàn bộ lịch sử —
-     * dùng cho cảnh báo bảo mật ở MeController, không bị giới hạn bởi trang đang xem như khi
-     * tự đếm trên danh sách items() ở FE.
-     */
-    public long recentFailureCount(Long patientId) {
-        Instant sevenDaysAgo = Instant.now().minus(7, ChronoUnit.DAYS);
-        return history.countByPatientIdAndOutcomeNotAndAttemptedAtAfter(
-                patientId, LoginOutcome.SUCCESS, sevenDaysAgo);
-    }
-
     private void record(Patient patient, LoginOutcome outcome, String reason,
                         ClientRequestInfo requestInfo) {
         history.save(new PatientLoginHistory(patient, Instant.now(), outcome, reason,
-                requestInfo.ipAddress(), requestInfo.userAgent(), requestInfo.deviceLabel()));
+                requestInfo.ipAddress(), requestInfo.userAgent()));
+    }
+
+    private void rejectReusedPassword(Patient patient, String newPassword) {
+        if (encoder.matches(newPassword, patient.getPasswordHash())
+                || passwordHistory.findPasswordHashesByPatientId(patient.getId()).stream()
+                .anyMatch(previousHash -> encoder.matches(newPassword, previousHash))) {
+            throw new IllegalArgumentException("Mật khẩu mới không được trùng với mật khẩu đã từng sử dụng");
+        }
+    }
+
+    private void rememberCurrentPassword(Patient patient) {
+        passwordHistory.save(new PatientPasswordHistory(
+                patient, patient.getPasswordHash(), Instant.now()));
     }
 
     private static String normalize(String email) {

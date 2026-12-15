@@ -12,7 +12,9 @@ import vn.gastroai.be.api.cms.knowledge.CmsArticlePublishRequest;
 import vn.gastroai.be.api.cms.knowledge.CmsArticleRequest;
 import vn.gastroai.be.api.cms.knowledge.CmsArticleSummaryResponse;
 import vn.gastroai.be.application.support.ResourceNotFoundException;
+import vn.gastroai.be.application.support.VietnamDateRange;
 import vn.gastroai.be.application.support.VietnameseText;
+import vn.gastroai.be.domain.knowledge.ArticleStatus;
 import vn.gastroai.be.domain.knowledge.ArticleTopic;
 import vn.gastroai.be.domain.knowledge.KnowledgeArticle;
 import vn.gastroai.be.infrastructure.persistence.postgres.ArticleTopicRepository;
@@ -23,6 +25,7 @@ import java.net.URISyntaxException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 
 /** UC0065 - Quan ly bai viet kien thuc tieu hoa (CRUD, danh muc, duyet y khoa) cho Admin/Bac si. */
 @Service
@@ -42,6 +45,12 @@ public class KnowledgeArticleAdminService {
 
     @Transactional(value = TX, readOnly = true)
     public Page<CmsArticleSummaryResponse> list(String query, String category, Boolean published, int page, int size) {
+        return list(query, category, published, null, page, size);
+    }
+
+    @Transactional(value = TX, readOnly = true)
+    public Page<CmsArticleSummaryResponse> list(
+            String query, String category, Boolean published, ArticleStatus status, int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("page >= 0 va size trong khoang 1..100");
         }
@@ -49,13 +58,12 @@ public class KnowledgeArticleAdminService {
         String normalizedCategory = category == null || category.isBlank() ? "" : VietnameseText.normalize(category.trim());
 
         List<KnowledgeArticle> filtered = articleRepository.findAllByOrderBySortOrderAscTitleAsc().stream()
-                .filter(a -> published == null || a.isPublished() == published)
+                .filter(a -> status == null || resolveStatus(a) == status)
+                .filter(a -> status != null || published == null || a.isPublished() == published)
                 .filter(a -> normalizedCategory.isEmpty()
                         || VietnameseText.normalize(a.getCategory()).equals(normalizedCategory))
                 .filter(a -> normalizedQuery.isEmpty()
-                        || containsNormalized(a.getTitle(), normalizedQuery)
-                        || containsNormalized(a.getSummary(), normalizedQuery)
-                        || containsNormalized(a.getContent(), normalizedQuery))
+                        || containsNormalized(a.getTitle(), normalizedQuery))
                 .toList();
 
         Pageable pageable = PageRequest.of(page, size);
@@ -78,6 +86,10 @@ public class KnowledgeArticleAdminService {
 
     @Transactional(TX)
     public CmsArticleDetailResponse create(CmsArticleRequest request) {
+        if (Boolean.TRUE.equals(request.published()) || request.status() == ArticleStatus.PUBLISHED) {
+            throw new IllegalArgumentException(
+                    "Không thể công khai bài viết ngay lúc tạo; vui lòng lưu nháp hoặc gửi duyệt để đối chiếu nguồn riêng.");
+        }
         String title = clean(request.title(), "Tiêu đề không được để trống");
         String summary = clean(request.summary(), "Tóm tắt không được để trống");
         String category = validateCategory(request.category());
@@ -86,12 +98,15 @@ public class KnowledgeArticleAdminService {
         String sourceUrl = validateSourceUrl(request.sourceUrl());
 
         String slug = resolveNewSlug(request.slug(), title);
-        LocalDate sourceCheckedAt = request.sourceCheckedAt() != null ? request.sourceCheckedAt() : LocalDate.now();
-        if (sourceCheckedAt.isAfter(LocalDate.now())) {
+        LocalDate today = LocalDate.now(VietnamDateRange.ZONE);
+        LocalDate sourceCheckedAt = request.sourceCheckedAt() != null ? request.sourceCheckedAt() : today;
+        if (sourceCheckedAt.isAfter(today)) {
             throw new IllegalArgumentException("Ngày kiểm tra nguồn không được lớn hơn thời điểm hiện tại");
         }
-        boolean published = Boolean.TRUE.equals(request.published());
         int sortOrder = request.sortOrder() != null ? request.sortOrder() : nextSortOrder();
+        ArticleStatus initialStatus = request.status() == ArticleStatus.PENDING_REVIEW
+                ? ArticleStatus.PENDING_REVIEW
+                : ArticleStatus.DRAFT;
 
         KnowledgeArticle article = new KnowledgeArticle();
         article.setTitle(title);
@@ -103,23 +118,10 @@ public class KnowledgeArticleAdminService {
         article.setSourceUrl(sourceUrl);
         article.setSourceCheckedAt(sourceCheckedAt);
         article.setSortOrder(sortOrder);
+        article.setPublished(false);
+        article.setStatus(initialStatus);
         article.setCreatedAt(Instant.now());
         article.setUpdatedAt(Instant.now());
-
-        if (published) {
-            if (request.medicalReviewer() == null || request.medicalReviewer().isBlank()) {
-                throw new IllegalArgumentException("Bài viết muốn xuất bản bắt buộc phải có thông tin bác sĩ kiểm duyệt y khoa");
-            }
-            article.setPublished(true);
-            article.setMedicalReviewer(request.medicalReviewer().trim());
-            article.setMedicalReviewedAt(Instant.now());
-        } else {
-            article.setPublished(false);
-            if (request.medicalReviewer() != null && !request.medicalReviewer().isBlank()) {
-                article.setMedicalReviewer(request.medicalReviewer().trim());
-                article.setMedicalReviewedAt(Instant.now());
-            }
-        }
 
         KnowledgeArticle saved = articleRepository.saveAndFlush(article);
         return CmsArticleDetailResponse.from(saved);
@@ -144,6 +146,9 @@ public class KnowledgeArticleAdminService {
         boolean contentChanged = !content.equals(article.getContent())
                 || !title.equals(article.getTitle())
                 || !summary.equals(article.getSummary());
+        boolean sourceChanged = !Objects.equals(sourceName, article.getSourceName())
+                || !Objects.equals(sourceUrl, article.getSourceUrl());
+        boolean reviewInvalidated = contentChanged || sourceChanged;
 
         boolean targetPublished = request.published() != null ? request.published() : article.isPublished();
 
@@ -155,7 +160,7 @@ public class KnowledgeArticleAdminService {
         article.setSourceName(sourceName);
         article.setSourceUrl(sourceUrl);
         if (request.sourceCheckedAt() != null) {
-            if (request.sourceCheckedAt().isAfter(LocalDate.now())) {
+            if (request.sourceCheckedAt().isAfter(LocalDate.now(VietnamDateRange.ZONE))) {
                 throw new IllegalArgumentException("Ngày kiểm tra nguồn không được lớn hơn thời điểm hiện tại");
             }
             article.setSourceCheckedAt(request.sourceCheckedAt());
@@ -164,34 +169,55 @@ public class KnowledgeArticleAdminService {
             article.setSortOrder(request.sortOrder());
         }
 
+        boolean hasNewReviewer = request.medicalReviewer() != null && !request.medicalReviewer().isBlank();
         if (targetPublished) {
-            if (article.isPublished() && contentChanged) {
-                // Nội dung y khoa thay đổi trên bài đang xuất bản - bắt buộc phải kiểm duyệt lại
-                if (request.medicalReviewer() != null && !request.medicalReviewer().isBlank()) {
+            if (article.isPublished() && reviewInvalidated) {
+                // Nội dung hoặc nguồn trích dẫn thay đổi trên bài đang xuất bản - bắt buộc phải kiểm duyệt lại
+                if (hasNewReviewer) {
                     article.setPublished(true);
+                    article.setStatus(ArticleStatus.PUBLISHED);
                     article.setMedicalReviewer(request.medicalReviewer().trim());
                     article.setMedicalReviewedAt(Instant.now());
                 } else {
-                    // Tự động chuyển về bản nháp để đảm bảo an toàn y tế cho bệnh nhân
+                    // Tự động chuyển về chờ duyệt để đảm bảo an toàn y tế cho bệnh nhân
                     article.setPublished(false);
+                    article.setStatus(ArticleStatus.PENDING_REVIEW);
                     article.setMedicalReviewedAt(null);
                 }
             } else {
-                String reviewer = (request.medicalReviewer() != null && !request.medicalReviewer().isBlank())
+                String reviewer = hasNewReviewer
                         ? request.medicalReviewer().trim()
                         : article.getMedicalReviewer();
-                if (reviewer == null || reviewer.isBlank()) {
-                    throw new IllegalArgumentException("Bài viết muốn xuất bản bắt buộc phải có thông tin bác sĩ kiểm duyệt y khoa");
+                boolean previousReviewValid = !reviewInvalidated && article.getMedicalReviewedAt() != null;
+                if (reviewer == null || reviewer.isBlank() || (!hasNewReviewer && !previousReviewValid)) {
+                    throw new IllegalArgumentException("Bài viết muốn xuất bản bắt buộc phải có xác nhận đối chiếu nguồn từ Biên tập chuyên môn y khoa");
                 }
                 article.setPublished(true);
+                article.setStatus(ArticleStatus.PUBLISHED);
                 article.setMedicalReviewer(reviewer);
-                if (article.getMedicalReviewedAt() == null || (request.medicalReviewer() != null && !request.medicalReviewer().isBlank())) {
+                if (article.getMedicalReviewedAt() == null || hasNewReviewer) {
                     article.setMedicalReviewedAt(Instant.now());
                 }
             }
         } else {
             article.setPublished(false);
-            if (request.medicalReviewer() != null && !request.medicalReviewer().isBlank()) {
+            if (request.status() == ArticleStatus.PENDING_REVIEW) {
+                article.setStatus(ArticleStatus.PENDING_REVIEW);
+                if (reviewInvalidated) {
+                    article.setMedicalReviewedAt(null);
+                }
+            } else if (request.status() == ArticleStatus.DRAFT) {
+                article.setStatus(ArticleStatus.DRAFT);
+                if (reviewInvalidated) {
+                    article.setMedicalReviewedAt(null);
+                }
+            } else if (reviewInvalidated) {
+                article.setStatus(ArticleStatus.PENDING_REVIEW);
+                article.setMedicalReviewedAt(null);
+            } else {
+                article.setStatus(article.getMedicalReviewedAt() != null ? ArticleStatus.HIDDEN : ArticleStatus.DRAFT);
+            }
+            if (hasNewReviewer) {
                 article.setMedicalReviewer(request.medicalReviewer().trim());
                 article.setMedicalReviewedAt(Instant.now());
             }
@@ -204,6 +230,17 @@ public class KnowledgeArticleAdminService {
     }
 
     @Transactional(TX)
+    public CmsArticleDetailResponse submitForReview(Long id) {
+        KnowledgeArticle article = load(id);
+        if (article.isPublished()) {
+            throw new IllegalStateException("Bài viết đang xuất bản không cần gửi duyệt lại.");
+        }
+        article.setStatus(ArticleStatus.PENDING_REVIEW);
+        article.setUpdatedAt(Instant.now());
+        return CmsArticleDetailResponse.from(articleRepository.saveAndFlush(article));
+    }
+
+    @Transactional(TX)
     public CmsArticleDetailResponse setPublished(Long id, CmsArticlePublishRequest request) {
         KnowledgeArticle article = load(id);
         if (request.version() != null && !request.version().equals(article.getVersion())) {
@@ -211,17 +248,24 @@ public class KnowledgeArticleAdminService {
         }
 
         if (request.published()) {
-            String reviewer = (request.medicalReviewer() != null && !request.medicalReviewer().isBlank())
+            String newReviewer = (request.medicalReviewer() != null && !request.medicalReviewer().isBlank())
                     ? request.medicalReviewer().trim()
-                    : article.getMedicalReviewer();
-            if (reviewer == null || reviewer.isBlank()) {
-                throw new IllegalArgumentException("Không thể xuất bản bài viết khi chưa có thông tin bác sĩ kiểm duyệt y khoa");
+                    : null;
+            String reviewer = newReviewer != null ? newReviewer : article.getMedicalReviewer();
+            if (reviewer == null || reviewer.isBlank()
+                    || (newReviewer == null && article.getMedicalReviewedAt() == null)) {
+                throw new IllegalArgumentException(
+                        "Không thể xuất bản bài viết khi chưa có xác nhận đối chiếu nguồn từ Biên tập chuyên môn y khoa cho nội dung hiện tại");
             }
             article.setPublished(true);
+            article.setStatus(ArticleStatus.PUBLISHED);
             article.setMedicalReviewer(reviewer);
-            article.setMedicalReviewedAt(Instant.now());
+            if (newReviewer != null) {
+                article.setMedicalReviewedAt(Instant.now());
+            }
         } else {
             article.setPublished(false);
+            article.setStatus(article.getMedicalReviewedAt() != null ? ArticleStatus.HIDDEN : ArticleStatus.DRAFT);
         }
         article.setUpdatedAt(Instant.now());
         KnowledgeArticle saved = articleRepository.saveAndFlush(article);
@@ -232,6 +276,16 @@ public class KnowledgeArticleAdminService {
     public void delete(Long id) {
         KnowledgeArticle article = load(id);
         articleRepository.delete(article);
+    }
+
+    private static ArticleStatus resolveStatus(KnowledgeArticle article) {
+        if (article.getStatus() != null) {
+            return article.getStatus();
+        }
+        if (article.isPublished()) {
+            return ArticleStatus.PUBLISHED;
+        }
+        return article.getMedicalReviewedAt() != null ? ArticleStatus.HIDDEN : ArticleStatus.DRAFT;
     }
 
     private KnowledgeArticle load(Long id) {

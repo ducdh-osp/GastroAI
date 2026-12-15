@@ -22,6 +22,7 @@ import vn.gastroai.be.application.support.VietnamDateRange;
 import org.springframework.http.CacheControl;
 import java.time.format.DateTimeFormatter;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.Principal;
 import java.util.Collections;
@@ -66,6 +67,7 @@ public class ChatHistoryController {
     public ChatSessionListResponse listSessions(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String q,
             Principal principal, Authentication authentication) {
         // Cung gioi han nhu FoodDiaryController/MeController - endpoint nay truoc day thieu
         // check, size=0 roi ve loi tieng Anh cua Spring, size=Integer.MAX_VALUE tra ve het.
@@ -73,7 +75,9 @@ public class ChatHistoryController {
             throw new IllegalArgumentException("page >= 0 va size trong khoang 1..100");
         }
         Long patientId = AuthenticatedRequest.patientId(principal, authentication);
-        Page<ChatSession> result = chatHistoryService.listSessions(patientId, page, size);
+        Page<ChatSession> result = (q == null || q.isBlank())
+                ? chatHistoryService.listSessions(patientId, page, size)
+                : chatHistoryService.listSessions(patientId, q, page, size);
         List<ChatSessionSummary> summaries = result.getContent().stream()
                 .map(s -> new ChatSessionSummary(s.getId(), s.getTitle(), s.getCreatedAt(), s.getUpdatedAt()))
                 .toList();
@@ -113,7 +117,7 @@ public class ChatHistoryController {
         ChatAttachment attachment = chatHistoryService.getOwnedAttachment(patientId, sessionId, attachmentId);
         byte[] content = Files.readAllBytes(attachmentStorage.resolve(attachment.getStoredName()));
         ContentDisposition disposition = ContentDisposition.inline()
-                .filename(attachment.getOriginalFilename())
+                .filename(attachment.getOriginalFilename(), StandardCharsets.UTF_8)
                 .build();
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(attachment.getContentType()))

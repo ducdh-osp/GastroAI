@@ -35,9 +35,9 @@ public class TriageAlert {
     @JoinColumn(name = "patient_id", nullable = false)
     private Patient patient;
 
-    @Column(name = "session_id")
-    private Long sessionId;
-
+    // Tin nhắn chat sinh ra cảnh báo. Không lưu thêm session_id: tin nhắn nào cũng thuộc đúng 1 phiên
+    // chat (chat_messages.session_id) nên suy ra được (3NF). Bệnh nhân xoá phiên chat thì cột này về
+    // NULL (khoá ngoại ON DELETE SET NULL); nội dung vẫn còn ở message_content.
     @Column(name = "message_id")
     private Long messageId;
 
@@ -50,7 +50,7 @@ public class TriageAlert {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private TriageAlertStatus status = TriageAlertStatus.NEW;
+    private TriageAlertStatus status = TriageAlertStatus.AUTO_HANDLING;
 
     @Column(name = "claimed_by_type", length = 20)
     private String claimedByType;
@@ -70,6 +70,42 @@ public class TriageAlert {
     @Column(name = "resolved_by_id")
     private Long resolvedById;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private TriageAlertOutcome outcome;
+
+    @Column(name = "resolution_note", length = 1000)
+    private String resolutionNote;
+
+    // Tin lap lai gan nhat; messageContent luon giu tin goc.
+    @Column(name = "last_message_content", columnDefinition = "TEXT")
+    private String lastMessageContent;
+
+    @Column(name = "repeat_count", nullable = false)
+    private int repeatCount = 0;
+
+    @Column(name = "last_repeated_at")
+    private Instant lastRepeatedAt;
+
+    /** Luc chuyen "Can can thiep" - moc tinh thoi han failsafe. */
+    @Column(name = "needs_intervention_at")
+    private Instant needsInterventionAt;
+
+    /** Admin dau tien ra tay (tiep nhan / ghi lien he / nhan tin) - co gia tri thi failsafe khong chay. */
+    @Column(name = "acknowledged_at")
+    private Instant acknowledgedAt;
+
+    /** Luc failsafe chay (khong Admin nao xac nhan trong thoi han). */
+    @Column(name = "failsafe_at")
+    private Instant failsafeAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "patient_response", length = 20)
+    private TriagePatientResponse patientResponse;
+
+    @Column(name = "patient_responded_at")
+    private Instant patientRespondedAt;
+
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
 
@@ -81,14 +117,13 @@ public class TriageAlert {
         updatedAt = Instant.now();
     }
 
-    public TriageAlert(Patient patient, Long sessionId, Long messageId, String messageContent,
+    public TriageAlert(Patient patient, Long messageId, String messageContent,
             String matchedGroups, Instant occurredAt) {
         this.patient = patient;
-        this.sessionId = sessionId;
         this.messageId = messageId;
         this.messageContent = messageContent;
         this.matchedGroups = matchedGroups;
         this.occurredAt = occurredAt;
-        this.status = TriageAlertStatus.NEW;
+        this.status = TriageAlertStatus.AUTO_HANDLING;
     }
 }

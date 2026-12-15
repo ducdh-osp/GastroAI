@@ -10,16 +10,12 @@ import vn.gastroai.be.domain.rag.DocumentProcessingStage;
 import vn.gastroai.be.domain.rag.DocumentStatus;
 import vn.gastroai.be.infrastructure.persistence.postgres.ChunkRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.DocumentRepository;
-import vn.gastroai.be.api.document.DocumentSearchHit;
-import vn.gastroai.be.api.document.DocumentVersionResponse;
 import vn.gastroai.be.application.support.ResourceNotFoundException;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import vn.gastroai.be.api.document.DocumentSearchResult;
 import vn.gastroai.be.api.document.DocumentStats;
 import vn.gastroai.be.infrastructure.persistence.postgres.DocumentGroupRow;
 import vn.gastroai.be.infrastructure.persistence.postgres.DocumentListRow;
@@ -31,13 +27,13 @@ public class DocumentStatusService {
 
     private final DocumentRepository documentRepository;
     private final ChunkRepository chunkRepository;
-    private static final int SNIPPET_RADIUS = 120;
-    private static final int MAX_QUERY_LENGTH = 200;
-    private static final int MAX_SEARCH_RESULTS = 50;
+    private final DocumentGroupPruner groupPruner;
 
-    public DocumentStatusService(DocumentRepository documentRepository, ChunkRepository chunkRepository) {
+    public DocumentStatusService(DocumentRepository documentRepository, ChunkRepository chunkRepository,
+                                 DocumentGroupPruner groupPruner) {
         this.documentRepository = documentRepository;
         this.chunkRepository = chunkRepository;
+        this.groupPruner = groupPruner;
     }
 
     @Transactional(readOnly = true)
@@ -49,9 +45,11 @@ public class DocumentStatusService {
     public void markProcessing(Long documentId) {
         Document document = getDocument(documentId);
 
-        document.setStatus(DocumentStatus.PROCESSING);
         document.setProcessingStage(DocumentProcessingStage.EXTRACTION);
         document.setErrorMessage(null);
+        // Xu ly lai thi noi dung co the khac, phai xac nhan lai.
+        document.setContentApprovedAt(null);
+        document.setContentApprovedBy(null);
 
         documentRepository.save(document);
     }
@@ -74,14 +72,10 @@ public class DocumentStatusService {
     public void markDone(Long documentId) {
         Document document = getDocument(documentId);
 
-        document.setStatus(DocumentStatus.DONE);
         document.setProcessingStage(DocumentProcessingStage.DONE);
         document.setErrorMessage(null);
-
-        if (!document.isCurrentVersion() && rootOf(document).getUnpublishedAt() == null) {
-            documentRepository.clearCurrent(document.groupId());
-            document.setCurrentVersion(true);
-        }
+        // SCR-AD-04 §3.1b - xu ly ky thuat xong chua phai la xong: cho Bien tap xac nhan noi dung
+        // (approveContent) roi chatbot moi dung. Ban dang dung (neu co) van phuc vu trong luc cho.
 
         documentRepository.save(document);
     }
@@ -97,7 +91,6 @@ public class DocumentStatusService {
 
         Document document = maybeDocument.get();
 
-        document.setStatus(DocumentStatus.ERROR);
         document.setProcessingStage(DocumentProcessingStage.ERROR);
         document.setErrorMessage(errorMessage);
 
@@ -111,26 +104,47 @@ public class DocumentStatusService {
             DocumentStatus status,
             int page,
             int size) {
+        return list(query, status, null, null, page, size);
+    }
+
+    /**
+     * UC0055 / SCR-AD-04 §3.4 - tìm theo tên, nguồn và thời điểm cập nhật.
+     * Ngày lọc tính theo giờ Việt Nam, cả hai đầu đều tính trọn ngày.
+     */
+    @Transactional(readOnly = true)
+    public vn.gastroai.be.api.document.DocumentPageResponse list(
+            String query,
+            DocumentStatus status,
+            java.time.LocalDate updatedFrom,
+            java.time.LocalDate updatedTo,
+            int page,
+            int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("page >= 0 va size trong khoang 1..100");
         }
+        if (updatedFrom != null && updatedTo != null && updatedFrom.isAfter(updatedTo)) {
+            throw new IllegalArgumentException("Từ ngày phải trước hoặc bằng Đến ngày");
+        }
+        Instant updatedFromInclusive = updatedFrom == null ? null
+                : updatedFrom.atStartOfDay(vn.gastroai.be.application.support.VietnamDateRange.ZONE).toInstant();
+        Instant updatedToExclusive = updatedTo == null ? null
+                : updatedTo.plusDays(1).atStartOfDay(vn.gastroai.be.application.support.VietnamDateRange.ZONE).toInstant();
 
         String normalizedQuery = query == null || query.isBlank()
                 ? ""
                 : vn.gastroai.be.application.support.VietnameseText.normalize(query.trim());
 
-        // Moi tai lieu 1 dong (phien ban moi nhat), KHONG co full_text - nhe hon nhieu
-        // so voi
-        // tai moi phien ban cua moi tai lieu.
-        List<DocumentListRow> latestPerGroup = documentRepository.findLatestVersionRows();
+        // Moi tai lieu 1 dong (ban thay the neu dang co, khong thi dong chinh), KHONG co
+        // full_text cho nhe.
+        List<DocumentListRow> latestPerGroup = documentRepository.findDisplayRows();
 
-        // Thong tin theo nhom: so phien ban, ban dang dung, da go hay chua.
+        // Thong tin theo tai lieu: co ban thay the khong, dong chatbot dang dung, da go hay chua.
         Map<Long, DocumentGroupRow> groups = documentRepository.findGroupRows().stream()
                 .collect(Collectors.toMap(DocumentGroupRow::getGroupId, g -> g));
 
         DocumentStats stats = new DocumentStats(
                 latestPerGroup.size(),
-                (int) groups.values().stream().filter(g -> g.getCurrentVersionNo() != null).count(),
+                (int) groups.values().stream().filter(g -> g.getInUseId() != null).count(),
                 (int) latestPerGroup.stream()
                         .filter(d -> d.getStatus() == DocumentStatus.PENDING
                                 || d.getStatus() == DocumentStatus.PROCESSING)
@@ -139,6 +153,10 @@ public class DocumentStatusService {
 
         List<DocumentListRow> filtered = latestPerGroup.stream()
                 .filter(d -> status == null || d.getStatus() == status)
+                .filter(d -> updatedFromInclusive == null
+                        || (d.getUpdatedAt() != null && !d.getUpdatedAt().isBefore(updatedFromInclusive)))
+                .filter(d -> updatedToExclusive == null
+                        || (d.getUpdatedAt() != null && d.getUpdatedAt().isBefore(updatedToExclusive)))
                 .filter(d -> normalizedQuery.isEmpty()
                         || (d.getTitle() != null && vn.gastroai.be.application.support.VietnameseText
                                 .normalize(d.getTitle()).contains(normalizedQuery))
@@ -181,10 +199,10 @@ public class DocumentStatusService {
                             chunkCounts.getOrDefault(chunkOwnerId(row, group), 0L),
                             row.getUploadedAt(),
                             row.getUpdatedAt(),
-                            row.getVersionNo(),
-                            group == null ? null : group.getCurrentVersionNo(),
-                            group == null ? 1 : group.getVersionCount().intValue(),
-                            group != null && group.getUnpublishedAt() != null);
+                            group != null && group.getInUseId() != null,
+                            group != null && group.getRowCount() > 1,
+                            group != null && group.getUnpublishedAt() != null,
+                            row.getContentApprovedAt() != null);
                 })
                 .toList();
 
@@ -196,7 +214,7 @@ public class DocumentStatusService {
      * dang hien.
      */
     private static Long chunkOwnerId(DocumentListRow row, DocumentGroupRow group) {
-        return group != null && group.getCurrentId() != null ? group.getCurrentId() : row.getId();
+        return group != null && group.getInUseId() != null ? group.getInUseId() : row.getId();
     }
 
     @Transactional
@@ -205,88 +223,73 @@ public class DocumentStatusService {
         if (document.getStatus() != DocumentStatus.ERROR) {
             throw new IllegalStateException("Chỉ có thể thử lại các tài liệu đang ở trạng thái lỗi (ERROR)");
         }
-        document.setStatus(DocumentStatus.PENDING);
         document.setProcessingStage(DocumentProcessingStage.PENDING);
         document.setErrorMessage(null);
         return documentRepository.save(document);
     }
 
-    @Transactional(readOnly = true)
-    public List<DocumentVersionResponse> listVersions(Long documentId) {
-        Document document = documentRepository.findById(documentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu: " + documentId));
-        return documentRepository.findGroup(document.groupId()).stream()
-                .map(d -> new DocumentVersionResponse(d.getId(), d.getVersionNo(), d.getTitle(), d.getStatus(),
-                        d.isCurrentVersion(), d.getUploadedAt(), d.getErrorMessage()))
-                .toList();
-    }
-
+    /**
+     * UC0048 / SCR-AD-04 §3.1b - Biên tập xác nhận đã đối chiếu nội dung với nguồn y khoa đã công bố.
+     * Sau bước này chatbot mới dùng dòng này (trừ khi tài liệu đang bị gỡ).
+     * <p>
+     * §3.2: nếu đây là bản THAY THẾ, bản đang dùng bị xoá vĩnh viễn ngay lúc này
+     * (document + chunk + embedding) - không giữ lịch sử, không khôi phục được.
+     *
+     * @return true nếu đã thay thế (xoá) bản cũ
+     */
     @Transactional
-    public void activateVersion(Long documentId, Long versionId) {
-        Document document = documentRepository.findById(documentId)
+    public boolean approveContent(Long documentId, String approverEmail) {
+        Document target = documentRepository.findById(documentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu: " + documentId));
-        Document target = documentRepository.findById(versionId)
-                .filter(v -> v.groupId().equals(document.groupId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Phiên bản không thuộc tài liệu này"));
 
         if (target.getStatus() != DocumentStatus.DONE) {
-            throw new IllegalStateException("Chỉ dùng được phiên bản đã xử lý xong");
+            throw new IllegalStateException("Chỉ xác nhận được bản đã xử lý xong");
         }
-        clearUnpublishedFlag(target);
-        if (target.isCurrentVersion()) {
-            return;
+        if (target.getContentApprovedAt() != null) {
+            throw new IllegalStateException("Bản này đã được xác nhận nội dung");
         }
-        documentRepository.clearCurrent(target.groupId());
-        target.setCurrentVersion(true);
+        boolean replacesOld = target.isReplacement();
+        if (replacesOld) {
+            // Lam TRUOC khi dong vao target: truy van findGroup se flush target, ma ban thay the
+            // khong duoc mang co "da xac nhan" (ck_documents_replacement_pending).
+            groupPruner.keepOnly(target, documentRepository.findGroup(target.groupId()));
+        }
+
+        // Toi day target la dong chinh. Chatbot dung no ngay, tru khi tai lieu dang bi go
+        // (co "da go" da duoc chuyen sang tu dong chinh cu) - khi do cho toi luc dang lai.
+        target.setContentApprovedAt(Instant.now());
+        target.setContentApprovedBy(approverEmail);
         documentRepository.save(target);
+        return replacesOld;
     }
 
-    /**
-     * UC0050 - go tai lieu khoi chatbot nhung giu nguyen du lieu, co the dang lai
-     * sau.
-     */
+    /** UC0050 - gỡ tài liệu khỏi chatbot nhưng giữ nguyên dữ liệu, có thể đăng lại sau. */
     @Transactional
     public void unpublish(Long documentId) {
         Document document = documentRepository.findById(documentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu: " + documentId));
-
-        boolean hasDone = documentRepository.findGroup(document.groupId()).stream()
-                .anyMatch(v -> v.getStatus() == DocumentStatus.DONE);
-        if (!hasDone) {
-            throw new IllegalStateException("Tài liệu chưa có phiên bản nào xử lý xong, chưa có gì để gỡ");
+        Document main = mainRowOf(document);
+        if (!main.isInUse()) {
+            throw new IllegalStateException("Chatbot đang không dùng tài liệu này nên không có gì để gỡ");
         }
 
-        documentRepository.clearCurrent(document.groupId());
-
-        // Danh dau "go co chu dich" tren dong goc. clearCurrent la cau UPDATE hang loat
-        // nen
-        // ban trong bo nho co the con ghi "dang dung" (cu) - dong bo lai truoc khi
-        // save, neu
-        // khong save(root) se ghi de is_current = true tro lai.
-        Document root = rootOf(document);
-        root.setCurrentVersion(false);
-        root.setUnpublishedAt(Instant.now());
-        documentRepository.save(root);
+        main.setUnpublishedAt(Instant.now());
+        documentRepository.save(main);
     }
 
-    /** UC0050 - dang lai: bat phien ban DONE moi nhat cua nhom. */
+    /** UC0050 - đăng lại tài liệu đã gỡ: chatbot dùng lại bản đã được Biên tập xác nhận. */
     @Transactional
     public void publish(Long documentId) {
         Document document = documentRepository.findById(documentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu: " + documentId));
-        Long groupId = document.groupId();
-        Document latestDone = documentRepository.findGroup(groupId).stream()
-                .filter(v -> v.getStatus() == DocumentStatus.DONE)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("Chưa có phiên bản nào xử lý xong để đăng"));
-
-        clearUnpublishedFlag(latestDone);
-        if (latestDone.isCurrentVersion()) {
-            return;
+        Document main = mainRowOf(document);
+        if (main.getUnpublishedAt() == null) {
+            throw new IllegalStateException("Tài liệu chưa bị gỡ khỏi chatbot nên không cần đăng lại");
         }
-        documentRepository.clearCurrent(groupId);
-        latestDone.setCurrentVersion(true);
-        documentRepository.save(latestDone);
+        // Khong can kiem tra "da xac nhan chua": chi tai lieu da xac nhan moi go duoc
+        // (ck_documents_unpublished_requires_approval).
+        main.setUnpublishedAt(null);
+        documentRepository.save(main);
     }
 
     @Transactional
@@ -298,62 +301,14 @@ public class DocumentStatusService {
         documentRepository.updateGroupInfo(document.groupId(), title, sourceUrl, Instant.now());
     }
 
-    /**
-     * UC0055 - tim cum tu trong noi dung tai lieu dang dung, tra doan trich quanh
-     * cho khop.
-     */
-    @Transactional(readOnly = true)
-    public DocumentSearchResult searchContent(String query) {
-        String q = query == null ? "" : query.trim();
-        if (q.length() < 2) {
-            throw new IllegalArgumentException("Nhập ít nhất 2 ký tự để tìm kiếm");
-        }
-        if (q.length() > MAX_QUERY_LENGTH) {
-            throw new IllegalArgumentException("Từ khóa quá dài (tối đa " + MAX_QUERY_LENGTH + " ký tự)");
-        }
-        String escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-
-        // SQL lay toi da 51 dong: du 51 nghia la con ket qua chua hien -> truncated.
-        var rows = chunkRepository.searchContent(escaped);
-        boolean truncated = rows.size() > MAX_SEARCH_RESULTS;
-
-        List<DocumentSearchHit> items = rows.stream()
-                .limit(MAX_SEARCH_RESULTS)
-                .map(row -> new DocumentSearchHit(row.getDocumentId(), row.getTitle(),
-                        row.getChunkIndex(), snippet(row.getContent(), q), row.getContent()))
-                .toList();
-        return new DocumentSearchResult(items, truncated);
-    }
-
-    /** Cat ~120 ky tu truoc va sau vi tri khop dau tien, them "…" neu bi cat. */
-    static String snippet(String content, String q) {
-        String text = content.replaceAll("\\s+", " ").trim();
-        int index = text.toLowerCase(Locale.ROOT).indexOf(q.toLowerCase(Locale.ROOT));
-        if (index < 0) {
-            index = 0;
-        }
-        int start = Math.max(0, index - SNIPPET_RADIUS);
-        int end = Math.min(text.length(), index + q.length() + SNIPPET_RADIUS);
-        return (start > 0 ? "…" : "") + text.substring(start, end) + (end < text.length() ? "…" : "");
-    }
-
-    /** Dong goc cua nhom chua phien ban nay (chinh no neu no la ban goc). */
-    private Document rootOf(Document version) {
-        Long groupId = version.groupId();
-        if (groupId.equals(version.getId())) {
-            return version;
+    /** Dong chinh cua tai lieu chua dong nay (chinh no neu no la dong chinh). */
+    private Document mainRowOf(Document row) {
+        Long groupId = row.groupId();
+        if (groupId.equals(row.getId())) {
+            return row;
         }
         return documentRepository.findById(groupId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu: " + groupId));
-    }
-
-    /** Dang lai / dung 1 ban cu thi bo co "da go" tren dong goc. */
-    private void clearUnpublishedFlag(Document version) {
-        Document root = rootOf(version);
-        if (root.getUnpublishedAt() != null) {
-            root.setUnpublishedAt(null);
-            documentRepository.save(root);
-        }
     }
 
     private Document getDocument(Long documentId) {

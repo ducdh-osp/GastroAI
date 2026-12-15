@@ -19,7 +19,7 @@ interface TopicFormValues {
   sortOrder?: number | null
 }
 
-/** UC0066 - Admin/Bác sĩ quản lý chủ đề dùng để phân loại bài viết kiến thức (và FAQ sau này). */
+/** UC0066 - Admin / Biên tập chuyên môn y khoa quản lý chủ đề dùng chung cho bài viết kiến thức và FAQ. */
 export default function CmsArticleTopicsPage() {
   const [topics, setTopics] = useState<ArticleTopic[]>([])
   const [loading, setLoading] = useState(true)
@@ -77,28 +77,42 @@ export default function CmsArticleTopicsPage() {
     setMovingId(currentTopic.id)
 
     try {
-      let currentOrder = targetTopic.sortOrder
-      let targetOrder = currentTopic.sortOrder
-      if (currentOrder === targetOrder) {
-        if (direction === 'up') {
-          currentOrder = Math.max(0, targetOrder - 5)
-        } else {
-          currentOrder = targetOrder + 5
-        }
+      const updates: Array<Promise<ArticleTopic>> = []
+      const hasDuplicateOrder = new Set(topics.map((t) => t.sortOrder)).size < topics.length
+
+      if (!hasDuplicateOrder && currentTopic.sortOrder !== targetTopic.sortOrder) {
+        updates.push(
+          updateArticleTopic(currentTopic.id, {
+            name: currentTopic.name,
+            sortOrder: targetTopic.sortOrder,
+            version: currentTopic.version,
+          }),
+          updateArticleTopic(targetTopic.id, {
+            name: targetTopic.name,
+            sortOrder: currentTopic.sortOrder,
+            version: targetTopic.version,
+          }),
+        )
+      } else {
+        // Khi có các mục trùng sortOrder (vd đều bằng 0), đánh số lại theo vị trí mới để bấm lên/xuống luôn có tác dụng.
+        const reordered = [...topics]
+        reordered[index] = targetTopic
+        reordered[targetIndex] = currentTopic
+        reordered.forEach((topic, idx) => {
+          const desiredOrder = (idx + 1) * 10
+          if (topic.sortOrder !== desiredOrder) {
+            updates.push(
+              updateArticleTopic(topic.id, {
+                name: topic.name,
+                sortOrder: desiredOrder,
+                version: topic.version,
+              }),
+            )
+          }
+        })
       }
 
-      await Promise.all([
-        updateArticleTopic(currentTopic.id, {
-          name: currentTopic.name,
-          sortOrder: currentOrder,
-          version: currentTopic.version,
-        }),
-        updateArticleTopic(targetTopic.id, {
-          name: targetTopic.name,
-          sortOrder: targetOrder,
-          version: targetTopic.version,
-        }),
-      ])
+      await Promise.all(updates)
 
       message.success(`Đã đổi thứ tự "${currentTopic.name}"`)
       load()
@@ -202,51 +216,64 @@ export default function CmsArticleTopicsPage() {
         </div>
       ),
     },
-    { title: 'Số bài viết', dataIndex: 'articleCount', key: 'articleCount', width: 130 },
+    { title: 'Số bài viết', dataIndex: 'articleCount', key: 'articleCount', width: 120, align: 'center' },
+    {
+      title: 'Số FAQ',
+      dataIndex: 'faqCount',
+      key: 'faqCount',
+      width: 110,
+      align: 'center',
+      render: (val?: number) => val ?? 0,
+    },
     {
       title: 'Thao tác',
       key: 'actions',
       width: 130,
-      render: (_, topic) => (
-        <div className="flex gap-1">
-          <Tooltip title="Sửa">
-            <Button type="text" icon={<EditOutlined />} aria-label={`Sửa chủ đề ${topic.name}`} onClick={() => openEdit(topic)} />
-          </Tooltip>
-          <Popconfirm
-            title="Xoá chủ đề này?"
-            description={
-              topic.articleCount > 0
-                ? `Còn ${topic.articleCount} bài viết đang dùng, hệ thống sẽ không cho xoá.`
-                : 'Thao tác không thể hoàn tác.'
-            }
-            okText="Xoá"
-            cancelText="Huỷ"
-            okButtonProps={{ danger: true }}
-            onConfirm={() => handleDelete(topic)}
-          >
-            <Button
-              type="text"
-              danger
-              icon={<DeleteOutlined />}
-              loading={deletingId === topic.id}
-              aria-label={`Xoá chủ đề ${topic.name}`}
-            />
-          </Popconfirm>
-        </div>
-      ),
+      align: 'center',
+      render: (_, topic) => {
+        const faqCount = topic.faqCount ?? 0
+        const hasRefs = topic.articleCount > 0 || faqCount > 0
+        return (
+          <div className="flex justify-center gap-1">
+            <Tooltip title="Sửa">
+              <Button type="text" icon={<EditOutlined />} aria-label={`Sửa chủ đề ${topic.name}`} onClick={() => openEdit(topic)} />
+            </Tooltip>
+            <Popconfirm
+              title="Xoá chủ đề này?"
+              description={
+                hasRefs
+                  ? `Còn ${topic.articleCount} bài viết và ${faqCount} FAQ đang dùng, hệ thống sẽ không cho xoá.`
+                  : 'Thao tác không thể hoàn tác.'
+              }
+              okText="Xoá"
+              cancelText="Huỷ"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => handleDelete(topic)}
+            >
+              <Button
+                type="text"
+                danger
+                icon={<DeleteOutlined />}
+                loading={deletingId === topic.id}
+                aria-label={`Xoá chủ đề ${topic.name}`}
+              />
+            </Popconfirm>
+          </div>
+        )
+      },
     },
   ]
 
   return (
     <CmsAppShell>
-      <div className="mx-auto max-w-4xl">
+      <div className="w-full">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <Text type="secondary">Kho tri thức</Text>
             <Title level={2} className="mb-1! mt-1!">Chủ đề bài viết</Title>
             <Text type="secondary">
-              Nhóm chủ đề (vd: dạ dày, đại tràng, chế độ ăn) dùng để phân loại bài viết kiến thức.
-              Đổi tên một chủ đề sẽ cập nhật theo các bài viết đang dùng nó.
+              Nhóm chủ đề (vd: dạ dày, đại tràng, chế độ ăn) dùng chung để phân loại bài viết kiến thức và FAQ.
+              Đổi tên một chủ đề sẽ cập nhật theo các bài viết và FAQ đang dùng nó.
             </Text>
           </div>
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
@@ -254,9 +281,9 @@ export default function CmsArticleTopicsPage() {
           </Button>
         </div>
 
-        {error && <Alert type="error" message={error} showIcon className="mb-4" />}
+        {error && <Alert type="error" message={error} showIcon className="mb-4!" />}
 
-        <Card className="rounded-2xl border-black/5 shadow-sm">
+        <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
           <Table<ArticleTopic>
             columns={columns}
             dataSource={topics}
@@ -277,7 +304,7 @@ export default function CmsArticleTopicsPage() {
           confirmLoading={saving}
           destroyOnHidden
         >
-          <Form<TopicFormValues> form={form} layout="vertical" onFinish={handleSubmit} className="mt-4">
+          <Form<TopicFormValues> form={form} layout="vertical" onFinish={handleSubmit} className="mt-4!">
             <Form.Item
               name="name"
               label="Tên chủ đề"

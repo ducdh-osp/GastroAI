@@ -113,9 +113,31 @@ const reasonExplanations: Record<string, string> = {
   NON_EMERGENCY_WARNING_SIGNS_PRESENT: 'Có dấu hiệu cần được nhân viên y tế xem xét.',
   SELF_REPORTED_SEVERITY: 'Kết quả dựa trên mức độ bạn tự đánh giá.',
   IMPACT_OR_WORSENING_ESCALATION: 'Mức đánh giá được nâng lên vì sinh hoạt bị ảnh hưởng hoặc triệu chứng đang nặng hơn.',
+  SENSITIVE_GROUP_ESCALATION: 'Mức đánh giá được nâng lên do thuộc nhóm đối tượng cần thận trọng cao hơn (dưới 18 tuổi hoặc đang mang thai/mới sinh) và có dấu hiệu tăng nặng.',
+  PEDIATRIC_PRECAUTION: 'Triệu chứng ở người dưới 18 tuổi từ mức trung bình trở lên hoặc có ảnh hưởng sinh hoạt nên được nhân viên y tế kiểm tra sớm.',
+  PREGNANT_OR_POSTPARTUM_PRECAUTION: 'Triệu chứng tiêu hóa ở người đang mang thai hoặc mới sinh luôn được khuyến nghị trao đổi với nhân viên y tế để đảm bảo an toàn.',
+  PATIENT_GROUP_UNCERTAIN: 'Nhóm đối tượng chưa được xác định rõ nên hệ thống vẫn đánh giá dựa trên triệu chứng đã nhập và khuyến nghị hỏi ý kiến nhân viên y tế.',
   SEVERE_SELF_REPORTED_SYMPTOMS: 'Bạn tự đánh giá triệu chứng ở mức nặng.',
   NEEDS_MORE_INFORMATION: 'Thông tin hiện có chưa đủ để xác định mức độ.',
   DURATION_UNCLEAR: 'Thời gian kéo dài chưa rõ; nên trao đổi thêm với nhân viên y tế.',
+}
+
+const patientGroupNotice: Partial<Record<PatientGroup, { title: string; description: string }>> = {
+  UNDER_18: {
+    title: 'Áp dụng ngưỡng thận trọng cho người dưới 18 tuổi',
+    description:
+      'Hệ thống vẫn chấm mức độ dựa trên toàn bộ câu trả lời chi tiết phía sau và sẽ khuyến nghị đi khám sớm hơn nếu triệu chứng từ mức trung bình trở lên hoặc ảnh hưởng sinh hoạt.',
+  },
+  PREGNANT_OR_RECENTLY_POSTPARTUM: {
+    title: 'Lưu ý dành cho người đang mang thai hoặc mới sinh',
+    description:
+      'Hệ thống vẫn đánh giá mức độ nhẹ/trung bình/nặng theo các câu trả lời tiếp theo, đồng thời luôn khuyến nghị bạn trao đổi với nhân viên y tế để bảo đảm an toàn.',
+  },
+  UNSURE: {
+    title: 'Nhóm đối tượng chưa được xác định rõ',
+    description:
+      'Hệ thống vẫn đánh giá mức độ dựa trên triệu chứng, sinh hoạt và diễn tiến bạn cung cấp, đồng thời khuyến nghị tham khảo thêm nhân viên y tế.',
+  },
 }
 
 function getCareAdvice(careRecommendation?: CareRecommendation) {
@@ -169,7 +191,7 @@ export default function SymptomAssessmentPage() {
   }
 
   function next() {
-    if (step === 0) {
+    if (step === 1) {
       if (!answers.primarySymptom) {
         showError('Vui lòng chọn triệu chứng chính ở mục 1.')
         return
@@ -178,26 +200,24 @@ export default function SymptomAssessmentPage() {
         showError('Vui lòng nhập mô tả chi tiết cho triệu chứng khác ở mục 1.')
         return
       }
+    }
+    if (step === 2) {
       if (!answers.duration) {
-        showError('Vui lòng chọn thời gian triệu chứng kéo dài ở mục 2.')
+        showError('Vui lòng chọn thời gian triệu chứng kéo dài ở mục 1.')
         return
       }
       if (!answers.patientGroup) {
-        showError('Vui lòng chọn đối tượng được đánh giá ở mục 3.')
+        showError('Vui lòng chọn đối tượng được đánh giá ở mục 2.')
         return
       }
     }
-    if (step === 1) {
+    if (step === 3) {
       if (!answers.reportedSeverity) {
         showError('Vui lòng chọn mức độ ảnh hưởng của triệu chứng ở mục 1.')
         return
       }
-      if (!answers.progression) {
-        showError('Vui lòng chọn diễn tiến triệu chứng gần đây ở mục 2.')
-        return
-      }
       if (!answers.activityImpact) {
-        showError('Vui lòng chọn mức ảnh hưởng sinh hoạt ở mục 3.')
+        showError('Vui lòng chọn mức ảnh hưởng sinh hoạt ở mục 2.')
         return
       }
     }
@@ -206,8 +226,27 @@ export default function SymptomAssessmentPage() {
     containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  function triggerImmediateEmergencyWarning() {
+    setError(null)
+    setResult({
+      id: 0,
+      assessedAt: new Date().toISOString(),
+      severityLevel: 'SEVERE',
+      careRecommendation: 'EMERGENCY_CARE',
+      emergency: true,
+      matchedGroups: [],
+      requiresClinicianReview: true,
+      reasonCodes: ['WARNING_SIGNS_PRESENT'],
+    })
+    containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   async function submit() {
-    if (!answers.primarySymptom || !answers.duration || !answers.reportedSeverity || !answers.activityImpact || !answers.progression || !answers.patientGroup) {
+    if (!answers.progression) {
+      showError('Vui lòng chọn diễn tiến triệu chứng gần đây.')
+      return
+    }
+    if (!answers.primarySymptom || !answers.duration || !answers.patientGroup || !answers.reportedSeverity || !answers.activityImpact) {
       showError('Thiếu thông tin bắt buộc. Hãy quay lại kiểm tra các câu trả lời.')
       return
     }
@@ -242,76 +281,110 @@ export default function SymptomAssessmentPage() {
     containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  function goBack() {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) {
+      navigate(-1)
+    } else {
+      navigate('/chat')
+    }
+  }
+
   const warningSet = new Set(answers.warningSigns ?? [])
   const emergencySelected = emergencyWarningOptions.some((option) => warningSet.has(option.value))
+  const isEmergencyShortcut = result?.id === 0
   const careAdvice = result
     ? (getCareAdvice(result.careRecommendation) ?? {
-        type: 'info' as const,
-        title: 'Kết quả đánh giá',
-        description: 'Hãy liên hệ cơ sở y tế để được tư vấn chi tiết hơn nếu triệu chứng tiếp diễn.',
-      })
+      type: 'info' as const,
+      title: 'Kết quả đánh giá',
+      description: 'Hãy liên hệ cơ sở y tế để được tư vấn chi tiết hơn nếu triệu chứng tiếp diễn.',
+    })
     : null
-  const titleForSeverity = answers.reportedSeverity ? severityLabels[answers.reportedSeverity] : 'Chưa chọn'
+  const titleForSeverity = answers.reportedSeverity ? severityLabels[answers.reportedSeverity] : null
 
   return (
     <AppShell fixedViewport>
-      <div ref={containerRef} className="mx-auto flex h-full min-h-0 max-w-4xl flex-col overflow-y-auto overscroll-contain pr-1">
-        <div className="mb-6 flex shrink-0 items-center justify-between gap-4">
+      <div ref={containerRef} className="flex h-full min-h-0 w-full flex-col gap-5 overflow-y-auto overscroll-contain pr-1">
+        <div className="flex shrink-0 items-center justify-between gap-4">
           <div>
             <Text type="secondary">Sàng lọc triệu chứng</Text>
             <Title level={2} className="mb-1! mt-1!">Đánh giá triệu chứng</Title>
             <Text type="secondary">Trả lời các câu hỏi để nhận hướng dẫn tham khảo.</Text>
           </div>
-          <Button icon={<ArrowLeftOutlined />} size="middle" className="!rounded-lg" onClick={() => navigate(-1)}>Quay lại tư vấn</Button>
+          <Button icon={<ArrowLeftOutlined />} size="middle" className="!rounded-lg" onClick={goBack}>Quay lại tư vấn</Button>
         </div>
 
         <Alert
-          className="mb-6 shrink-0 rounded-xl"
+          className="shrink-0 rounded-xl"
           type="info"
           showIcon
-          message="Công cụ sàng lọc tham khảo, không chẩn đoán bệnh và không thay thế bác sĩ."
+          title="Công cụ sàng lọc tham khảo, không chẩn đoán bệnh và không thay thế bác sĩ."
         />
 
         {!result && (
-          <div className="my-6 shrink-0 px-1 py-1">
+          <div className="shrink-0 px-1 py-2">
             <Steps
               current={step}
               responsive
-              items={[{ title: 'Triệu chứng' }, { title: 'Mức độ' }, { title: 'Dấu hiệu cảnh báo' }]}
+              items={[
+                { title: 'Cảnh báo' },
+                { title: 'Triệu chứng' },
+                { title: 'Thời gian & Đối tượng' },
+                { title: 'Mức độ & Ảnh hưởng' },
+                { title: 'Diễn tiến' },
+              ]}
             />
           </div>
         )}
 
-        {error && (
-          <Alert
-            type="error"
-            showIcon
-            message={error}
-            className="mb-6 mt-2 shrink-0 rounded-xl shadow-xs"
-          />
-        )}
-
         {result && careAdvice ? (
-          <div className="space-y-5 pb-6">
-            <Card className="rounded-2xl border-black/5 shadow-sm">
+          <div className="flex shrink-0 flex-col gap-5 pb-6">
+            <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
               <Result
                 status={result.careRecommendation === 'EMERGENCY_CARE' ? 'error' : result.careRecommendation === 'SEE_DOCTOR' ? 'warning' : 'success'}
                 icon={result.emergency ? <ExclamationCircleOutlined /> : <CheckCircleOutlined />}
                 title={<span className="flex flex-wrap items-center justify-center gap-2">Mức đánh giá: <Tag color={severityColors[result.severityLevel]}>{severityLabels[result.severityLevel]}</Tag></span>}
-                subTitle="Kết quả dựa trên câu trả lời bạn cung cấp, không phải chẩn đoán."
+                subTitle="Đây là gợi ý sơ bộ dựa trên câu trả lời bạn cung cấp, không thay thế chẩn đoán của bác sĩ."
               />
-              <Alert type={careAdvice.type} showIcon message={careAdvice.title} description={careAdvice.description} />
-              {result.emergency && <Alert className="mt-3" type="error" showIcon message="Nếu dấu hiệu đang xảy ra, hãy gọi 115 hoặc đến cơ sở y tế gần nhất ngay." />}
+              <Alert
+                type={result.emergency ? 'error' : careAdvice.type}
+                showIcon
+                title={careAdvice.title}
+                description={
+                  result.emergency ? (
+                    <span>
+                      Nếu dấu hiệu đang xảy ra, hãy gọi{' '}
+                      <a href="tel:115" className="font-bold underline">115</a>{' '}
+                      hoặc đến cơ sở y tế gần nhất ngay; đừng chờ chatbot đánh giá thêm.
+                      {result.careRecommendation !== 'EMERGENCY_CARE' && ` ${careAdvice.description}`}
+                    </span>
+                  ) : (
+                    careAdvice.description
+                  )
+                }
+              />
             </Card>
 
-            <Card title="Tóm tắt câu trả lời" className="rounded-2xl border-black/5 shadow-sm">
+            <Card title="Tóm tắt câu trả lời" className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
               <dl className="grid gap-4 sm:grid-cols-2">
-                <div><dt className="text-xs text-slate-500 dark:text-white">Triệu chứng chính</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{symptomLabel(answers.primarySymptom)}{answers.primarySymptomDetail ? `: ${answers.primarySymptomDetail}` : ''}</dd></div>
-                <div><dt className="text-xs text-slate-500 dark:text-white">Thời gian</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{durationLabel(answers.duration)}</dd></div>
-                <div><dt className="text-xs text-slate-500 dark:text-white">Đối tượng</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{groupLabel(answers.patientGroup)}</dd></div>
-                <div><dt className="text-xs text-slate-500 dark:text-white">Mức độ tự đánh giá</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{titleForSeverity}</dd></div>
-                <div><dt className="text-xs text-slate-500 dark:text-white">Ảnh hưởng sinh hoạt</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{activityImpactLabel(answers.activityImpact)}</dd></div>
-                <div><dt className="text-xs text-slate-500 dark:text-white">Diễn tiến</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{progressionLabel(answers.progression)}</dd></div>
+                {answers.primarySymptom && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Triệu chứng chính</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{symptomLabel(answers.primarySymptom)}{answers.primarySymptomDetail ? `: ${answers.primarySymptomDetail}` : ''}</dd></div>
+                )}
+                {answers.duration && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Thời gian</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{durationLabel(answers.duration)}</dd></div>
+                )}
+                {answers.patientGroup && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Đối tượng</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{groupLabel(answers.patientGroup)}</dd></div>
+                )}
+                {titleForSeverity && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Mức độ tự đánh giá</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{titleForSeverity}</dd></div>
+                )}
+                {answers.activityImpact && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Ảnh hưởng sinh hoạt</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{activityImpactLabel(answers.activityImpact)}</dd></div>
+                )}
+                {answers.progression && (
+                  <div><dt className="text-xs text-slate-500 dark:text-white">Diễn tiến</dt><dd className="mb-0 mt-1 font-medium text-slate-800 dark:text-white">{progressionLabel(answers.progression)}</dd></div>
+                )}
                 <div className="sm:col-span-2">
                   <dt className="text-xs text-slate-500 dark:text-white">Dấu hiệu đã chọn</dt>
                   <dd className="mb-0 mt-1 text-slate-800 dark:text-white">
@@ -319,6 +392,11 @@ export default function SymptomAssessmentPage() {
                   </dd>
                 </div>
               </dl>
+              {isEmergencyShortcut && (
+                <p className="mb-0 mt-3 text-xs text-amber-700 dark:text-amber-300">
+                  Bạn đã chọn xem hướng dẫn cấp cứu ngay và bỏ qua các bước khai báo chi tiết (bản xem nhanh này chưa được lưu vào hồ sơ).
+                </p>
+              )}
               {result.reasonCodes.length > 0 && (
                 <div className="mt-4 border-t border-slate-100 dark:border-white/10 pt-3">
                   <Text strong>Vì sao có kết quả này</Text>
@@ -328,19 +406,101 @@ export default function SymptomAssessmentPage() {
                 </div>
               )}
               <p className="mb-0 mt-4 border-t border-slate-100 dark:border-white/10 pt-3 text-xs leading-5 text-slate-500 dark:text-white">
-                Mức đánh giá lấy mức độ bạn tự khai làm cơ sở; dấu hiệu cảnh báo, mức ảnh hưởng sinh hoạt và diễn tiến có thể làm thay đổi kết quả. Thời gian và triệu chứng chính được ghi nhận để cung cấp ngữ cảnh.
+                Mức đánh giá lấy mức độ bạn tự khai làm cơ sở; dấu hiệu cảnh báo, nhóm đối tượng, mức ảnh hưởng sinh hoạt và diễn tiến có thể làm thay đổi kết quả. Thời gian và triệu chứng chính được ghi nhận để cung cấp ngữ cảnh.
               </p>
             </Card>
 
             <div className="flex flex-wrap justify-end gap-3.5 pt-2">
-              <Button size="middle" className="!h-10 !rounded-lg !px-5 font-medium" onClick={() => navigate(-1)}>Quay lại</Button>
+              <Button size="middle" className="!h-10 !rounded-lg !px-5 font-medium" onClick={goBack}>Quay lại</Button>
               <Button size="middle" className="!h-10 !rounded-lg !px-5 font-medium" icon={<HeartOutlined />} onClick={restart}>Đánh giá mới</Button>
-              <Button type="primary" size="middle" className="!h-10 !rounded-lg !px-6 font-medium shadow-xs" onClick={() => navigate('/chat')}>Tư vấn thêm với Trợ lý AI</Button>
+              <Button
+                type="primary"
+                size="middle"
+                className="!h-10 !rounded-lg !px-6 font-medium shadow-xs"
+                onClick={() => {
+                  const selectedWarnings = [...warningSet].map(warningLabel)
+                  const initialQuestion = isEmergencyShortcut
+                    ? `Tôi vừa sàng lọc triệu chứng và phát hiện dấu hiệu cảnh báo khẩn cấp (${selectedWarnings.length ? selectedWarnings.join(', ') : 'cần trợ giúp khẩn cấp'} — khuyến nghị: ${careAdvice.title}). Trong lúc chờ liên hệ cấp cứu hoặc đến cơ sở y tế, tôi cần lưu ý gì?`
+                    : `Tôi vừa sàng lọc triệu chứng "${symptomLabel(answers.primarySymptom)}"${answers.duration ? ` (kéo dài: ${durationLabel(answers.duration)}, mức độ: ${severityLabels[result.severityLevel]}, khuyến nghị: ${careAdvice.title})` : ` (mức độ: ${severityLabels[result.severityLevel]}, khuyến nghị: ${careAdvice.title})`}. Hãy tư vấn thêm giúp tôi về kết quả này.`
+                  navigate('/chat', { state: { initialQuestion } })
+                }}
+              >
+                Trò chuyện thêm với AI về kết quả này
+              </Button>
             </div>
           </div>
         ) : (
-          <Card className="rounded-2xl border-black/5 shadow-sm">
+          <Card className="mb-6 shrink-0 rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
             {step === 0 && (
+              <div className="flex flex-col gap-6">
+                <div>
+                  <Title level={4} className="mb-1!">Kiểm tra dấu hiệu cảnh báo trước tiên</Title>
+                  <Text type="secondary">Chọn tất cả dấu hiệu bạn đang gặp để hệ thống sàng lọc nguy cơ khẩn cấp ngay. Nếu không có, cứ để trống và nhấn Tiếp tục.</Text>
+                </div>
+
+                {emergencySelected && (
+                  <Alert
+                    className="rounded-xl"
+                    type="error"
+                    showIcon
+                    title="Phát hiện dấu hiệu cần trợ giúp khẩn cấp"
+                    description={
+                      <div className="space-y-2">
+                        <div>
+                          Hãy ưu tiên gọi{' '}
+                          <a href="tel:115" className="font-bold underline">115</a>{' '}
+                          hoặc đến cơ sở y tế gần nhất ngay lập tức — không cần chờ hoàn thành hết 5 bước.
+                        </div>
+                        <Button type="primary" danger size="small" onClick={triggerImmediateEmergencyWarning}>
+                          Xem hướng dẫn cấp cứu ngay
+                        </Button>
+                      </div>
+                    }
+                  />
+                )}
+
+                <section className="rounded-xl border border-red-200 bg-red-50/60 p-4.5 dark:border-red-900/60 dark:bg-red-950/35">
+                  <div className="mb-3.5 text-red-900 dark:text-red-200">
+                    <h3 className="m-0 flex items-center gap-2 font-semibold">
+                      <ExclamationCircleOutlined />
+                      <span>Dấu hiệu cần trợ giúp khẩn cấp</span>
+                    </h3>
+                    <p className="mb-0 mt-1 text-sm leading-5 text-red-800 dark:text-red-300">Nếu đang gặp một trong các dấu hiệu này, hãy gọi 115 hoặc đến cơ sở y tế gần nhất ngay.</p>
+                  </div>
+                  <Checkbox.Group
+                    value={answers.warningSigns}
+                    onChange={(values) => updateWarningGroup(values as WarningSign[], emergencyWarningOptions)}
+                    className="grid w-full gap-3 sm:grid-cols-2"
+                  >
+                    {emergencyWarningOptions.map((option) => (
+                      <Checkbox key={option.value} value={option.value} className="!m-0 rounded-lg border border-red-100 bg-white px-3.5 py-3 leading-5 dark:border-red-900/50 dark:bg-neutral-800">
+                        {option.label}
+                      </Checkbox>
+                    ))}
+                  </Checkbox.Group>
+                </section>
+
+                <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-4.5 dark:border-amber-900/60 dark:bg-amber-950/35">
+                  <div className="mb-3.5 text-amber-950 dark:text-amber-200">
+                    <h3 className="m-0 font-semibold">Dấu hiệu nên được nhân viên y tế xem xét</h3>
+                    <p className="mb-0 mt-1 text-sm leading-5 text-amber-900 dark:text-amber-300">Các dấu hiệu này sẽ được ghi nhận trong kết quả để bạn trao đổi với nhân viên y tế.</p>
+                  </div>
+                  <Checkbox.Group
+                    value={answers.warningSigns}
+                    onChange={(values) => updateWarningGroup(values as WarningSign[], clinicianReviewWarningOptions)}
+                    className="grid w-full gap-3 sm:grid-cols-2"
+                  >
+                    {clinicianReviewWarningOptions.map((option) => (
+                      <Checkbox key={option.value} value={option.value} className="!m-0 rounded-lg border border-amber-100 bg-white px-3.5 py-3 leading-5 dark:border-amber-900/50 dark:bg-neutral-800">
+                        {option.label}
+                      </Checkbox>
+                    ))}
+                  </Checkbox.Group>
+                </section>
+              </div>
+            )}
+
+            {step === 1 && (
               <div className="space-y-7">
                 <section>
                   <div className="flex items-center gap-2.5">
@@ -381,10 +541,14 @@ export default function SymptomAssessmentPage() {
                     </div>
                   )}
                 </section>
+              </div>
+            )}
 
+            {step === 2 && (
+              <div className="space-y-7">
                 <section>
                   <div className="flex items-center gap-2.5">
-                    <Title level={4} className="mb-1!">2. Triệu chứng kéo dài bao lâu?</Title>
+                    <Title level={4} className="mb-1!">1. Triệu chứng kéo dài bao lâu?</Title>
                     {answers.duration ? <Tag color="success">Đã chọn</Tag> : <Tag color="default">Chưa chọn</Tag>}
                   </div>
                   <Text type="secondary">Chọn khoảng thời gian gần đúng; đây là thông tin bổ sung cho kết quả.</Text>
@@ -406,7 +570,7 @@ export default function SymptomAssessmentPage() {
 
                 <section>
                   <div className="flex items-center gap-2.5">
-                    <Title level={4} className="mb-1!">3. Bạn đang đánh giá cho ai?</Title>
+                    <Title level={4} className="mb-1!">2. Bạn đang đánh giá cho ai?</Title>
                     {answers.patientGroup ? <Tag color="success">Đã chọn</Tag> : <Tag color="default">Chưa chọn</Tag>}
                   </div>
                   <Text type="secondary">Chọn nhóm phù hợp nhất với người đang có triệu chứng.</Text>
@@ -428,20 +592,20 @@ export default function SymptomAssessmentPage() {
                   <p className="mb-0 mt-3 text-sm leading-5 text-slate-500 dark:text-white">
                     “Không chắc” dùng khi bạn chưa xác định được người có triệu chứng thuộc nhóm nào trong ba nhóm còn lại.
                   </p>
-                  {answers.patientGroup === 'UNSURE' && (
+                  {answers.patientGroup && patientGroupNotice[answers.patientGroup] && (
                     <Alert
-                      className="mt-3.5 rounded-xl"
+                      className="mt-4! rounded-xl"
                       type="info"
                       showIcon
-                      message="Chưa thể đánh giá theo nhóm đối tượng"
-                      description="Công cụ hiện chưa áp dụng cách phân loại cho trường hợp này và sẽ khuyến nghị bạn trao đổi với nhân viên y tế."
+                      title={patientGroupNotice[answers.patientGroup]!.title}
+                      description={patientGroupNotice[answers.patientGroup]!.description}
                     />
                   )}
                 </section>
               </div>
             )}
 
-            {step === 1 && (
+            {step === 3 && (
               <div className="space-y-7">
                 <section>
                   <div className="flex items-center gap-2.5">
@@ -470,7 +634,29 @@ export default function SymptomAssessmentPage() {
 
                 <section>
                   <div className="flex items-center gap-2.5">
-                    <Title level={4} className="mb-1!">2. Diễn tiến trong thời gian gần đây</Title>
+                    <Title level={4} className="mb-1!">2. Mức ảnh hưởng đến sinh hoạt</Title>
+                    {answers.activityImpact ? <Tag color="success">Đã chọn</Tag> : <Tag color="default">Chưa chọn</Tag>}
+                  </div>
+                  <Text type="secondary">Trả lời riêng theo những gì bạn đang trải qua; mức này không tự suy ra từ mức độ triệu chứng.</Text>
+                  <div className="mt-3.5 grid gap-3.5 sm:grid-cols-3">
+                    {activityImpactOptions.map((option) => (
+                      <button key={option.value} type="button" aria-pressed={answers.activityImpact === option.value}
+                        onClick={() => update('activityImpact', option.value)}
+                        className={`min-h-28 rounded-xl border p-4 text-left transition-colors ${answers.activityImpact === option.value ? 'border-teal-600 bg-teal-50 ring-1 ring-teal-600 dark:bg-teal-900/30' : 'border-slate-200 bg-white hover:border-teal-300 hover:bg-slate-50 dark:border-white/10 dark:bg-neutral-800 dark:hover:bg-neutral-700'}`}>
+                        <span className="block font-semibold text-slate-800 dark:text-white">{option.label}</span>
+                        <span className="mt-2 block text-sm leading-5 text-slate-500 dark:text-white">{option.description}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {step === 4 && (
+              <div className="space-y-7">
+                <section>
+                  <div className="flex items-center gap-2.5">
+                    <Title level={4} className="mb-1!">Diễn tiến trong thời gian gần đây</Title>
                     {answers.progression ? <Tag color="success">Đã chọn</Tag> : <Tag color="default">Chưa chọn</Tag>}
                   </div>
                   <Text type="secondary">Chọn tình trạng hiện đang thay đổi theo hướng nào.</Text>
@@ -489,73 +675,6 @@ export default function SymptomAssessmentPage() {
                     ))}
                   </div>
                 </section>
-                <section>
-                  <div className="flex items-center gap-2.5">
-                    <Title level={4} className="mb-1!">3. Mức ảnh hưởng đến sinh hoạt</Title>
-                    {answers.activityImpact ? <Tag color="success">Đã chọn</Tag> : <Tag color="default">Chưa chọn</Tag>}
-                  </div>
-                  <Text type="secondary">Trả lời riêng theo những gì bạn đang trải qua; mức này không tự suy ra từ mức độ triệu chứng.</Text>
-                  <div className="mt-3.5 grid gap-3.5 sm:grid-cols-3">
-                    {activityImpactOptions.map((option) => (
-                      <button key={option.value} type="button" aria-pressed={answers.activityImpact === option.value}
-                        onClick={() => update('activityImpact', option.value)}
-                        className={`rounded-xl border p-4 text-left transition-colors ${answers.activityImpact === option.value ? 'border-teal-600 bg-teal-50 ring-1 ring-teal-600 dark:bg-teal-900/30' : 'border-slate-200 bg-white hover:border-teal-300 hover:bg-slate-50 dark:border-white/10 dark:bg-neutral-800 dark:hover:bg-neutral-700'}`}>
-                        <span className="block font-semibold text-slate-800 dark:text-white">{option.label}</span>
-                        <span className="mt-2 block text-sm leading-5 text-slate-500 dark:text-white">{option.description}</span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              </div>
-            )}
-
-            {step === 2 && (
-              <div className="space-y-6">
-                <div>
-                  <Title level={4} className="mb-1!">Bạn có đang gặp dấu hiệu nào dưới đây không?</Title>
-                  <Text type="secondary">Chọn tất cả dấu hiệu đang có. Nếu không có, cứ để trống và tiếp tục.</Text>
-                </div>
-
-                <section className="rounded-xl border border-red-200 bg-red-50/60 p-4.5">
-                  <div className="mb-3.5 flex items-start gap-2 text-red-900">
-                    <ExclamationCircleOutlined className="mt-1" />
-                    <div>
-                      <h3 className="m-0 font-semibold">Dấu hiệu cần trợ giúp khẩn cấp</h3>
-                      <p className="mb-0 mt-1 text-sm leading-5 text-red-800">Nếu đang gặp một trong các dấu hiệu này, hãy gọi 115 hoặc đến cơ sở y tế gần nhất ngay.</p>
-                    </div>
-                  </div>
-                  <Checkbox.Group
-                    value={answers.warningSigns}
-                    onChange={(values) => updateWarningGroup(values as WarningSign[], emergencyWarningOptions)}
-                    className="grid w-full gap-3 sm:grid-cols-2"
-                  >
-                    {emergencyWarningOptions.map((option) => (
-                      <Checkbox key={option.value} value={option.value} className="!m-0 rounded-lg border border-red-100 bg-white px-3.5 py-3 leading-5 dark:border-red-900/50 dark:bg-neutral-800">
-                        {option.label}
-                      </Checkbox>
-                    ))}
-                  </Checkbox.Group>
-                </section>
-
-                <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-4.5">
-                  <div className="mb-3.5 text-amber-950">
-                    <h3 className="m-0 font-semibold">Dấu hiệu nên được nhân viên y tế xem xét</h3>
-                    <p className="mb-0 mt-1 text-sm leading-5 text-amber-900">Các dấu hiệu này sẽ được ghi nhận trong kết quả để bạn trao đổi với nhân viên y tế.</p>
-                  </div>
-                  <Checkbox.Group
-                    value={answers.warningSigns}
-                    onChange={(values) => updateWarningGroup(values as WarningSign[], clinicianReviewWarningOptions)}
-                    className="grid w-full gap-3 sm:grid-cols-2"
-                  >
-                    {clinicianReviewWarningOptions.map((option) => (
-                      <Checkbox key={option.value} value={option.value} className="!m-0 rounded-lg border border-amber-100 bg-white px-3.5 py-3 leading-5 dark:border-amber-900/50 dark:bg-neutral-800">
-                        {option.label}
-                      </Checkbox>
-                    ))}
-                  </Checkbox.Group>
-                </section>
-
-                {emergencySelected && <Alert className="rounded-xl" type="error" showIcon message="Bạn đã chọn dấu hiệu cần trợ giúp khẩn cấp. Hãy ưu tiên gọi 115 hoặc đến cơ sở y tế gần nhất." />}
               </div>
             )}
 
@@ -568,8 +687,8 @@ export default function SymptomAssessmentPage() {
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 dark:border-white/10 pt-5">
               <Button size="middle" className="!h-10 !rounded-lg !px-5 font-medium" disabled={step === 0 || submitting} onClick={() => { setError(null); setStep((current) => current - 1) }}>Quay lại</Button>
-              <Text type="secondary" className="font-medium">Bước {step + 1} / 3</Text>
-              {step < 2 ? (
+              <Text type="secondary" className="font-medium">Bước {step + 1} / 5</Text>
+              {step < 4 ? (
                 <Button type="primary" size="middle" className="!h-10 !rounded-lg !px-6 font-medium shadow-xs" onClick={next}>Tiếp tục</Button>
               ) : (
                 <Button type="primary" size="middle" className="!h-10 !rounded-lg !px-6 font-medium shadow-xs" loading={submitting} onClick={() => void submit()}>Xem kết quả</Button>

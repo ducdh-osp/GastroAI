@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from 'react'
 import { getCmsLoginHistory } from '../../api/cmsAuth'
 import type { LoginHistoryItem } from '../../api/auth'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
+import { IpLocationText } from '../../components/cms/IpLocation'
 import { KeyOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 const { Title, Text } = Typography
 
 function pageSizeForViewport(height: number): number {
-  // Reserve space for the page heading, card padding and pager - giong cach
-  // LoginHistoryPage (patient) tinh, de bang chiem vua du chieu cao con lai thay vi
-  // de trong mot khoang lon ben duoi khi it du lieu hon 1 trang co dinh 20 dong.
+  // Reserve space for the page heading, card padding and pager so the table uses
+  // the available height instead of leaving a large blank area below a fixed page.
   return Math.max(4, Math.min(20, Math.floor((height - 400) / 50)))
 }
 
@@ -65,7 +65,12 @@ const columns: ColumnsType<LoginHistoryItem> = [
     title: 'Địa chỉ IP',
     key: 'ip',
     width: 160,
-    render: (_, record) => <Text code>{record.ipAddress ?? '—'}</Text>,
+    render: (_, record) => (
+      <>
+        <Text code>{record.ipAddress ?? '—'}</Text>
+        <IpLocationText location={record.ipLocation} />
+      </>
+    ),
   },
   {
     title: 'Lý do thất bại',
@@ -158,14 +163,14 @@ export default function CmsLoginHistoryPage() {
 
   return (
     <CmsAppShell>
-      <div className="flex h-[calc(100svh-3rem)] min-h-0 flex-col gap-4 overflow-hidden sm:h-[calc(100svh-4rem)]">
+      <div className="flex h-[calc(100svh-7.5rem)] min-h-0 flex-col gap-4 overflow-hidden sm:h-[calc(100svh-8.5rem)]">
         <div className="shrink-0">
           <Text type="secondary">Bảo mật tài khoản</Text>
           <Title level={2} className="mb-1! mt-1!">Lịch sử đăng nhập</Title>
           <Text type="secondary">Các lần đăng nhập gần đây vào tài khoản quản trị của bạn.</Text>
         </div>
 
-        {error && <Alert type="error" showIcon closable onClose={() => setError(null)} message={error} className="shrink-0" />}
+        {error && <Alert type="error" showIcon closable onClose={() => setError(null)} title={error} className="shrink-0" />}
 
         {!error && !loading && recentFailureCount > 0 && !alertDismissed && (
           <Alert
@@ -194,7 +199,7 @@ export default function CmsLoginHistoryPage() {
         )}
 
         <Card
-          className="min-h-0 flex-1 overflow-hidden rounded-2xl border-black/5 shadow-sm"
+          className="min-h-0 flex-1 overflow-hidden rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!"
           styles={{ body: { display: 'flex', height: '100%', minHeight: 0, flexDirection: 'column', overflow: 'hidden' } }}
         >
           <div className="min-h-0 flex-1 overflow-y-auto">

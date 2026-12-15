@@ -9,6 +9,7 @@ import vn.gastroai.be.api.cms.knowledge.CmsArticlePublishRequest;
 import vn.gastroai.be.api.cms.knowledge.CmsArticleRequest;
 import vn.gastroai.be.api.cms.knowledge.CmsArticleSummaryResponse;
 import vn.gastroai.be.application.support.ResourceNotFoundException;
+import vn.gastroai.be.domain.knowledge.ArticleStatus;
 import vn.gastroai.be.domain.knowledge.ArticleTopic;
 import vn.gastroai.be.domain.knowledge.KnowledgeArticle;
 import vn.gastroai.be.infrastructure.persistence.postgres.ArticleTopicRepository;
@@ -35,6 +36,8 @@ class KnowledgeArticleAdminServiceTest {
             String name = inv.getArgument(0);
             return Optional.of(new ArticleTopic(name, 10));
         });
+        when(articleRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(articleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 
     private KnowledgeArticle sampleArticle(Long id, String slug, String title, String category, boolean published) {
@@ -81,12 +84,12 @@ class KnowledgeArticleAdminServiceTest {
     }
 
     @Test
-    void createAutoGeneratesSlugAndEnforcesMedicalReviewerForPublished() {
+    void createAutoGeneratesSlugAndSupportsDraftAndPendingReviewStatuses() {
         when(articleRepository.existsBySlug("viem-loet-da-day")).thenReturn(false);
         when(articleRepository.findAllByOrderBySortOrderAscTitleAsc()).thenReturn(List.of());
-        when(articleRepository.save(any(KnowledgeArticle.class))).thenAnswer(inv -> {
+        when(articleRepository.saveAndFlush(any(KnowledgeArticle.class))).thenAnswer(inv -> {
             KnowledgeArticle a = inv.getArgument(0);
-            a.setId(10L);
+            if (a.getId() == null) a.setId(10L);
             return a;
         });
 
@@ -99,19 +102,40 @@ class KnowledgeArticleAdminServiceTest {
                 "Bệnh viện Bạch Mai",
                 "https://bachmai.gov.vn",
                 null,
-                true,
-                "BS. Nguyễn Văn A",
+                false,
                 null,
-                null
+                null,
+                null,
+                ArticleStatus.PENDING_REVIEW
         );
 
         CmsArticleDetailResponse res = service.create(req);
 
         assertEquals("viem-loet-da-day", res.slug());
         assertEquals("Viêm loét dạ dày", res.title());
-        assertTrue(res.published());
-        assertEquals("BS. Nguyễn Văn A", res.medicalReviewer());
-        assertNotNull(res.medicalReviewedAt());
+        assertFalse(res.published());
+        assertEquals(ArticleStatus.PENDING_REVIEW, res.status());
+        assertNull(res.medicalReviewer());
+    }
+
+    @Test
+    void createRejectsImmediatePublishToEnforceSeparateApproval() {
+        CmsArticleRequest req = new CmsArticleRequest(
+                "Viêm loét dạ dày",
+                null,
+                "Tóm tắt",
+                "Dạ dày",
+                "Nội dung bài viết",
+                "Nguồn",
+                "https://example.com",
+                null,
+                true,
+                "BS. Nguyễn Văn A",
+                null,
+                null
+        );
+
+        assertThrows(IllegalArgumentException.class, () -> service.create(req));
     }
 
     @Test
@@ -185,6 +209,87 @@ class KnowledgeArticleAdminServiceTest {
     }
 
     @Test
+    void updateSourceUrlOfPublishedArticleWithoutNewReviewAutoUnpublishes() {
+        KnowledgeArticle existing = sampleArticle(1L, "slug-cu", "Tiêu đề cũ", "Dạ dày", true);
+        when(articleRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        CmsArticleRequest req = new CmsArticleRequest(
+                existing.getTitle(),
+                existing.getSlug(),
+                existing.getSummary(),
+                existing.getCategory(),
+                existing.getContent(),
+                "Random Unverified Blog",
+                "https://unverified.example.org/fake",
+                null,
+                true,
+                null,
+                null,
+                0L
+        );
+
+        CmsArticleDetailResponse res = service.update(1L, req);
+
+        assertFalse(res.published());
+        assertEquals(ArticleStatus.PENDING_REVIEW, res.status());
+        assertNull(res.medicalReviewedAt());
+    }
+
+    @Test
+    void updateSourceNameOfPublishedArticleWithNewReviewStaysPublished() {
+        KnowledgeArticle existing = sampleArticle(1L, "slug-cu", "Tiêu đề cũ", "Dạ dày", true);
+        when(articleRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        CmsArticleRequest req = new CmsArticleRequest(
+                existing.getTitle(),
+                existing.getSlug(),
+                existing.getSummary(),
+                existing.getCategory(),
+                existing.getContent(),
+                "WHO Guidelines",
+                existing.getSourceUrl(),
+                null,
+                true,
+                "BS. Lê C",
+                null,
+                0L
+        );
+
+        CmsArticleDetailResponse res = service.update(1L, req);
+
+        assertTrue(res.published());
+        assertEquals(ArticleStatus.PUBLISHED, res.status());
+        assertEquals("BS. Lê C", res.medicalReviewer());
+        assertNotNull(res.medicalReviewedAt());
+    }
+
+    @Test
+    void updateHiddenArticleSourceChangeWithoutNewReviewRejectsPublish() {
+        KnowledgeArticle existing = sampleArticle(1L, "slug-cu", "Tiêu đề cũ", "Dạ dày", true);
+        existing.setPublished(false);
+        existing.setStatus(ArticleStatus.HIDDEN);
+        when(articleRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        CmsArticleRequest req = new CmsArticleRequest(
+                existing.getTitle(),
+                existing.getSlug(),
+                existing.getSummary(),
+                existing.getCategory(),
+                existing.getContent(),
+                "Nguồn mới chưa kiểm chứng",
+                "https://unverified.example.org/new",
+                null,
+                true,
+                null,
+                null,
+                0L
+        );
+
+        assertThrows(IllegalArgumentException.class, () -> service.update(1L, req));
+        verify(articleRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void updateChecksOptimisticLockVersion() {
         KnowledgeArticle existing = sampleArticle(1L, "slug-cu", "Tiêu đề cũ", "Dạ dày", true);
         existing.setVersion(5L);
@@ -212,6 +317,18 @@ class KnowledgeArticleAdminServiceTest {
     void setPublishedRequiresMedicalReviewer() {
         KnowledgeArticle existing = sampleArticle(1L, "slug-1", "Tiêu đề", "Dạ dày", false);
         existing.setMedicalReviewer(null);
+        when(articleRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        CmsArticlePublishRequest req = new CmsArticlePublishRequest(true, null, 0L);
+        assertThrows(IllegalArgumentException.class, () -> service.setPublished(1L, req));
+    }
+
+    @Test
+    void setPublishedRejectsInvalidatedReviewEvenWhenPreviousReviewerNameRemains() {
+        KnowledgeArticle existing = sampleArticle(1L, "slug-1", "Tiêu đề", "Dạ dày", false);
+        existing.setStatus(ArticleStatus.PENDING_REVIEW);
+        existing.setMedicalReviewer("BS. Đã Duyệt Bản Cũ");
+        existing.setMedicalReviewedAt(null);
         when(articleRepository.findById(1L)).thenReturn(Optional.of(existing));
 
         CmsArticlePublishRequest req = new CmsArticlePublishRequest(true, null, 0L);
