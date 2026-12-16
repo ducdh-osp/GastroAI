@@ -161,7 +161,7 @@ class ChatControllerStreamingTest {
                 .andExpect(status().isOk());
 
         verify(streamingRagQueryService, timeout(2000))
-                .streamAnswer(anyString(), eq(images), anyString(), any(), any());
+                .streamAnswer(anyString(), eq(images), anyString(), any(), any(), any());
         verify(chatHistoryService, timeout(2000)).saveAttachments(eq(8L), eq(processed.attachments()));
         verify(triageAlertService, timeout(2000)).linkConversation(eq(42L), eq(9L));
         verify(attachmentProcessor, never()).discard(any());
@@ -176,7 +176,7 @@ class ChatControllerStreamingTest {
                 images,
                 "");
         when(attachmentProcessor.process(any())).thenReturn(processed);
-        when(streamingRagQueryService.streamAnswer(anyString(), eq(images), anyString(), any(), any()))
+        when(streamingRagQueryService.streamAnswer(anyString(), eq(images), anyString(), any(), any(), any()))
                 .thenThrow(new RuntimeException("Gemini loi gia lap"));
 
         MvcResult mvcResult = mockMvc.perform(multipart("/api/v1/chat/messages/stream-with-attachments")
@@ -200,7 +200,7 @@ class ChatControllerStreamingTest {
     @Test
     @WithMockUser(username = "1", roles = "PATIENT")
     void streamMessageCompletesCleanlyWithErrorEventWhenStreamingFails() throws Exception {
-        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any()))
+        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any(), any()))
                 .thenThrow(new RuntimeException("503 Service Unavailable"));
 
         MvcResult mvcResult = mockMvc.perform(post("/api/v1/chat/messages/stream")
@@ -234,7 +234,7 @@ class ChatControllerStreamingTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.message").value("Khong tim thay phien chat hoac ban khong co quyen truy cap"));
 
-        verify(streamingRagQueryService, never()).streamAnswer(anyString(), any(), any(), any(), any());
+        verify(streamingRagQueryService, never()).streamAnswer(anyString(), any(), any(), any(), any(), any());
     }
 
     // BUG-06: FE luon gui "Accept: text/event-stream" (chat.ts). Loi validation van phai tra
@@ -332,9 +332,9 @@ class ChatControllerStreamingTest {
 
     private void stubStreamAnswer(boolean emergency, List<String> matchedGroups) {
         TriageResult triageResult = new TriageResult(emergency, matchedGroups);
-        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            Consumer<String> onToken = invocation.getArgument(3);
-            Consumer<TriageResult> onTriageChecked = invocation.getArgument(4);
+        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            Consumer<String> onToken = invocation.getArgument(4);
+            Consumer<TriageResult> onTriageChecked = invocation.getArgument(5);
 
             onTriageChecked.accept(triageResult);
             onToken.accept("Ban nen theo doi trieu chung.");
@@ -350,9 +350,9 @@ class ChatControllerStreamingTest {
 
     private void stubStreamAnswerWithAttachments(boolean emergency, List<String> matchedGroups) {
         TriageResult triageResult = new TriageResult(emergency, matchedGroups);
-        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            Consumer<String> onToken = invocation.getArgument(3);
-            Consumer<TriageResult> onTriageChecked = invocation.getArgument(4);
+        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            Consumer<String> onToken = invocation.getArgument(4);
+            Consumer<TriageResult> onTriageChecked = invocation.getArgument(5);
 
             onTriageChecked.accept(triageResult);
             onToken.accept("Day la mo ta anh.");

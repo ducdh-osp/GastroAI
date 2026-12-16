@@ -29,7 +29,7 @@ class ChatServiceTest {
                 List.of(new RagSource("Cam nang tieu hoa", "Uong nhieu nuoc va an nhieu chat xo.", null)),
                 List.of("Trieu chung nay co nguy hiem khong?"));
         when(triageService.check("Lam sao de giam dau bung?")).thenReturn(TriageResult.safe());
-        when(ragQueryService.answerWithSources(eq("Lam sao de giam dau bung?"), any(), any())).thenReturn(expectedRagAnswer);
+        when(ragQueryService.answerWithSources(eq("Lam sao de giam dau bung?"), any(), any(), any())).thenReturn(expectedRagAnswer);
 
         ChatService chatService = new ChatService(ragQueryService, triageService);
 
@@ -47,7 +47,7 @@ class ChatServiceTest {
         RagAnswer expectedRagAnswer = new RagAnswer("Ban nen den benh vien ngay.", List.of(), List.of());
         when(triageService.check("Toi bi dau bung du doi qua, khong dung thang duoc"))
                 .thenReturn(new TriageResult(true, List.of("DAU_BUNG_CAP_TINH")));
-        when(ragQueryService.answerWithSources(eq("Toi bi dau bung du doi qua, khong dung thang duoc"), any(), any()))
+        when(ragQueryService.answerWithSources(eq("Toi bi dau bung du doi qua, khong dung thang duoc"), any(), any(), any()))
                 .thenReturn(expectedRagAnswer);
 
         ChatService chatService = new ChatService(ragQueryService, triageService);
@@ -68,7 +68,7 @@ class ChatServiceTest {
                 .thenReturn(new TriageResult(true, List.of("DAU_BUNG_CAP_TINH")));
 
         List<String> callOrder = new ArrayList<>();
-        when(ragQueryService.answerWithSources(eq("Toi bi dau bung du doi qua"), any(), any())).thenAnswer(invocation -> {
+        when(ragQueryService.answerWithSources(eq("Toi bi dau bung du doi qua"), any(), any(), any())).thenAnswer(invocation -> {
             callOrder.add("ragQueryService");
             return expectedRagAnswer;
         });

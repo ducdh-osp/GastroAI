@@ -3,6 +3,7 @@ package vn.gastroai.be.application.rag;
 import org.junit.jupiter.api.Test;
 import vn.gastroai.be.application.config.AppRuntimeConfigService;
 import vn.gastroai.be.application.config.AppRuntimeConfigSnapshot;
+import vn.gastroai.be.application.patient.PatientContextService;
 import vn.gastroai.be.infrastructure.ai.GeminiChatClient;
 import vn.gastroai.be.infrastructure.ai.GeminiEmbeddingClient;
 import vn.gastroai.be.infrastructure.rag.EmbeddingStore;
@@ -210,6 +211,8 @@ class RagQueryServiceTest {
             GeminiChatClient chatClient, int topK) {
         AppRuntimeConfigService configService = mock(AppRuntimeConfigService.class);
         when(configService.getConfig()).thenReturn(new AppRuntimeConfigSnapshot(topK, null, true, null, null));
-        return new RagQueryService(embeddingClient, embeddingStore, chatClient, configService);
+        PatientContextService patientContextService = mock(PatientContextService.class);
+        when(patientContextService.buildContext(any())).thenReturn("");
+        return new RagQueryService(embeddingClient, embeddingStore, chatClient, configService, patientContextService);
     }
 }
