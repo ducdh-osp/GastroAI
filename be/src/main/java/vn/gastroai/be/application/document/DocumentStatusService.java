@@ -239,7 +239,7 @@ public class DocumentStatusService {
      */
     @Transactional
     public boolean approveContent(Long documentId, String approverEmail) {
-        Document target = documentRepository.findById(documentId)
+        Document target = documentRepository.findByIdForUpdate(documentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu: " + documentId));
 
         if (target.getStatus() != DocumentStatus.DONE) {
