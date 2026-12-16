@@ -1,11 +1,14 @@
 package vn.gastroai.be.infrastructure.filestorage;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -16,6 +19,8 @@ import java.util.zip.ZipFile;
 
 @Service
 public class FileStorageService {
+
+    private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
 
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
             ".pdf",
@@ -52,7 +57,7 @@ public class FileStorageService {
             targetPath = storageDirectory.resolve(storedFileName);
             file.transferTo(targetPath);
         } catch (IOException e) {
-            throw new IllegalStateException(
+            throw new UncheckedIOException(
                     "Không thể lưu file",
                     e
             );
@@ -84,7 +89,8 @@ public class FileStorageService {
         try {
             Files.deleteIfExists(filePath);
         } catch (IOException e) {
-            // Không làm hỏng flow chính nếu cleanup thất bại.
+            // Không làm hỏng flow chính nếu cleanup thất bại, nhưng để lại dấu vết để dọn tay.
+            log.warn("Khong xoa duoc file tam {}: {}", filePath, e.getMessage());
         }
     }
 

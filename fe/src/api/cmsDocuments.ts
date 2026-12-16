@@ -42,7 +42,7 @@ export async function listCmsDocuments(params: {
   return data
 }
 
-export async function uploadCmsDocument(file: File, sourceUrl?: string, title?: string): Promise<CmsDocumentItem> {
+export async function uploadCmsDocument(file: File, sourceUrl?: string, title?: string): Promise<void> {
   const formData = new FormData()
   formData.append('file', file)
   if (sourceUrl && sourceUrl.trim()) {
@@ -52,12 +52,11 @@ export async function uploadCmsDocument(file: File, sourceUrl?: string, title?: 
     formData.append('title', title.trim())
   }
 
-  const { data } = await cmsApiClient.post<CmsDocumentItem>('/documents', formData, {
+  await cmsApiClient.post('/documents', formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
   })
-  return data
 }
 
 export async function retryCmsDocument(documentId: number): Promise<void> {
