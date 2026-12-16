@@ -76,7 +76,7 @@ export function HealthTrackingProgress() {
         />
       </div>
 
-      {error && <Alert type="error" message={error} showIcon className="mb-6" />}
+      {error && <Alert type="error" title={error} showIcon className="mb-6" />}
 
       <Spin spinning={loading}>
         {data && (
@@ -149,7 +149,7 @@ export function HealthTrackingProgress() {
               <Progress
                 percent={Math.round(data.adherencePercent)}
                 strokeColor={{ from: '#0d9488', to: '#22c55e' }}
-                trailColor="rgba(148, 163, 184, 0.2)"
+                railColor="rgba(148, 163, 184, 0.2)"
               />
 
               <div className="mt-6 flex flex-wrap gap-2">

@@ -15,6 +15,7 @@ export interface EvaluationSummary {
   ragMrr: number
   ragAvgSimilarity: number
   ragTotalQueries: number
+  ragTotalDocuments?: number
   ragTopK: number
   ragRetrievalMode?: string
   ragDataSource?: string
@@ -39,6 +40,15 @@ export interface TriageCaseEvalResult {
   classification: 'TP' | 'TN' | 'FP' | 'FN'
   category: string
   notes: string
+  custom?: boolean
+}
+
+export interface AddTriageCaseInput {
+  id?: string
+  query: string
+  expectedEmergency: boolean
+  category: string
+  notes?: string
 }
 
 export interface TriageEvaluationReport {
@@ -101,6 +111,7 @@ export interface RagEvaluationReport {
   retrievalMode: string
   dataSource?: string
   warning?: string | null
+  totalDocuments?: number
   queryResults: RagQueryEvalResult[]
   evaluatedAt: string
 }
@@ -119,6 +130,29 @@ export async function runTriageEvaluation(): Promise<TriageEvaluationReport> {
   const { data } = await cmsApiClient.post<TriageEvaluationReport>('/cms/evaluation/triage/run', null, {
     timeout: 120000,
   })
+  return data
+}
+
+export async function addTriageCases(cases: AddTriageCaseInput[]): Promise<TriageEvaluationReport> {
+  const { data } = await cmsApiClient.post<TriageEvaluationReport>('/cms/evaluation/triage/cases', { cases })
+  return data
+}
+
+export async function updateTriageCase(
+  caseCode: string,
+  input: AddTriageCaseInput,
+): Promise<TriageEvaluationReport> {
+  const { data } = await cmsApiClient.put<TriageEvaluationReport>(
+    `/cms/evaluation/triage/cases/${encodeURIComponent(caseCode)}`,
+    input,
+  )
+  return data
+}
+
+export async function deleteTriageCase(caseCode: string): Promise<TriageEvaluationReport> {
+  const { data } = await cmsApiClient.delete<TriageEvaluationReport>(
+    `/cms/evaluation/triage/cases/${encodeURIComponent(caseCode)}`,
+  )
   return data
 }
 

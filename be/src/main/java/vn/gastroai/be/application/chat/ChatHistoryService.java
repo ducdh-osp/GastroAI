@@ -220,10 +220,10 @@ public class ChatHistoryService {
     @Transactional("postgresTransactionManager")
     public void rateMessage(Long patientId, Long messageId, String rating) {
         ChatMessage message = messageRepository.findById(messageId)
-                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay tin nhan"));
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tin nhắn"));
 
         if (!message.getSession().getPatient().getId().equals(patientId)) {
-            throw new ResourceNotFoundException("Khong tim thay tin nhan hoac ban khong co quyen truy cap");
+            throw new ResourceNotFoundException("Không tìm thấy tin nhắn hoặc bạn không có quyền truy cập");
         }
         if (!"assistant".equals(message.getSender())) {
             throw new IllegalArgumentException("Chỉ được đánh giá câu trả lời của AI");

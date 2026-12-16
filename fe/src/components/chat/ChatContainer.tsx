@@ -12,7 +12,7 @@ import {
   SearchOutlined,
   WarningFilled,
 } from '@ant-design/icons'
-import { Alert, Button, Drawer, Input, Spin, Tooltip, Typography, message } from 'antd'
+import { Alert, App, Button, Drawer, Input, Spin, Tooltip, Typography } from 'antd'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChatInput } from './ChatInput'
@@ -43,6 +43,7 @@ function getSessionTimeGroup(isoString: string): 'Hôm nay' | '7 ngày qua' | 'T
 }
 
 export function ChatContainer() {
+  const { message } = App.useApp()
   const location = useLocation()
   const navigate = useNavigate()
   const locationState = location.state as { resumeSessionId?: number; sessionTitle?: string; initialQuestion?: string } | null

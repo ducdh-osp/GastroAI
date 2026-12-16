@@ -1,11 +1,19 @@
 package vn.gastroai.be.application.evaluation;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.gastroai.be.application.support.ResourceNotFoundException;
 import vn.gastroai.be.application.triage.TriageService;
+import vn.gastroai.be.domain.triage.TriageBenchmarkCase;
 import vn.gastroai.be.domain.triage.TriageResult;
+import vn.gastroai.be.infrastructure.persistence.postgres.TriageBenchmarkCaseRepository;
 
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -20,11 +28,28 @@ import java.util.stream.Collectors;
 public class TriageEvaluationService {
 
     private final TriageService triageService;
+    private final TriageBenchmarkCaseRepository benchmarkCaseRepository;
     private volatile TriageEvaluationReport cachedReport;
 
     public TriageEvaluationService(TriageService triageService) {
-        this.triageService = triageService;
+        this(triageService, null);
     }
+
+    @Autowired
+    public TriageEvaluationService(
+            TriageService triageService,
+            TriageBenchmarkCaseRepository benchmarkCaseRepository) {
+        this.triageService = triageService;
+        this.benchmarkCaseRepository = benchmarkCaseRepository;
+    }
+
+    public record AddTriageTestCaseCommand(
+            String caseCode,
+            String query,
+            boolean expectedEmergency,
+            String category,
+            String notes
+    ) {}
 
     public record TriageTestCase(
             String id,
@@ -42,8 +67,22 @@ public class TriageEvaluationService {
             List<String> matchedGroups,
             String classification, // TP, TN, FP, FN
             String category,
-            String notes
-    ) {}
+            String notes,
+            boolean custom
+    ) {
+        public TriageCaseEvalResult(
+                String id,
+                String query,
+                boolean expectedEmergency,
+                boolean predictedEmergency,
+                List<String> matchedGroups,
+                String classification,
+                String category,
+                String notes) {
+            this(id, query, expectedEmergency, predictedEmergency, matchedGroups,
+                    classification, category, notes, false);
+        }
+    }
 
     public record CategoryMetric(
             String category,
@@ -153,14 +192,226 @@ public class TriageEvaluationService {
             new TriageTestCase("TC-DIST-10", "Tôi ăn nhiều ớt cay quá nên hậu môn hơi rát khi đi vệ sinh", false, "GÂY NHẦM LẪN (RÁT HẬU MÔN DO ỚT)", "Rát do đồ cay nóng")
     );
 
+    private static final Set<String> BUILT_IN_CODES = BENCHMARK_CASES.stream()
+            .map(c -> c.id().toUpperCase(Locale.ROOT))
+            .collect(Collectors.toUnmodifiableSet());
+
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+
     /**
-     * Thực hiện kiểm thử toàn diện trên tập câu hỏi và sinh báo cáo định lượng.
+     * Thực hiện kiểm thử toàn diện trên toàn bộ tập câu hỏi hiện có trong DB (hoặc mặc định khi chạy unit test không có DB).
      */
-    public TriageEvaluationReport evaluate() {
-        return evaluate(BENCHMARK_CASES);
+    public synchronized TriageEvaluationReport evaluate() {
+        if (benchmarkCaseRepository == null) {
+            return evaluateInternal(BENCHMARK_CASES, Collections.emptySet());
+        }
+        List<TriageBenchmarkCase> rows = benchmarkCaseRepository.findAllByOrderByIdAsc();
+        List<TriageTestCase> cases = new ArrayList<>(rows.size());
+        Set<String> customCodes = new HashSet<>();
+        for (TriageBenchmarkCase row : rows) {
+            cases.add(new TriageTestCase(
+                    row.getCaseCode(),
+                    row.getQueryText(),
+                    row.isExpectedEmergency(),
+                    row.getCategory(),
+                    row.getNotes()
+            ));
+            String upperCode = row.getCaseCode().toUpperCase(Locale.ROOT);
+            if (!BUILT_IN_CODES.contains(upperCode)) {
+                customCodes.add(upperCode);
+            }
+        }
+        return evaluateInternal(cases, customCodes);
+    }
+
+    static String resolveCategoryPrefix(String category, boolean expectedEmergency) {
+        String normalized = normalizeAsciiUpper(category);
+        if (normalized.equals("XUAT HUYET TIEU HOA")) return "TC-XH";
+        if (normalized.equals("DAU BUNG CAP TINH")) return "TC-DB";
+        if (normalized.equals("TAC RUOT")) return "TC-TR";
+        if (normalized.equals("NHIEM TRUNG NANG")) return "TC-NT";
+        if (normalized.equals("HO HAP & TIM MACH") || normalized.equals("HO HAP VA TIM MACH") || normalized.equals("SOC MAT MAU")) {
+            return "TC-HH";
+        }
+        if (normalized.equals("TIET NIEU CAP")
+                || normalized.equals("DUONG MAT CAP")
+                || normalized.equals("MAT NUOC NANG")
+                || normalized.equals("NOI TIET CAP")) {
+            return "TC-CC";
+        }
+        if (normalized.equals("THONG THUONG")) return "TC-SAFE";
+        if (normalized.startsWith("GAY NHAM LAN")) return "TC-DIST";
+
+        String[] words = normalized.replaceAll("[^A-Z0-9\\s]", " ").trim().split("\\s+");
+        StringBuilder initials = new StringBuilder();
+        for (String w : words) {
+            if (!w.isEmpty() && initials.length() < 4) {
+                initials.append(w.charAt(0));
+            }
+        }
+        if (initials.length() >= 2) {
+            return "TC-" + initials;
+        }
+        return expectedEmergency ? "TC-CC" : "TC-SAFE";
+    }
+
+    private static String normalizeAsciiUpper(String input) {
+        if (input == null) return "";
+        String replaced = input.replace('Đ', 'D').replace('đ', 'd');
+        String decomposed = Normalizer.normalize(replaced, Normalizer.Form.NFD);
+        return COMBINING_MARKS.matcher(decomposed)
+                .replaceAll("")
+                .trim()
+                .replaceAll("\\s+", " ")
+                .toUpperCase(Locale.ROOT);
+    }
+
+    private static String generateNextCaseCode(String category, boolean expectedEmergency, Set<String> usedCodes) {
+        String prefix = resolveCategoryPrefix(category, expectedEmergency);
+        Pattern seqPattern = Pattern.compile("^" + Pattern.quote(prefix) + "-(\\d+)$");
+        int maxSeq = 0;
+        for (String existing : usedCodes) {
+            Matcher m = seqPattern.matcher(existing.toUpperCase(Locale.ROOT));
+            if (m.matches()) {
+                try {
+                    maxSeq = Math.max(maxSeq, Integer.parseInt(m.group(1)));
+                } catch (NumberFormatException ignored) {
+                    // ignore oversized numeric suffix
+                }
+            }
+        }
+        int nextSeq = maxSeq + 1;
+        String candidate;
+        do {
+            candidate = String.format("%s-%02d", prefix, nextSeq++);
+        } while (usedCodes.contains(candidate.toUpperCase(Locale.ROOT)));
+        return candidate;
+    }
+
+    @Transactional("postgresTransactionManager")
+    public synchronized TriageEvaluationReport addCustomCases(List<AddTriageTestCaseCommand> items) {
+        if (benchmarkCaseRepository == null) {
+            throw new IllegalStateException("Kho lưu bộ câu hỏi kiểm chuẩn chưa sẵn sàng.");
+        }
+        if (items == null || items.isEmpty() || items.size() > 100) {
+            throw new IllegalArgumentException("Mỗi lần chỉ thêm từ 1 đến 100 câu hỏi kiểm thử.");
+        }
+
+        Set<String> usedCodes = new HashSet<>();
+        for (TriageBenchmarkCase existing : benchmarkCaseRepository.findAllByOrderByIdAsc()) {
+            usedCodes.add(existing.getCaseCode().toUpperCase(Locale.ROOT));
+        }
+
+        List<TriageBenchmarkCase> toSave = new ArrayList<>(items.size());
+        for (AddTriageTestCaseCommand item : items) {
+            if (item == null) {
+                throw new IllegalArgumentException("Dữ liệu câu hỏi không hợp lệ.");
+            }
+            String query = item.query() == null ? "" : item.query().trim();
+            if (query.isEmpty() || query.length() > 1000) {
+                throw new IllegalArgumentException("Câu mô tả triệu chứng phải có từ 1 đến 1000 ký tự.");
+            }
+            String category = item.category() == null ? "" : item.category().trim();
+            if (category.isEmpty() || category.length() > 120) {
+                throw new IllegalArgumentException("Nhóm dấu hiệu / bộ câu hỏi không được để trống và tối đa 120 ký tự.");
+            }
+            String notes = item.notes() == null ? "" : item.notes().trim();
+            if (notes.length() > 500) {
+                throw new IllegalArgumentException("Ghi chú y khoa tối đa 500 ký tự.");
+            }
+
+            String rawCode = item.caseCode() == null ? "" : item.caseCode().trim();
+            String code;
+            if (rawCode.isEmpty()) {
+                code = generateNextCaseCode(category, item.expectedEmergency(), usedCodes);
+            } else {
+                if (rawCode.length() > 40) {
+                    throw new IllegalArgumentException("Mã câu hỏi tối đa 40 ký tự.");
+                }
+                code = rawCode.toUpperCase(Locale.ROOT).replaceAll("\\s+", "-");
+                if (usedCodes.contains(code)) {
+                    throw new IllegalStateException("Mã câu hỏi '" + code + "' đã tồn tại.");
+                }
+            }
+            usedCodes.add(code.toUpperCase(Locale.ROOT));
+            toSave.add(new TriageBenchmarkCase(code, query, item.expectedEmergency(), category, notes));
+        }
+
+        benchmarkCaseRepository.saveAllAndFlush(toSave);
+        return evaluate();
+    }
+
+    @Transactional("postgresTransactionManager")
+    public synchronized TriageEvaluationReport updateCase(String caseCode, AddTriageTestCaseCommand item) {
+        if (benchmarkCaseRepository == null) {
+            throw new IllegalStateException("Kho lưu bộ câu hỏi kiểm chuẩn chưa sẵn sàng.");
+        }
+        String trimmedCode = caseCode == null ? "" : caseCode.trim();
+        if (trimmedCode.isEmpty()) {
+            throw new IllegalArgumentException("Mã câu hỏi cần chỉnh sửa không được để trống.");
+        }
+        if (item == null) {
+            throw new IllegalArgumentException("Dữ liệu cập nhật câu hỏi không hợp lệ.");
+        }
+        String query = item.query() == null ? "" : item.query().trim();
+        if (query.isEmpty() || query.length() > 1000) {
+            throw new IllegalArgumentException("Câu mô tả triệu chứng phải có từ 1 đến 1000 ký tự.");
+        }
+        String category = item.category() == null ? "" : item.category().trim();
+        if (category.isEmpty() || category.length() > 120) {
+            throw new IllegalArgumentException("Nhóm dấu hiệu / bộ câu hỏi không được để trống và tối đa 120 ký tự.");
+        }
+        String notes = item.notes() == null ? "" : item.notes().trim();
+        if (notes.length() > 500) {
+            throw new IllegalArgumentException("Ghi chú y khoa tối đa 500 ký tự.");
+        }
+
+        TriageBenchmarkCase existing = benchmarkCaseRepository.findByCaseCodeIgnoreCase(trimmedCode)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy câu kiểm thử với mã: " + trimmedCode));
+
+        String rawNewCode = item.caseCode() == null ? "" : item.caseCode().trim();
+        if (!rawNewCode.isEmpty()) {
+            if (rawNewCode.length() > 40) {
+                throw new IllegalArgumentException("Mã câu hỏi tối đa 40 ký tự.");
+            }
+            String normalizedNewCode = rawNewCode.toUpperCase(Locale.ROOT).replaceAll("\\s+", "-");
+            if (!normalizedNewCode.equalsIgnoreCase(existing.getCaseCode())) {
+                if (benchmarkCaseRepository.existsByCaseCodeIgnoreCase(normalizedNewCode)) {
+                    throw new IllegalStateException("Mã câu hỏi '" + normalizedNewCode + "' đã tồn tại.");
+                }
+                existing.setCaseCode(normalizedNewCode);
+            }
+        }
+
+        existing.setQueryText(query);
+        existing.setExpectedEmergency(item.expectedEmergency());
+        existing.setCategory(category);
+        existing.setNotes(notes);
+        benchmarkCaseRepository.saveAndFlush(existing);
+        return evaluate();
+    }
+
+    @Transactional("postgresTransactionManager")
+    public synchronized TriageEvaluationReport deleteCustomCase(String caseCode) {
+        if (benchmarkCaseRepository == null) {
+            throw new IllegalStateException("Kho lưu bộ câu hỏi kiểm chuẩn chưa sẵn sàng.");
+        }
+        String trimmed = caseCode == null ? "" : caseCode.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException("Mã câu hỏi cần xóa không được để trống.");
+        }
+        TriageBenchmarkCase existing = benchmarkCaseRepository.findByCaseCodeIgnoreCase(trimmed)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy câu kiểm thử với mã: " + trimmed));
+        benchmarkCaseRepository.delete(existing);
+        benchmarkCaseRepository.flush();
+        return evaluate();
     }
 
     public TriageEvaluationReport evaluate(List<TriageTestCase> testCases) {
+        return evaluateInternal(testCases, Collections.emptySet());
+    }
+
+    private TriageEvaluationReport evaluateInternal(List<TriageTestCase> testCases, Set<String> customCodes) {
         int tp = 0;
         int fn = 0;
         int fp = 0;
@@ -188,6 +439,7 @@ public class TriageEvaluationService {
                 tn++;
             }
 
+            boolean isCustom = customCodes.contains(tc.id().toUpperCase(Locale.ROOT));
             details.add(new TriageCaseEvalResult(
                     tc.id(),
                     tc.query(),
@@ -196,7 +448,8 @@ public class TriageEvaluationService {
                     result.matchedGroups(),
                     classification,
                     tc.category(),
-                    tc.notes()
+                    tc.notes(),
+                    isCustom
             ));
 
             if (tc.expectedEmergency()) {

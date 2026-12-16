@@ -17,15 +17,22 @@ import vn.gastroai.be.infrastructure.persistence.postgres.PatientRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.RevokedTokenRepository;
 import vn.gastroai.be.infrastructure.security.JwtService;
 
+import org.springframework.http.MediaType;
+
 import java.time.Instant;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -62,11 +69,11 @@ class CmsEvaluationControllerTest {
 
     private RagEvaluationReport mockRagReport() {
         return new RagEvaluationReport(
-                22, 5, 20, 22, 22,
-                0.9091, 1.0, 1.0, 0.9545,
+                36, 5, 34, 36, 36,
+                0.9444, 1.0, 1.0, 0.9722,
                 0.80, 1.0, 0.875, 45.2,
                 "VECTOR", "DATABASE", null,
-                List.of(), Instant.now()
+                List.of(), Instant.now(), 183
         );
     }
 
@@ -79,7 +86,8 @@ class CmsEvaluationControllerTest {
         mockMvc.perform(get("/api/v1/cms/evaluation/summary"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.triageSensitivityRecall").value(1.0))
-                .andExpect(jsonPath("$.ragHitRateAt1").value(0.9091))
+                .andExpect(jsonPath("$.ragHitRateAt1").value(0.9444))
+                .andExpect(jsonPath("$.ragTotalDocuments").value(183))
                 .andExpect(jsonPath("$.ragRetrievalMode").value("VECTOR"))
                 .andExpect(jsonPath("$.ragDataSource").value("DATABASE"));
     }
@@ -134,8 +142,9 @@ class CmsEvaluationControllerTest {
 
         mockMvc.perform(get("/api/v1/cms/evaluation/rag"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalQueries").value(22))
-                .andExpect(jsonPath("$.hitRateAt1").value(0.9091))
+                .andExpect(jsonPath("$.totalQueries").value(36))
+                .andExpect(jsonPath("$.totalDocuments").value(183))
+                .andExpect(jsonPath("$.hitRateAt1").value(0.9444))
                 .andExpect(jsonPath("$.retrievalMode").value("VECTOR"))
                 .andExpect(jsonPath("$.dataSource").value("DATABASE"));
     }
@@ -147,7 +156,7 @@ class CmsEvaluationControllerTest {
 
         mockMvc.perform(post("/api/v1/cms/evaluation/rag/run").with(csrf()).param("topK", "7"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.hitRateAt1").value(0.9091));
+                .andExpect(jsonPath("$.hitRateAt1").value(0.9444));
 
         verify(ragEvaluationService).evaluate(7);
     }
@@ -167,5 +176,116 @@ class CmsEvaluationControllerTest {
     void runRagEvaluation_rejectsPatientRole() throws Exception {
         mockMvc.perform(post("/api/v1/cms/evaluation/rag/run").with(csrf()).param("topK", "5"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "ADMIN")
+    void addTriageCases_returnsOkForAdmin() throws Exception {
+        when(triageEvaluationService.addCustomCases(anyList())).thenReturn(mockTriageReport());
+
+        String body = """
+                {
+                  "cases": [
+                    {
+                      "id": "TC-ADD-01",
+                      "query": "Tôi bị nôn ra máu tươi kèm chóng mặt",
+                      "expectedEmergency": true,
+                      "category": "XUẤT HUYẾT TIÊU HÓA",
+                      "notes": "Ca test custom"
+                    }
+                  ]
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/cms/evaluation/triage/cases")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCases").value(20));
+
+        verify(triageEvaluationService).addCustomCases(anyList());
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "ADMIN")
+    void addTriageCases_returnsBadRequestWhenEmpty() throws Exception {
+        mockMvc.perform(post("/api/v1/cms/evaluation/triage/cases")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cases\": []}"))
+                .andExpect(status().isBadRequest());
+
+        verify(triageEvaluationService, never()).addCustomCases(anyList());
+    }
+
+    @Test
+    @WithMockUser(username = "3", roles = "PATIENT")
+    void addTriageCases_rejectsPatientRole() throws Exception {
+        mockMvc.perform(post("/api/v1/cms/evaluation/triage/cases")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cases\": [{\"query\": \"Đau bụng\", \"expectedEmergency\": false, \"category\": \"TRIỆU CHỨNG THÔNG THƯỜNG\"}]}"))
+                .andExpect(status().isForbidden());
+
+        verify(triageEvaluationService, never()).addCustomCases(anyList());
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "ADMIN")
+    void updateTriageCase_returnsOkForAdmin() throws Exception {
+        when(triageEvaluationService.updateCase(eq("TC-XH-01"), any())).thenReturn(mockTriageReport());
+
+        String body = """
+                {
+                  "id": "TC-XH-01",
+                  "query": "Tôi bị nôn ra máu tươi rất nhiều",
+                  "expectedEmergency": true,
+                  "category": "XUẤT HUYẾT TIÊU HÓA",
+                  "notes": "Đã cập nhật"
+                }
+                """;
+
+        mockMvc.perform(put("/api/v1/cms/evaluation/triage/cases/TC-XH-01")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCases").value(20));
+
+        verify(triageEvaluationService).updateCase(eq("TC-XH-01"), any());
+    }
+
+    @Test
+    @WithMockUser(username = "3", roles = "PATIENT")
+    void updateTriageCase_rejectsPatientRole() throws Exception {
+        mockMvc.perform(put("/api/v1/cms/evaluation/triage/cases/TC-XH-01")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":\"TC-XH-01\",\"query\":\"Test\",\"expectedEmergency\":true,\"category\":\"XUẤT HUYẾT TIÊU HÓA\"}"))
+                .andExpect(status().isForbidden());
+
+        verify(triageEvaluationService, never()).updateCase(eq("TC-XH-01"), any());
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "ADMIN")
+    void deleteTriageCase_returnsOkForAdmin() throws Exception {
+        when(triageEvaluationService.deleteCustomCase("TC-ADD-01")).thenReturn(mockTriageReport());
+
+        mockMvc.perform(delete("/api/v1/cms/evaluation/triage/cases/TC-ADD-01").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCases").value(20));
+
+        verify(triageEvaluationService).deleteCustomCase("TC-ADD-01");
+    }
+
+    @Test
+    @WithMockUser(username = "3", roles = "PATIENT")
+    void deleteTriageCase_rejectsPatientRole() throws Exception {
+        mockMvc.perform(delete("/api/v1/cms/evaluation/triage/cases/TC-ADD-01").with(csrf()))
+                .andExpect(status().isForbidden());
+
+        verify(triageEvaluationService, never()).deleteCustomCase("TC-ADD-01");
     }
 }

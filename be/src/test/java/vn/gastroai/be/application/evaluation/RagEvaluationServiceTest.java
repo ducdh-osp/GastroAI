@@ -72,7 +72,10 @@ class RagEvaluationServiceTest {
         assertTrue(report.hitCountAt1() >= 1, "Should have at least 1 hit at top 1");
         assertTrue(report.hitRateAt1() > 0.0);
         assertTrue(report.mrr() > 0.0);
-        assertTrue(report.averageSimilarity() > 0.5);
+        // pgvector cosine distance 0.15 -> cosine similarity = 1.0 - 0.15 = 0.85
+        assertEquals(0.85, report.averageSimilarity(), 1e-4);
+        assertEquals(0, report.totalDocuments());
+        assertTrue(report.totalQueries() >= 30, "Expanded benchmark should cover both core and newly ingested docs");
         assertNotNull(report.queryResults());
         assertEquals(report.totalQueries(), report.queryResults().size());
     }
@@ -88,6 +91,7 @@ class RagEvaluationServiceTest {
         assertEquals(RagEvaluationService.BENCHMARK_QUERIES.size(), report.totalQueries());
         assertEquals("NO_DATA", report.retrievalMode());
         assertEquals("SIMULATED", report.dataSource());
+        assertEquals(0, report.totalDocuments());
         assertNotNull(report.warning());
         assertTrue(report.warning().contains("chưa có dữ liệu thực tế"));
     }
@@ -98,7 +102,7 @@ class RagEvaluationServiceTest {
         when(embeddingClient.embed(anyString())).thenThrow(new RuntimeException("Gemini API offline"));
 
         JdbcTemplate mockJdbc = mock(JdbcTemplate.class);
-        when(mockJdbc.queryForObject(anyString(), eq(Integer.class))).thenReturn(25);
+        when(mockJdbc.queryForObject(anyString(), eq(Integer.class))).thenReturn(183);
         when(mockJdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), any(), any(), any(), any()))
                 .thenAnswer(inv -> List.of(
                         new SimilarChunk(101L, 1L, "01-trao-nguoc-da-day-thuc-quan.pdf",
@@ -111,8 +115,38 @@ class RagEvaluationServiceTest {
         assertNotNull(report);
         assertEquals("LEXICAL_FALLBACK", report.retrievalMode());
         assertEquals("DATABASE", report.dataSource());
+        assertEquals(183, report.totalDocuments());
         assertNull(report.warning());
         assertTrue(report.hitRateAt1() > 0.0);
+    }
+
+    @Test
+    @DisplayName("Evaluate keeps VECTOR mode with warning when only part of queries fall back to SQL")
+    void testPartialSqlFallbackKeepsVectorModeWithWarning() {
+        float[] vector = new float[]{0.1f, 0.2f};
+        when(embeddingClient.embed(anyString()))
+                .thenReturn(vector)
+                .thenThrow(new RuntimeException("429 RESOURCE_EXHAUSTED"));
+        when(embeddingStore.findTopK(any(), anyInt())).thenReturn(List.of(
+                new SimilarChunk(101L, 1L, "01-trao-nguoc-da-day-thuc-quan.pdf",
+                        "Tài liệu về trào ngược dạ dày thực quản GERD", 0.12, null)
+        ));
+
+        JdbcTemplate mockJdbc = mock(JdbcTemplate.class);
+        when(mockJdbc.queryForObject(anyString(), eq(Integer.class))).thenReturn(183);
+        when(mockJdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), any(), any(), any(), any()))
+                .thenReturn(List.of(
+                        new SimilarChunk(202L, 2L, "02-viem-loet-da-day-ta-trang-hp.pdf",
+                                "Tài liệu về viêm loét dạ dày tá tràng và HP", 0.15, null)
+                ));
+
+        RagEvaluationService serviceWithDb = new RagEvaluationService(embeddingClient, embeddingStore, mockJdbc);
+        RagEvaluationReport report = serviceWithDb.evaluate(5);
+
+        assertEquals("VECTOR", report.retrievalMode());
+        assertEquals("DATABASE", report.dataSource());
+        assertEquals(183, report.totalDocuments());
+        assertNotNull(report.warning());
     }
 
     @Test

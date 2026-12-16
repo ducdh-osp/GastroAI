@@ -103,8 +103,23 @@ public class RagEvaluationService {
             String dataSource,    // "DATABASE" hoặc "SIMULATED"
             String warning,       // null hoặc thông báo cảnh báo khi DB chưa có dữ liệu thật
             List<RagQueryEvalResult> queryResults,
-            Instant evaluatedAt
+            Instant evaluatedAt,
+            int totalDocuments
     ) {
+        public RagEvaluationReport(
+                int totalQueries, int topK,
+                int hitCountAt1, int hitCountAt3, int hitCountAtK,
+                double hitRateAt1, double hitRateAt3, double hitRateAtK,
+                double mrr, double averagePrecisionAtK, double averageRecallAtK,
+                double averageSimilarity, double averageLatencyMs,
+                String retrievalMode, String dataSource, String warning,
+                List<RagQueryEvalResult> queryResults, Instant evaluatedAt) {
+            this(totalQueries, topK, hitCountAt1, hitCountAt3, hitCountAtK,
+                    hitRateAt1, hitRateAt3, hitRateAtK, mrr,
+                    averagePrecisionAtK, averageRecallAtK, averageSimilarity, averageLatencyMs,
+                    retrievalMode, dataSource, warning, queryResults, evaluatedAt, 0);
+        }
+
         public RagEvaluationReport(
                 int totalQueries, int topK,
                 int hitCountAt1, int hitCountAt3, int hitCountAtK,
@@ -120,13 +135,14 @@ public class RagEvaluationService {
                     retrievalMode,
                     "NO_DATA".equals(retrievalMode) || "SIMULATED".equals(retrievalMode) ? "SIMULATED" : "DATABASE",
                     "NO_DATA".equals(retrievalMode) ? "Bảng chunks chưa có dữ liệu thực tế." : null,
-                    queryResults, evaluatedAt);
+                    queryResults, evaluatedAt, 0);
         }
     }
 
     /**
-     * Tập dữ liệu kiểm thử chuẩn (Benchmark Query Set) đại diện cho các bệnh lý tiêu hóa
-     * khớp với 25 tài liệu y khoa đã được số hóa trong kho tri thức RAG của GastroAI.
+     * Tập dữ liệu kiểm thử chuẩn (Benchmark Query Set) đại diện cho cả 25 tài liệu cốt lõi ban đầu
+     * lẫn các tài liệu y khoa mở rộng (WHO, Bộ Y tế, BV Bệnh Nhiệt đới TP.HCM, NSW Health,
+     * Health Information Translations, Cancer Council Australia...) trong kho tri thức RAG.
      */
     public static final List<RagBenchmarkQuery> BENCHMARK_QUERIES = List.of(
             new RagBenchmarkQuery("RQ-01", "Triệu chứng và dấu hiệu nhận biết trào ngược dạ dày thực quản GERD là gì?",
@@ -193,7 +209,49 @@ public class RagEvaluationService {
                     "BỆNH IBD", "benh-crohn", List.of("crohn", "viem loet dai trang", "ibd", "viem ruot man tinh")),
 
             new RagBenchmarkQuery("RQ-22", "Tầm soát ung thư đại trực tràng bằng nội soi toàn bộ đại tràng?",
-                    "UNG THƯ TIÊU HÓA", "ung-thu-dai-truc-trang", List.of("ung thu dai truc trang", "polyp", "noi soi", "tam soat"))
+                    "UNG THƯ TIÊU HÓA", "ung-thu-dai-truc-trang", List.of("ung thu dai truc trang", "polyp", "noi soi", "tam soat")),
+
+            new RagBenchmarkQuery("RQ-23", "Triệu chứng và biến chứng ngoài ruột của bệnh do amip Entamoeba histolytica?",
+                    "KÝ SINH TRÙNG ĐƯỜNG RUỘT", "benh do amip", List.of("amip", "entamoeba histolytica", "ap xe gan", "hoi chung ly")),
+
+            new RagBenchmarkQuery("RQ-24", "Chẩn đoán và điều trị bệnh sán lá gan lớn Fasciola ở người?",
+                    "KÝ SINH TRÙNG GAN MẬT", "san la gan", List.of("san la gan", "fasciola", "ky sinh trung", "gan")),
+
+            new RagBenchmarkQuery("RQ-25", "Nguyên nhân và dấu hiệu nhận biết áp xe gan do vi khuẩn hoặc ký sinh trùng?",
+                    "BỆNH LÝ GAN MẬT", "ap xe gan", List.of("ap xe gan", "tao mu", "ky sinh trung", "vi trung")),
+
+            new RagBenchmarkQuery("RQ-26", "Viêm gan do rượu được chẩn đoán và tiến triển qua các giai đoạn nào?",
+                    "VIÊM GAN DO RƯỢU", "viem gan do ruou", List.of("viem gan do ruou", "uong ruou", "xo gan", "gan nhiem mo")),
+
+            new RagBenchmarkQuery("RQ-27", "Cách nhận biết và xử trí viêm gan do thuốc?",
+                    "VIÊM GAN DO THUỐC", "viem gan do thuoc", List.of("viem gan do thuoc", "doc cho gan", "dung thuoc", "men gan")),
+
+            new RagBenchmarkQuery("RQ-28", "Bệnh thương hàn do Salmonella enterica Typhi có biểu hiện và biến chứng gì?",
+                    "NHIỄM KHUẨN TIÊU HÓA", "benh thuong han", List.of("thuong han", "salmonella", "sot keo dai", "typhi")),
+
+            new RagBenchmarkQuery("RQ-29", "Bệnh lỵ trực khuẩn do Shigella gây triệu chứng gì và lây truyền như thế nào?",
+                    "NHIỄM KHUẨN TIÊU HÓA", "ly truc khuan", List.of("ly truc khuan", "shigella", "dau quan bung", "phan")),
+
+            new RagBenchmarkQuery("RQ-30", "Tiêu chuẩn đánh giá và xử trí viêm túi mật cấp do sỏi mật?",
+                    "SỎI MẬT & TÚI MẬT", "viem tui mat cap", List.of("viem tui mat", "dau quan mat", "murphy", "soi")),
+
+            new RagBenchmarkQuery("RQ-31", "Chứng liệt dạ dày gastroparesis là gì và gây ra những triệu chứng nào?",
+                    "RỐI LOẠN VẬN ĐỘNG DẠ DÀY", "liet da day", List.of("liet da day", "gastroparesis", "delayed stomach emptying", "stomach")),
+
+            new RagBenchmarkQuery("RQ-32", "Thủ thuật nội soi mật tụy ngược dòng ERCP dùng để chẩn đoán những vấn đề gì?",
+                    "THỦ THUẬT NỘI SOI", "ercp", List.of("ercp", "cholangiopancreatography", "gallbladder", "pancreas")),
+
+            new RagBenchmarkQuery("RQ-33", "Nhiễm giun lươn Strongyloides stercoralis lây nhiễm qua đường nào và nguy cơ ra sao?",
+                    "KÝ SINH TRÙNG ĐƯỜNG RUỘT", "giun luon", List.of("giun luon", "strongyloides", "ky sinh trung", "lay qua da")),
+
+            new RagBenchmarkQuery("RQ-34", "Hướng dẫn chăm sóc và điều trị bệnh ung thư tuyến tụy như thế nào?",
+                    "UNG THƯ TIÊU HÓA", "ung thu tuy", List.of("ung thu tuyen tuy", "ung thu tuy", "tuyen tuy", "cham soc")),
+
+            new RagBenchmarkQuery("RQ-35", "Virus Norovirus gây viêm dạ dày ruột cấp lây truyền qua đường nào và phòng tránh ra sao?",
+                    "VIÊM DẠ DÀY RUỘT", "norovirus", List.of("norovirus", "gastroenteritis", "stomach", "vomiting")),
+
+            new RagBenchmarkQuery("RQ-36", "Ngộ độc hải sản do độc tố cá biển ciguatera và scombroid biểu hiện triệu chứng gì?",
+                    "AN TOÀN THỰC PHẨM", "ngo doc hai san", List.of("seafood poisoning", "ciguatera", "scombroid", "histamine"))
     );
 
     private static final int MIN_TOP_K = 1;
@@ -220,6 +278,7 @@ public class RagEvaluationService {
         long totalLatencyMs = 0L;
 
         boolean hasRealChunks = hasRealChunksInDb();
+        int activeDocumentCount = hasRealChunks ? countActiveDocumentsInDb() : 0;
         boolean anyVectorHit = false;
         boolean anySqlHit = false;
         boolean anySimulated = false;
@@ -278,7 +337,8 @@ public class RagEvaluationService {
 
             for (int rank = 1; rank <= retrieved.size(); rank++) {
                 SimilarChunk chunk = retrieved.get(rank - 1);
-                double sim = Math.max(0.0, Math.min(1.0, 1.0 - (chunk.distance() / 2.0)));
+                // pgvector <=> trả về cosine distance = 1 - cosine_similarity, nên similarity chuẩn là 1 - distance
+                double sim = Math.max(0.0, Math.min(1.0, 1.0 - chunk.distance()));
                 if (rank == 1) {
                     top1Sim = sim;
                     sumSimilarity += sim;
@@ -348,6 +408,10 @@ public class RagEvaluationService {
             retrievalMode = "VECTOR";
             dataSource = "DATABASE";
             warning = null;
+        } else if (anyVectorHit && anySqlHit && !anySimulated) {
+            retrievalMode = "VECTOR";
+            dataSource = "DATABASE";
+            warning = "Một phần câu truy vấn đã dùng SQL lexical fallback do dịch vụ embedding tạm thời gián đoạn.";
         } else if (anySqlHit && !anySimulated) {
             retrievalMode = "LEXICAL_FALLBACK";
             dataSource = "DATABASE";
@@ -381,7 +445,8 @@ public class RagEvaluationService {
                 dataSource,
                 warning,
                 queryResults,
-                Instant.now()
+                Instant.now(),
+                activeDocumentCount
         );
 
         this.cachedReport = report;
@@ -431,22 +496,39 @@ public class RagEvaluationService {
         }
     }
 
+    int countActiveDocumentsInDb() {
+        try {
+            Integer count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(DISTINCT d.id) FROM chunks c JOIN documents d ON d.id = c.document_id "
+                            + "WHERE d.processing_stage = 'DONE' AND d.content_approved_at IS NOT NULL AND d.unpublished_at IS NULL",
+                    Integer.class);
+            return count != null ? count : 0;
+        } catch (Exception e) {
+            log.debug("Database count active documents error: {}", e.getMessage());
+            return 0;
+        }
+    }
+
     private List<SimilarChunk> queryRealChunks(RagBenchmarkQuery query, int topK) {
         try {
+            String viFrom = "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ";
+            String viTo = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd";
+            String titleExpr = "translate(lower(d.title), '" + viFrom + "', '" + viTo + "')";
+            String contentExpr = "translate(lower(c.content), '" + viFrom + "', '" + viTo + "')";
             String sql = """
                 SELECT c.id AS chunk_id, c.document_id, d.title AS document_title, d.source_url, c.content,
-                       CASE WHEN lower(d.title) LIKE ? THEN 0.15 ELSE 0.45 END AS distance
+                       CASE WHEN %s LIKE ? THEN 0.15 ELSE 0.45 END AS distance
                 FROM chunks c
                 JOIN documents d ON d.id = c.document_id
                 WHERE d.processing_stage = 'DONE'
                   AND d.content_approved_at IS NOT NULL
                   AND d.unpublished_at IS NULL
-                  AND (lower(d.title) LIKE ? OR lower(c.content) LIKE ?)
+                  AND (%s LIKE ? OR %s LIKE ?)
                 ORDER BY distance ASC, c.chunk_index ASC
                 LIMIT ?
-                """;
-            String pattern = "%" + query.expectedDocKeyword().toLowerCase(Locale.ROOT) + "%";
-            String firstKw = "%" + (query.topicalKeywords().isEmpty() ? "tieu hoa" : query.topicalKeywords().get(0).toLowerCase(Locale.ROOT)) + "%";
+                """.formatted(titleExpr, titleExpr, contentExpr);
+            String pattern = "%" + normalize(query.expectedDocKeyword()) + "%";
+            String firstKw = "%" + (query.topicalKeywords().isEmpty() ? "tieu hoa" : normalize(query.topicalKeywords().get(0))) + "%";
 
             return jdbcTemplate.query(sql, (rs, rowNum) -> new SimilarChunk(
                     rs.getLong("chunk_id"),

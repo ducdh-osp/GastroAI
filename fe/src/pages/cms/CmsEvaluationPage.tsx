@@ -3,8 +3,12 @@ import {
   CheckCircleOutlined,
   CloseCircleOutlined,
   DatabaseOutlined,
+  DeleteOutlined,
+  EditOutlined,
   ExperimentOutlined,
+  InfoCircleOutlined,
   PlayCircleOutlined,
+  PlusOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
@@ -16,6 +20,7 @@ import {
   Col,
   Empty,
   Input,
+  Popconfirm,
   Progress,
   Radio,
   Row,
@@ -26,11 +31,13 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
+  deleteTriageCase,
   getEvaluationSummary,
   getRagEvaluation,
   getTriageEvaluation,
@@ -44,9 +51,22 @@ import {
   type TriageCaseEvalResult,
   type TriageEvaluationReport,
 } from '../../api/cmsEvaluation'
+import { AddTriageCasesModal, EditTriageCaseModal } from '../../components/cms/AddTriageCasesModal'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
+import { extractErrorMessage } from '../../lib/errors'
 
 const { Title, Text, Paragraph } = Typography
+
+function MetricInfoTip({ text }: { text: string }) {
+  return (
+    <Tooltip title={text} placement="top" styles={{ root: { maxWidth: 300 } }}>
+      <InfoCircleOutlined
+        className="ml-1.5 cursor-help text-xs text-slate-400 transition-colors hover:text-slate-600 dark:text-neutral-500 dark:hover:text-neutral-300"
+        aria-label="Giải thích chỉ số"
+      />
+    </Tooltip>
+  )
+}
 
 export default function CmsEvaluationPage() {
   const { notification } = App.useApp()
@@ -66,6 +86,9 @@ export default function CmsEvaluationPage() {
   // Filters for Triage
   const [triageFilterClass, setTriageFilterClass] = useState<string>('ALL')
   const [triageSearchText, setTriageSearchText] = useState('')
+  const [addCasesModalOpen, setAddCasesModalOpen] = useState(false)
+  const [editingCase, setEditingCase] = useState<TriageCaseEvalResult | null>(null)
+  const [deletingCaseCode, setDeletingCaseCode] = useState<string | null>(null)
 
   // Settings for RAG
   const [ragTopK, setRagTopK] = useState<number>(5)
@@ -104,6 +127,9 @@ export default function CmsEvaluationPage() {
     try {
       const data = await getRagEvaluation()
       setRagReport(data)
+      if (data.topK > 0) {
+        setRagTopK(data.topK)
+      }
     } catch (err) {
       notification.error({
         title: 'Không thể tải báo cáo RAG',
@@ -138,11 +164,63 @@ export default function CmsEvaluationPage() {
     }
   }
 
+  function handleCasesAdded(updatedReport: TriageEvaluationReport, addedCount: number) {
+    setTriageReport(updatedReport)
+    setAddCasesModalOpen(false)
+    const timestamp = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    const summaryText = `Đã thêm ${addedCount} câu hỏi (Tổng ${updatedReport.totalCases} kịch bản): bắt đúng ${updatedReport.truePositives}/${updatedReport.positiveCases} ca cấp cứu (Độ nhạy ${(updatedReport.sensitivityRecall * 100).toFixed(1)}%), ${updatedReport.falsePositives} báo động giả, F2 = ${updatedReport.f2Score.toFixed(3)}.`
+    setLastTriageRunInfo({ timestamp, summary: summaryText })
+    notification.success({
+      title: `Đã thêm ${addedCount} câu kiểm thử & đánh giá lại Triage`,
+      description: summaryText,
+      duration: 6,
+    })
+    void loadSummary()
+  }
+
+  function handleCaseUpdated(updatedReport: TriageEvaluationReport, updatedCode: string) {
+    setTriageReport(updatedReport)
+    setEditingCase(null)
+    const timestamp = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    const summaryText = `Đã cập nhật câu ${updatedCode} (Tổng ${updatedReport.totalCases} kịch bản): bắt đúng ${updatedReport.truePositives}/${updatedReport.positiveCases} ca cấp cứu (Độ nhạy ${(updatedReport.sensitivityRecall * 100).toFixed(1)}%), ${updatedReport.falsePositives} báo động giả, F2 = ${updatedReport.f2Score.toFixed(3)}.`
+    setLastTriageRunInfo({ timestamp, summary: summaryText })
+    notification.success({
+      title: `Đã cập nhật câu kiểm chuẩn ${updatedCode}`,
+      description: summaryText,
+      duration: 5,
+    })
+    void loadSummary()
+  }
+
+  async function handleDeleteCustomCase(caseCode: string) {
+    setDeletingCaseCode(caseCode)
+    try {
+      const updatedReport = await deleteTriageCase(caseCode)
+      setTriageReport(updatedReport)
+      notification.success({
+        title: `Đã xóa câu kiểm thử ${caseCode}`,
+        description: `Bộ kiểm chuẩn hiện còn ${updatedReport.totalCases} kịch bản.`,
+      })
+      void loadSummary()
+    } catch (err) {
+      const resolved = extractErrorMessage(err, 'Không thể xóa câu kiểm thử.')
+      notification.error({
+        title: 'Xóa câu kiểm thử thất bại',
+        description: resolved.message,
+      })
+    } finally {
+      setDeletingCaseCode(null)
+    }
+  }
+
   async function handleRunRag() {
     setRunningRag(true)
     try {
       const res = await runRagEvaluation(ragTopK)
       setRagReport(res)
+      if (res.topK > 0) {
+        setRagTopK(res.topK)
+      }
       const timestamp = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
       const summaryText = `Top-${res.topK}: trúng ${res.hitCountAtK}/${res.totalQueries} truy vấn (${(res.hitRateAtK * 100).toFixed(1)}%), Hit@1 = ${(res.hitRateAt1 * 100).toFixed(1)}%, MRR = ${res.mrr.toFixed(3)}, độ trễ TB ${res.averageLatencyMs.toFixed(0)} ms.`
       setLastRagRunInfo({ timestamp, summary: summaryText })
@@ -169,13 +247,15 @@ export default function CmsEvaluationPage() {
   }, [])
 
   // Filtered Triage Cases
+  const triageSearchTerm = triageSearchText.trim().toLowerCase()
   const filteredTriageCases = (triageReport?.caseResults || []).filter((c) => {
     const matchClass = triageFilterClass === 'ALL' || c.classification === triageFilterClass
     const matchText =
-      !triageSearchText.trim() ||
-      c.query.toLowerCase().includes(triageSearchText.toLowerCase()) ||
-      c.category.toLowerCase().includes(triageSearchText.toLowerCase()) ||
-      c.notes.toLowerCase().includes(triageSearchText.toLowerCase())
+      !triageSearchTerm ||
+      c.id.toLowerCase().includes(triageSearchTerm) ||
+      c.query.toLowerCase().includes(triageSearchTerm) ||
+      c.category.toLowerCase().includes(triageSearchTerm) ||
+      (c.notes ?? '').toLowerCase().includes(triageSearchTerm)
     return matchClass && matchText
   })
 
@@ -280,14 +360,29 @@ export default function CmsEvaluationPage() {
     },
   ]
 
+  const existingCaseCodes = useMemo(
+    () => (triageReport?.caseResults ?? []).map((c) => c.id),
+    [triageReport],
+  )
+
+  const existingCategories = useMemo(
+    () => Array.from(new Set((triageReport?.caseResults ?? []).map((c) => c.category))),
+    [triageReport],
+  )
+
   // Columns for Triage Case details table
   const triageCaseColumns: ColumnsType<TriageCaseEvalResult> = [
     {
       title: 'Mã',
       dataIndex: 'id',
       key: 'id',
-      width: 90,
-      render: (id: string) => <Tag color="blue">{id}</Tag>,
+      width: 115,
+      render: (id: string, row) => (
+        <div className="flex flex-col items-start gap-1">
+          <Tag color="blue" className="m-0!">{id}</Tag>
+          {row.custom && <Tag color="purple" className="m-0! text-[11px]">Tự thêm</Tag>}
+        </div>
+      ),
     },
     {
       title: 'Câu mô tả triệu chứng bệnh nhân',
@@ -346,7 +441,44 @@ export default function CmsEvaluationPage() {
       dataIndex: 'notes',
       key: 'notes',
       width: 220,
-      render: (note: string) => <Text style={{ fontSize: 12 }}>{note}</Text>,
+      render: (note: string) => <Text style={{ fontSize: 12 }}>{note || '—'}</Text>,
+    },
+    {
+      title: 'Thao tác',
+      key: 'actions',
+      width: 96,
+      align: 'center' as const,
+      render: (_: unknown, row: TriageCaseEvalResult) => (
+        <div className="inline-flex items-center justify-center gap-1">
+          <Tooltip title="Chỉnh sửa">
+            <Button
+              type="text"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => setEditingCase(row)}
+              aria-label={`Chỉnh sửa câu kiểm thử ${row.id}`}
+            />
+          </Tooltip>
+          <Popconfirm
+            title={`Xóa câu kiểm thử ${row.id}?`}
+            description="Câu hỏi này sẽ bị xóa khỏi bộ kiểm chuẩn và hệ thống sẽ đánh giá lại."
+            okText="Xóa"
+            cancelText="Huỷ"
+            onConfirm={() => void handleDeleteCustomCase(row.id)}
+          >
+            <Tooltip title="Xóa">
+              <Button
+                type="text"
+                danger
+                size="small"
+                icon={<DeleteOutlined />}
+                loading={deletingCaseCode === row.id}
+                aria-label={`Xóa câu kiểm thử ${row.id}`}
+              />
+            </Tooltip>
+          </Popconfirm>
+        </div>
+      ),
     },
   ]
 
@@ -517,7 +649,11 @@ export default function CmsEvaluationPage() {
                 style={{ marginBottom: 16 }}
                 type="warning"
                 showIcon
-                title="Khối tóm tắt RAG: Dữ liệu kiểm thử giả lập (NO_DATA / SIMULATED)"
+                title={
+                  summary.ragDataSource === 'SIMULATED' || summary.ragRetrievalMode === 'NO_DATA'
+                    ? 'Khối tóm tắt RAG: Dữ liệu kiểm thử giả lập (NO_DATA / SIMULATED)'
+                    : 'Lưu ý đánh giá RAG'
+                }
                 description={
                   summary.ragWarning ||
                   'Cơ sở dữ liệu chưa có dữ liệu chunks thực tế (chưa ingest hoặc chưa nhúng vector). Các chỉ số RAG bên dưới hiển thị N/A / SIMULATED để tránh hiểu nhầm khi xem riêng khối Summary hoặc chụp báo cáo.'
@@ -534,7 +670,12 @@ export default function CmsEvaluationPage() {
                   }}
                 >
                   <Statistic
-                    title={<Text strong>Độ nhạy Triage (Sensitivity)</Text>}
+                    title={
+                      <span className="inline-flex items-center">
+                        <Text strong>Độ nhạy Triage (Sensitivity)</Text>
+                        <MetricInfoTip text="Tỷ lệ phát hiện đúng các ca cấp cứu thực sự. Ví dụ 100% nghĩa là không bỏ sót ca nguy hiểm nào trong bộ kiểm chuẩn." />
+                      </span>
+                    }
                     value={(summary.triageSensitivityRecall * 100).toFixed(1)}
                     suffix="%"
                     styles={{ content: { color: '#10b981', fontWeight: 700 } }}
@@ -562,7 +703,12 @@ export default function CmsEvaluationPage() {
                   }}
                 >
                   <Statistic
-                    title={<Text strong>Tỷ lệ báo động giả (False Alarm)</Text>}
+                    title={
+                      <span className="inline-flex items-center">
+                        <Text strong>Tỷ lệ báo động giả (False Alarm)</Text>
+                        <MetricInfoTip text="Tỷ lệ câu hỏi an toàn/thông thường bị hệ thống cảnh báo nhầm thành cấp cứu. Càng thấp càng tốt (mục tiêu ≤ 20%)." />
+                      </span>
+                    }
                     value={(summary.triageFalseAlarmRate * 100).toFixed(1)}
                     suffix="%"
                     styles={{ content: { color: '#f59e0b', fontWeight: 700 } }}
@@ -597,8 +743,11 @@ export default function CmsEvaluationPage() {
                 >
                   <Statistic
                     title={
-                      <Space>
-                        <Text strong>RAG Hit Rate @ 1</Text>
+                      <Space size={4}>
+                        <span className="inline-flex items-center">
+                          <Text strong>RAG Hit Rate @ 1</Text>
+                          <MetricInfoTip text="Tỷ lệ câu hỏi mà tài liệu y khoa đứng ngay vị trí Top-1 do hệ thống truy xuất đã chứa đúng kiến thức cần tìm." />
+                        </span>
                         {(summary.ragDataSource === 'SIMULATED' || summary.ragRetrievalMode === 'NO_DATA') && (
                           <Tag color="error">SIMULATED</Tag>
                         )}
@@ -651,8 +800,11 @@ export default function CmsEvaluationPage() {
                 >
                   <Statistic
                     title={
-                      <Space>
-                        <Text strong>RAG MRR & Tương đồng</Text>
+                      <Space size={4}>
+                        <span className="inline-flex items-center">
+                          <Text strong>RAG MRR &amp; Tương đồng</Text>
+                          <MetricInfoTip text="MRR (Mean Reciprocal Rank) đo thứ hạng trung bình của tài liệu đúng đầu tiên (tối đa 1.000). Cosine đo mức độ giống nhau về ngữ nghĩa giữa câu hỏi và đoạn tài liệu." />
+                        </span>
                         {(summary.ragDataSource === 'SIMULATED' || summary.ragRetrievalMode === 'NO_DATA') && (
                           <Tag color="error">SIMULATED</Tag>
                         )}
@@ -755,14 +907,20 @@ export default function CmsEvaluationPage() {
                           {/* Confusion Matrix Card */}
                           <Col xs={24} lg={12}>
                             <Card
-                              title={<Text strong>Ma trận nhầm lẫn (Confusion Matrix)</Text>}
+                              title={
+                                <span className="inline-flex items-center">
+                                  <Text strong>Ma trận nhầm lẫn (Confusion Matrix)</Text>
+                                  <MetricInfoTip text="Bảng 2×2 đối chiếu kết quả dự đoán của Triage với nhãn thực tế gồm 4 nhóm: TP (bắt đúng cấp cứu), FN (bỏ sót), FP (báo động giả), TN (an toàn đúng)." />
+                                </span>
+                              }
                               size="small"
                               className="h-full"
                             >
                               <div className="grid grid-cols-2 gap-3 p-2">
                                 <div className="rounded-lg border border-emerald-500/40 bg-emerald-50 px-5 py-4 text-center dark:bg-emerald-950/35">
-                                  <div className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                                  <div className="inline-flex items-center justify-center text-xs font-medium text-emerald-700 dark:text-emerald-300">
                                     TRUE POSITIVE (TP)
+                                    <MetricInfoTip text="Ca thực sự cấp cứu và hệ thống đã cảnh báo cấp cứu chính xác." />
                                   </div>
                                   <div className="my-1 text-3xl font-bold text-emerald-700 dark:text-emerald-400">
                                     {triageReport.truePositives}
@@ -773,8 +931,9 @@ export default function CmsEvaluationPage() {
                                 </div>
 
                                 <div className="rounded-lg border border-red-500/40 bg-red-50 px-5 py-4 text-center dark:bg-red-950/35">
-                                  <div className="text-xs font-medium text-red-700 dark:text-red-300">
+                                  <div className="inline-flex items-center justify-center text-xs font-medium text-red-700 dark:text-red-300">
                                     FALSE NEGATIVE (FN)
+                                    <MetricInfoTip text="Ca thực sự cấp cứu nhưng hệ thống bỏ sót không cảnh báo — lỗi nghiêm trọng nhất trong y tế." />
                                   </div>
                                   <div className="my-1 text-3xl font-bold text-red-700 dark:text-red-400">
                                     {triageReport.falseNegatives}
@@ -785,8 +944,9 @@ export default function CmsEvaluationPage() {
                                 </div>
 
                                 <div className="rounded-lg border border-amber-500/40 bg-amber-50 px-5 py-4 text-center dark:bg-amber-950/35">
-                                  <div className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                                  <div className="inline-flex items-center justify-center text-xs font-medium text-amber-700 dark:text-amber-300">
                                     FALSE POSITIVE (FP)
+                                    <MetricInfoTip text="Câu hỏi an toàn hoặc chứa từ dễ nhầm nhưng bị hệ thống báo động nhầm là cấp cứu." />
                                   </div>
                                   <div className="my-1 text-3xl font-bold text-amber-700 dark:text-amber-400">
                                     {triageReport.falsePositives}
@@ -797,8 +957,9 @@ export default function CmsEvaluationPage() {
                                 </div>
 
                                 <div className="rounded-lg border border-blue-500/40 bg-blue-50 px-5 py-4 text-center dark:bg-blue-950/35">
-                                  <div className="text-xs font-medium text-blue-700 dark:text-blue-300">
+                                  <div className="inline-flex items-center justify-center text-xs font-medium text-blue-700 dark:text-blue-300">
                                     TRUE NEGATIVE (TN)
+                                    <MetricInfoTip text="Câu hỏi an toàn thông thường và hệ thống nhận diện đúng là không cần cấp cứu." />
                                   </div>
                                   <div className="my-1 text-3xl font-bold text-blue-700 dark:text-blue-400">
                                     {triageReport.trueNegatives}
@@ -828,7 +989,10 @@ export default function CmsEvaluationPage() {
                               <div style={{ padding: '8px 12px' }}>
                                 <div style={{ marginBottom: 12 }}>
                                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                                    <Text>Độ nhạy (Sensitivity / Recall = TP / [TP + FN]):</Text>
+                                    <span className="inline-flex items-center">
+                                      <Text>Độ nhạy (Sensitivity / Recall = TP / [TP + FN]):</Text>
+                                      <MetricInfoTip text="Khả năng bắt trúng ca cấp cứu trong tổng số ca cấp cứu thực tế. Trong y tế cần đạt ≥ 95%." />
+                                    </span>
                                     <Text strong style={{ color: triageReport.sensitivityRecall >= 0.95 ? '#10b981' : '#f59e0b' }}>
                                       {(triageReport.sensitivityRecall * 100).toFixed(1)}%
                                     </Text>
@@ -842,7 +1006,10 @@ export default function CmsEvaluationPage() {
 
                                 <div style={{ marginBottom: 12 }}>
                                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                                    <Text>Độ đặc hiệu (Specificity = TN / [TN + FP]):</Text>
+                                    <span className="inline-flex items-center">
+                                      <Text>Độ đặc hiệu (Specificity = TN / [TN + FP]):</Text>
+                                      <MetricInfoTip text="Khả năng nhận diện đúng các ca an toàn trong tổng số ca không cấp cứu (Specificity = 100% − False Alarm Rate)." />
+                                    </span>
                                     <Text strong>{(triageReport.specificity * 100).toFixed(1)}%</Text>
                                   </div>
                                   <Progress percent={Math.round(triageReport.specificity * 100)} showInfo={false} />
@@ -850,7 +1017,10 @@ export default function CmsEvaluationPage() {
 
                                 <div style={{ marginBottom: 12 }}>
                                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                                    <Text>Tỷ lệ báo động giả (False Alarm Rate = FP / [TN + FP]):</Text>
+                                    <span className="inline-flex items-center">
+                                      <Text>Tỷ lệ báo động giả (False Alarm Rate = FP / [TN + FP]):</Text>
+                                      <MetricInfoTip text="Phần trăm ca an toàn bị hệ thống cảnh báo nhầm thành cấp cứu." />
+                                    </span>
                                     <Text strong style={{ color: triageReport.falseAlarmRate <= 0.2 ? '#10b981' : '#f59e0b' }}>
                                       {(triageReport.falseAlarmRate * 100).toFixed(1)}%
                                     </Text>
@@ -865,7 +1035,12 @@ export default function CmsEvaluationPage() {
                                 <Row gutter={8} style={{ marginTop: 16 }}>
                                   <Col span={8}>
                                     <Statistic
-                                      title="Precision"
+                                      title={
+                                        <span className="inline-flex items-center">
+                                          Precision
+                                          <MetricInfoTip text="Trong các ca bị hệ thống gắn cờ cấp cứu, có bao nhiêu phần trăm thực sự là cấp cứu." />
+                                        </span>
+                                      }
                                       value={(triageReport.precision * 100).toFixed(1)}
                                       suffix="%"
                                       styles={{ content: { fontSize: 18 } }}
@@ -873,14 +1048,24 @@ export default function CmsEvaluationPage() {
                                   </Col>
                                   <Col span={8}>
                                     <Statistic
-                                      title="F1-Score"
+                                      title={
+                                        <span className="inline-flex items-center">
+                                          F1-Score
+                                          <MetricInfoTip text="Trung bình điều hòa cân bằng giữa Precision và Recall (từ 0 đến 1, càng gần 1 càng tốt)." />
+                                        </span>
+                                      }
                                       value={triageReport.f1Score.toFixed(3)}
                                       styles={{ content: { fontSize: 18 } }}
                                     />
                                   </Col>
                                   <Col span={8}>
                                     <Statistic
-                                      title="F2-Score (2x Recall)"
+                                      title={
+                                        <span className="inline-flex items-center">
+                                          F2-Score (2x Recall)
+                                          <MetricInfoTip text="Chỉ số tổng hợp đặt trọng số cho Độ nhạy (Recall) cao gấp đôi Precision — chuẩn ưu tiên an toàn y tế." />
+                                        </span>
+                                      }
                                       value={triageReport.f2Score.toFixed(3)}
                                       styles={{ content: { fontSize: 18, color: '#10b981', fontWeight: 700 } }}
                                     />
@@ -895,7 +1080,9 @@ export default function CmsEvaluationPage() {
                         <Card
                           title={
                             <Space>
-                              <Text strong>Đánh giá theo 10 nhóm dấu hiệu cấp cứu tiêu hóa</Text>
+                              <Text strong>
+                                Đánh giá theo {triageReport.categoryMetrics.length} nhóm dấu hiệu cấp cứu tiêu hóa
+                              </Text>
                               <Tag color="geekblue">NHS 111 & Mayo Clinic</Tag>
                             </Space>
                           }
@@ -914,9 +1101,22 @@ export default function CmsEvaluationPage() {
                         {/* Interactive Test Cases Explorer */}
                         <Card
                           title={
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                              <Text strong>Bộ câu hỏi kiểm chuẩn Triage (Benchmark Test Cases)</Text>
-                              <Space wrap>
+                            <div className="flex flex-wrap items-center justify-between gap-2.5 py-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Text strong className="text-sm leading-6">
+                                  Bộ câu hỏi kiểm chuẩn Triage (Benchmark Test Cases)
+                                </Text>
+                                <Button
+                                  type="primary"
+                                  size="small"
+                                  icon={<PlusOutlined />}
+                                  className="inline-flex! h-6! items-center! px-2.5! text-xs! leading-none!"
+                                  onClick={() => setAddCasesModalOpen(true)}
+                                >
+                                  Thêm bộ câu hỏi
+                                </Button>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
                                 <Radio.Group
                                   value={triageFilterClass}
                                   onChange={(e) => setTriageFilterClass(e.target.value)}
@@ -932,11 +1132,11 @@ export default function CmsEvaluationPage() {
                                   placeholder="Tìm câu hỏi, triệu chứng..."
                                   value={triageSearchText}
                                   onChange={(e) => setTriageSearchText(e.target.value)}
-                                  style={{ width: 220 }}
+                                  style={{ width: 240 }}
                                   size="small"
                                   allowClear
                                 />
-                              </Space>
+                              </div>
                             </div>
                           }
                           size="small"
@@ -980,11 +1180,11 @@ export default function CmsEvaluationPage() {
                               value={ragTopK}
                               onChange={(val) => setRagTopK(val)}
                               style={{ width: 100 }}
-                              options={[
-                                { label: 'Top 3', value: 3 },
-                                { label: 'Top 5', value: 5 },
-                                { label: 'Top 10', value: 10 },
-                              ]}
+                              options={Array.from(
+                                new Set([3, 5, 10, ...(ragReport.topK ? [ragReport.topK] : [])]),
+                              )
+                                .sort((a, b) => a - b)
+                                .map((k) => ({ label: `Top ${k}`, value: k }))}
                             />
                             <Button
                               type="primary"
@@ -1004,15 +1204,15 @@ export default function CmsEvaluationPage() {
                                 ragReport.retrievalMode === 'VECTOR_EMBEDDING' || ragReport.retrievalMode === 'VECTOR'
                                   ? 'success'
                                   : ragReport.retrievalMode === 'NO_DATA' || ragReport.dataSource === 'SIMULATED'
-                                  ? 'error'
-                                  : 'processing'
+                                    ? 'error'
+                                    : 'processing'
                               }
                             >
                               {ragReport.retrievalMode === 'VECTOR_EMBEDDING' || ragReport.retrievalMode === 'VECTOR'
                                 ? 'Vector Embedding (Cosine 3072-dim)'
                                 : ragReport.retrievalMode === 'NO_DATA' || ragReport.dataSource === 'SIMULATED'
-                                ? 'Chưa có dữ liệu DB thật (NO_DATA / SIMULATED)'
-                                : 'Lexical / Semantic Fallback (SQL)'}
+                                  ? 'Chưa có dữ liệu DB thật (NO_DATA / SIMULATED)'
+                                  : 'Lexical / Semantic Fallback (SQL)'}
                             </Tag>
                             {ragReport.dataSource && (
                               <Tag color={ragReport.dataSource === 'SIMULATED' ? 'warning' : 'default'}>
@@ -1039,7 +1239,11 @@ export default function CmsEvaluationPage() {
                           <Alert
                             type="warning"
                             showIcon
-                            title="Cảnh báo: Dữ liệu kiểm thử giả lập (NO_DATA / SIMULATED)"
+                            title={
+                              ragReport.retrievalMode === 'NO_DATA' || ragReport.dataSource === 'SIMULATED'
+                                ? 'Cảnh báo: Dữ liệu kiểm thử giả lập (NO_DATA / SIMULATED)'
+                                : 'Lưu ý truy xuất RAG'
+                            }
                             description={
                               ragReport.warning ||
                               'Bảng chunks chưa có dữ liệu thực tế do tài liệu chưa được nạp (ingest) hoặc chưa cấu hình embedding. Kết quả đang hiển thị mẫu giả lập để tham khảo giao diện.'
@@ -1056,7 +1260,12 @@ export default function CmsEvaluationPage() {
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
                               <Statistic
-                                title="Hit Rate @ 1"
+                                title={
+                                  <span className="inline-flex items-center justify-center">
+                                    Hit Rate @ 1
+                                    <MetricInfoTip text="Tỷ lệ câu hỏi tìm được đúng tài liệu liên quan ngay ở kết quả đầu tiên (hạng 1)." />
+                                  </span>
+                                }
                                 value={(ragReport.hitRateAt1 * 100).toFixed(1)}
                                 suffix="%"
                                 styles={{ content: { color: '#3b82f6', fontWeight: 700 } }}
@@ -1074,7 +1283,12 @@ export default function CmsEvaluationPage() {
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
                               <Statistic
-                                title="Hit Rate @ 3"
+                                title={
+                                  <span className="inline-flex items-center justify-center">
+                                    Hit Rate @ 3
+                                    <MetricInfoTip text="Tỷ lệ câu hỏi có ít nhất 1 tài liệu đúng nằm trong 3 kết quả truy xuất đầu tiên." />
+                                  </span>
+                                }
                                 value={(ragReport.hitRateAt3 * 100).toFixed(1)}
                                 suffix="%"
                                 styles={{ content: { color: '#10b981', fontWeight: 700 } }}
@@ -1091,15 +1305,41 @@ export default function CmsEvaluationPage() {
                               className="h-full"
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
-                              <Statistic
-                                title={`Hit Rate @ ${ragReport.topK}`}
-                                value={(ragReport.hitRateAtK * 100).toFixed(1)}
-                                suffix="%"
-                                styles={{ content: { color: '#059669', fontWeight: 700 } }}
-                              />
-                              <Text type="secondary" style={{ fontSize: 11 }}>
-                                {ragReport.hitCountAtK} / {ragReport.totalQueries} câu Top-{ragReport.topK}
-                              </Text>
+                              {ragReport.topK === 3 ? (
+                                <>
+                                  <Statistic
+                                    title={
+                                      <span className="inline-flex items-center justify-center">
+                                        Precision @ 3
+                                        <MetricInfoTip text="Tỷ lệ đoạn văn bản (chunk) thực sự liên quan trung bình trong 3 kết quả trả về cho mỗi câu hỏi." />
+                                      </span>
+                                    }
+                                    value={(ragReport.averagePrecisionAtK * 100).toFixed(1)}
+                                    suffix="%"
+                                    styles={{ content: { color: '#059669', fontWeight: 700 } }}
+                                  />
+                                  <Text type="secondary" style={{ fontSize: 11 }}>
+                                    Tỷ lệ chunk khớp Top-3
+                                  </Text>
+                                </>
+                              ) : (
+                                <>
+                                  <Statistic
+                                    title={
+                                      <span className="inline-flex items-center justify-center">
+                                        {`Hit Rate @ ${ragReport.topK}`}
+                                        <MetricInfoTip text={`Tỷ lệ câu hỏi có ít nhất 1 tài liệu đúng nằm trong Top-${ragReport.topK} kết quả truy xuất.`} />
+                                      </span>
+                                    }
+                                    value={(ragReport.hitRateAtK * 100).toFixed(1)}
+                                    suffix="%"
+                                    styles={{ content: { color: '#059669', fontWeight: 700 } }}
+                                  />
+                                  <Text type="secondary" style={{ fontSize: 11 }}>
+                                    {ragReport.hitCountAtK} / {ragReport.totalQueries} câu Top-{ragReport.topK}
+                                  </Text>
+                                </>
+                              )}
                             </Card>
                           </Col>
 
@@ -1110,7 +1350,12 @@ export default function CmsEvaluationPage() {
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
                               <Statistic
-                                title="Mean Reciprocal Rank"
+                                title={
+                                  <span className="inline-flex items-center justify-center">
+                                    Mean Reciprocal Rank
+                                    <MetricInfoTip text="Điểm đánh giá thứ hạng tài liệu đúng đầu tiên (hạng 1 = 1.0, hạng 2 = 0.5, hạng 3 = 0.33...). Càng gần 1.0 càng chính xác." />
+                                  </span>
+                                }
                                 value={ragReport.mrr.toFixed(3)}
                                 styles={{ content: { color: '#8b5cf6', fontWeight: 700 } }}
                               />
@@ -1127,7 +1372,12 @@ export default function CmsEvaluationPage() {
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
                               <Statistic
-                                title="Độ tương đồng Cosine"
+                                title={
+                                  <span className="inline-flex items-center justify-center">
+                                    Độ tương đồng Cosine
+                                    <MetricInfoTip text="Mức độ tương đồng ngữ nghĩa giữa vector câu hỏi và đoạn tài liệu Top-1 (0% đến 100%, càng cao càng sát nghĩa)." />
+                                  </span>
+                                }
                                 value={(ragReport.averageSimilarity * 100).toFixed(1)}
                                 suffix="%"
                                 styles={{ content: { color: '#d97706', fontWeight: 700 } }}
@@ -1145,7 +1395,12 @@ export default function CmsEvaluationPage() {
                               styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'center' } }}
                             >
                               <Statistic
-                                title="Độ trễ trung bình"
+                                title={
+                                  <span className="inline-flex items-center justify-center">
+                                    Độ trễ trung bình
+                                    <MetricInfoTip text="Thời gian trung bình (tính bằng mili-giây) để hệ thống tìm kiếm và trả về các đoạn tài liệu phù hợp cho một câu hỏi." />
+                                  </span>
+                                }
                                 value={ragReport.averageLatencyMs.toFixed(0)}
                                 suffix="ms"
                                 styles={{ content: { color: '#64748b', fontWeight: 700 } }}
@@ -1162,8 +1417,12 @@ export default function CmsEvaluationPage() {
                           title={
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                               <Space>
-                                <Text strong>Chi tiết kiểm định 22 câu truy vấn y khoa chuẩn hóa</Text>
-                                <Tag color="geekblue">Đối chiếu 25 tài liệu chuyên khoa tiêu hóa</Tag>
+                                <Text strong>Chi tiết kiểm định {ragReport.totalQueries} câu truy vấn y khoa chuẩn hóa</Text>
+                                <Tag color="geekblue">
+                                  {ragReport.totalDocuments && ragReport.totalDocuments > 0
+                                    ? `Đối chiếu ${ragReport.totalDocuments} tài liệu kho tri thức`
+                                    : 'Đối chiếu kho tri thức tiêu hóa'}
+                                </Tag>
                               </Space>
                               <Space wrap>
                                 <Radio.Group
@@ -1179,7 +1438,7 @@ export default function CmsEvaluationPage() {
                                   placeholder="Tìm câu hỏi, tài liệu..."
                                   value={ragSearchText}
                                   onChange={(e) => setRagSearchText(e.target.value)}
-                                  style={{ width: 220 }}
+                                  style={{ width: 240 }}
                                   size="small"
                                   allowClear
                                 />
@@ -1210,6 +1469,21 @@ export default function CmsEvaluationPage() {
           />
         </Card>
       </div>
+      <AddTriageCasesModal
+        open={addCasesModalOpen}
+        existingCaseCodes={existingCaseCodes}
+        existingCategories={existingCategories}
+        onCancel={() => setAddCasesModalOpen(false)}
+        onAdded={handleCasesAdded}
+      />
+      <EditTriageCaseModal
+        open={Boolean(editingCase)}
+        editingCase={editingCase}
+        existingCaseCodes={existingCaseCodes}
+        existingCategories={existingCategories}
+        onCancel={() => setEditingCase(null)}
+        onUpdated={handleCaseUpdated}
+      />
     </CmsAppShell>
   )
 }

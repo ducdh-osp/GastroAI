@@ -229,6 +229,30 @@ class ChatControllerTest {
         verify(chatHistoryService).saveAttachments(eq(5L), eq(List.of()));
     }
 
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void rateMessageCallsChatHistoryServiceWithValidatedPayload() throws Exception {
+        mockMvc.perform(post("/api/v1/chat/messages/99/rating")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rating\":\"HELPFUL\"}"))
+                .andExpect(status().isOk());
+
+        verify(chatHistoryService).rateMessage(1L, 99L, "HELPFUL");
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void rateMessageRejectsBlankRating() throws Exception {
+        mockMvc.perform(post("/api/v1/chat/messages/99/rating")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rating\":\"\"}"))
+                .andExpect(status().isBadRequest());
+
+        verify(chatHistoryService, never()).rateMessage(anyLong(), anyLong(), anyString());
+    }
+
     private void stubChatServiceAsk(ChatAnswer chatAnswer, TriageResult triageResult) {
         when(chatService.ask(anyString(), any(), any(), any(), any())).thenAnswer(invocation -> {
             Consumer<TriageResult> onTriageChecked = invocation.getArgument(4);
