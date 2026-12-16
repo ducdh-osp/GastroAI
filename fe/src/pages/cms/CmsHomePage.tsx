@@ -125,7 +125,7 @@ export default function CmsHomePage() {
                     <TeamOutlined />
                   </span>
                   <div>
-                    <Text type="secondary" className="text-xs">Người dùng</Text>
+                    <Text type="secondary" className="text-xs">Bệnh nhân hoạt động ({PREVIEW_DAYS} ngày)</Text>
                     <div className="text-xl font-bold">{data.summary.totalPatients}</div>
                   </div>
                 </div>
@@ -136,7 +136,7 @@ export default function CmsHomePage() {
                     <MessageOutlined />
                   </span>
                   <div>
-                    <Text type="secondary" className="text-xs">Lượt Chat AI</Text>
+                    <Text type="secondary" className="text-xs">Tin nhắn chat ({PREVIEW_DAYS} ngày)</Text>
                     <div className="text-xl font-bold">{data.summary.totalMessages}</div>
                   </div>
                 </div>
@@ -147,7 +147,7 @@ export default function CmsHomePage() {
                     <AlertOutlined />
                   </span>
                   <div>
-                    <Text type="secondary" className="text-xs">Cảnh báo Triage</Text>
+                    <Text type="secondary" className="text-xs">Cảnh báo Triage ({PREVIEW_DAYS} ngày)</Text>
                     <div className="text-xl font-bold">
                       {data.summary.totalAlerts}
                       {data.summary.newAlerts > 0 && (
@@ -163,8 +163,13 @@ export default function CmsHomePage() {
                     <SmileOutlined />
                   </span>
                   <div>
-                    <Text type="secondary" className="text-xs">Hài lòng AI</Text>
+                    <Text type="secondary" className="text-xs">Hài lòng AI ({PREVIEW_DAYS} ngày)</Text>
                     <div className="text-xl font-bold">{data.summary.satisfactionRate}%</div>
+                    <Text type="secondary" className="text-xs">
+                      {data.summary.helpfulRatings + data.summary.unhelpfulRatings > 0
+                        ? `${data.summary.helpfulRatings} thích · ${data.summary.unhelpfulRatings} không thích`
+                        : 'Chưa có đánh giá nào'}
+                    </Text>
                   </div>
                 </div>
               </Card>
