@@ -152,7 +152,7 @@ class ChatControllerTest {
     @Test
     @WithMockUser(username = "1", roles = "PATIENT")
     void sendMessageReportsQuotaExceededInsteadOfGenericServerError() throws Exception {
-        when(chatService.ask(anyString(), any())).thenThrow(
+        when(chatService.ask(anyString(), any(), any(), any(), any())).thenThrow(
                 HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests",
                         HttpHeaders.EMPTY, new byte[0], null));
 
@@ -167,7 +167,7 @@ class ChatControllerTest {
     @Test
     @WithMockUser(username = "1", roles = "PATIENT")
     void sendMessageReportsGenericAiFailureForOtherGeminiErrors() throws Exception {
-        when(chatService.ask(anyString(), any())).thenThrow(
+        when(chatService.ask(anyString(), any(), any(), any(), any())).thenThrow(
                 HttpServerErrorException.create(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable",
                         HttpHeaders.EMPTY, new byte[0], null));
 
@@ -230,16 +230,16 @@ class ChatControllerTest {
     }
 
     private void stubChatServiceAsk(ChatAnswer chatAnswer, TriageResult triageResult) {
-        when(chatService.ask(anyString(), any())).thenAnswer(invocation -> {
-            Consumer<TriageResult> onTriageChecked = invocation.getArgument(1);
+        when(chatService.ask(anyString(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            Consumer<TriageResult> onTriageChecked = invocation.getArgument(4);
             onTriageChecked.accept(triageResult);
             return chatAnswer;
         });
     }
 
     private void stubChatServiceAskWithAttachments(ChatAnswer chatAnswer, TriageResult triageResult) {
-        when(chatService.ask(anyString(), any(), any(), any())).thenAnswer(invocation -> {
-            Consumer<TriageResult> onTriageChecked = invocation.getArgument(3);
+        when(chatService.ask(anyString(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            Consumer<TriageResult> onTriageChecked = invocation.getArgument(4);
             onTriageChecked.accept(triageResult);
             return chatAnswer;
         });

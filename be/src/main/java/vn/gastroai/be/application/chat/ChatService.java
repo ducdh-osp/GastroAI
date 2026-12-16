@@ -30,15 +30,22 @@ public class ChatService {
     }
 
     public ChatAnswer ask(String question, Consumer<TriageResult> onTriageChecked) {
-        return ask(question, List.of(), null, onTriageChecked);
+        return ask(question, null, List.of(), null, onTriageChecked);
     }
 
-    /** images/attachedDocumentText: file benh nhan dinh kem tin nhan (UC chat dinh kem) - xem RagQueryService. */
+    /** images/attachedDocumentText: file benh nhan dinh kem tin nhan (UC chat dinh kem) - xem RagQueryService.
+     * Khong co patientId (vd goi tu test/noi bo) - khong noi them ngu canh suc khoe ca nhan. */
     public ChatAnswer ask(String question, List<ImagePart> images, String attachedDocumentText,
+                           Consumer<TriageResult> onTriageChecked) {
+        return ask(question, null, images, attachedDocumentText, onTriageChecked);
+    }
+
+    /** patientId: xem javadoc RagQueryService.answerWithSources(..., patientId). */
+    public ChatAnswer ask(String question, Long patientId, List<ImagePart> images, String attachedDocumentText,
                            Consumer<TriageResult> onTriageChecked) {
         TriageResult triageResult = triageService.check(question);
         onTriageChecked.accept(triageResult);
-        return new ChatAnswer(ragQueryService.answerWithSources(question, images, attachedDocumentText),
+        return new ChatAnswer(ragQueryService.answerWithSources(question, images, attachedDocumentText, patientId),
                 triageResult.emergency(), triageResult.matchedGroups());
     }
 }

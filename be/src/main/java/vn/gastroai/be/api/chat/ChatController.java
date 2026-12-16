@@ -81,7 +81,7 @@ public class ChatController {
 
         Long[] alertIdHolder = new Long[1];
 
-        ChatAnswer chatAnswer = chatService.ask(request.content(), triageResult -> {
+        ChatAnswer chatAnswer = chatService.ask(request.content(), patientId, List.of(), null, triageResult -> {
             if (triageResult.emergency()) {
                 try {
                     alertIdHolder[0] = triageAlertService.createAndPublish(
@@ -159,7 +159,7 @@ public class ChatController {
         try {
             Long[] alertIdHolder = new Long[1];
 
-            ChatAnswer chatAnswer = chatService.ask(request.content(), processed.images(), processed.documentText(),
+            ChatAnswer chatAnswer = chatService.ask(request.content(), patientId, processed.images(), processed.documentText(),
                     triageResult -> {
                         if (triageResult.emergency()) {
                             try {
@@ -351,6 +351,7 @@ public class ChatController {
                         request.content(),
                         images,
                         documentText,
+                        patientId,
                         token -> {
                             if (clientGone.get()) {
                                 return;

@@ -3,6 +3,7 @@ package vn.gastroai.be.application.rag;
 import org.springframework.stereotype.Service;
 import vn.gastroai.be.application.config.AppRuntimeConfigService;
 import vn.gastroai.be.application.config.AppRuntimeConfigSnapshot;
+import vn.gastroai.be.application.patient.PatientContextService;
 import vn.gastroai.be.infrastructure.ai.GeminiChatClient;
 import vn.gastroai.be.infrastructure.ai.GeminiEmbeddingClient;
 import vn.gastroai.be.infrastructure.ai.GeminiStreamingChatClient;
@@ -25,6 +26,7 @@ public class StreamingRagQueryService {
     private final GeminiChatClient chatClient;
     private final TriageService triageService;
     private final AppRuntimeConfigService appRuntimeConfigService;
+    private final PatientContextService patientContextService;
 
     public StreamingRagQueryService(
             GeminiEmbeddingClient embeddingClient,
@@ -32,7 +34,8 @@ public class StreamingRagQueryService {
             GeminiStreamingChatClient streamingChatClient,
             GeminiChatClient chatClient,
             TriageService triageService,
-            AppRuntimeConfigService appRuntimeConfigService
+            AppRuntimeConfigService appRuntimeConfigService,
+            PatientContextService patientContextService
     ) {
         this.embeddingClient = embeddingClient;
         this.embeddingStore = embeddingStore;
@@ -40,6 +43,7 @@ public class StreamingRagQueryService {
         this.chatClient = chatClient;
         this.triageService = triageService;
         this.appRuntimeConfigService = appRuntimeConfigService;
+        this.patientContextService = patientContextService;
     }
 
     public StreamingResult streamAnswer(
@@ -50,10 +54,26 @@ public class StreamingRagQueryService {
         return streamAnswer(question, List.of(), null, onToken, onTriageChecked);
     }
 
+    /** Khong co patientId (vd goi tu test/noi bo) - khong noi them ngu canh suc khoe ca nhan. */
     public StreamingResult streamAnswer(
             String question,
             List<ImagePart> images,
             String attachedDocumentText,
+            Consumer<String> onToken,
+            Consumer<TriageResult> onTriageChecked
+    ) {
+        return streamAnswer(question, images, attachedDocumentText, null, onToken, onTriageChecked);
+    }
+
+    /**
+     * patientId: xem javadoc RagQueryService.answerWithSources(..., patientId) - noi them ngu
+     * canh suc khoe ca nhan cua benh nhan dang hoi vao prompt, giong het luong khong streaming.
+     */
+    public StreamingResult streamAnswer(
+            String question,
+            List<ImagePart> images,
+            String attachedDocumentText,
+            Long patientId,
             Consumer<String> onToken,
             Consumer<TriageResult> onTriageChecked
     ) {
@@ -67,7 +87,8 @@ public class StreamingRagQueryService {
         List<SimilarChunk> context = RagQueryService.applySimilarityThreshold(
                 embeddingStore.findTopK(queryVector, config.ragTopK()), config.ragSimilarityThreshold());
 
-        String attachmentContext = RagQueryService.buildAttachmentContext(attachedDocumentText);
+        String attachmentContext = RagQueryService.buildAttachmentContext(attachedDocumentText)
+                + patientContextService.buildContext(patientId);
 
         String systemPrompt;
 
