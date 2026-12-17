@@ -5,7 +5,7 @@ import {
   SafetyCertificateOutlined,
   SaveOutlined,
 } from '@ant-design/icons'
-import { Button, message, Modal, Spin, Switch, Typography } from 'antd'
+import { App, Button, Modal, Spin, Switch, Typography } from 'antd'
 import { useEffect, useState } from 'react'
 import {
   getNotificationSettings,
@@ -22,6 +22,7 @@ interface Props {
 }
 
 export function NotificationSettingsModal({ open, onClose }: Props) {
+  const { message } = App.useApp()
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [settings, setSettings] = useState<NotificationSettings>({
@@ -48,7 +49,7 @@ export function NotificationSettingsModal({ open, onClose }: Props) {
     return () => {
       isMounted = false
     }
-  }, [open])
+  }, [open, message])
 
   const handleSave = async () => {
     setSaving(true)
@@ -98,8 +99,9 @@ export function NotificationSettingsModal({ open, onClose }: Props) {
       destroyOnHidden
     >
       {loading ? (
-        <div className="flex justify-center items-center py-12">
-          <Spin tip="Đang tải cài đặt..." />
+        <div className="flex flex-col items-center justify-center gap-3 py-12">
+          <Spin />
+          <Text type="secondary" className="text-xs">Đang tải cài đặt...</Text>
         </div>
       ) : (
         <div className="flex flex-col gap-3 py-2">

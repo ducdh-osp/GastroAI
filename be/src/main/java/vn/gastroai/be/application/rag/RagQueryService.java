@@ -1,8 +1,11 @@
 package vn.gastroai.be.application.rag;
 
+import vn.gastroai.be.application.chat.GenerationCancellation;
+
 import org.springframework.stereotype.Service;
 import vn.gastroai.be.application.config.AppRuntimeConfigService;
 import vn.gastroai.be.application.config.AppRuntimeConfigSnapshot;
+import vn.gastroai.be.application.patient.PatientContextService;
 import vn.gastroai.be.infrastructure.ai.GeminiChatClient;
 import vn.gastroai.be.infrastructure.ai.GeminiEmbeddingClient;
 import vn.gastroai.be.infrastructure.ai.ImagePart;
@@ -38,16 +41,19 @@ public class RagQueryService {
     private final EmbeddingStore embeddingStore;
     private final GeminiChatClient chatClient;
     private final AppRuntimeConfigService appRuntimeConfigService;
+    private final PatientContextService patientContextService;
 
     public RagQueryService(
             GeminiEmbeddingClient embeddingClient,
             EmbeddingStore embeddingStore,
             GeminiChatClient chatClient,
-            AppRuntimeConfigService appRuntimeConfigService) {
+            AppRuntimeConfigService appRuntimeConfigService,
+            PatientContextService patientContextService) {
         this.embeddingClient = embeddingClient;
         this.embeddingStore = embeddingStore;
         this.chatClient = chatClient;
         this.appRuntimeConfigService = appRuntimeConfigService;
+        this.patientContextService = patientContextService;
     }
 
     public String answer(String question) {
@@ -67,14 +73,26 @@ public class RagQueryService {
      * lieu trong kho tri thuc RAG o tren) - images di thang vao Gemini qua inlineData,
      * attachedDocumentText la text da trich xuat san (PdfTextExtractor/DocxTextExtractor) tu
      * file dinh kem dang pdf/docx, duoc noi them vao cuoi prompt nhu 1 doan ngu canh nua.
+     * Khong co patientId (vd goi tu test/noi bo) - khong noi them ngu canh suc khoe ca nhan.
      */
     public RagAnswer answerWithSources(String question, List<ImagePart> images, String attachedDocumentText) {
+        return answerWithSources(question, images, attachedDocumentText, null);
+    }
+
+    /**
+     * patientId: benh nhan dang hoi (lay tu JWT o ChatController, khong tu client) - dung de
+     * noi them ngu canh suc khoe ca nhan (ho so benh ly, Bristol/nhat ky an uong gan day, lich
+     * nhac thuoc, ho so nhay cam thuc pham) qua PatientContextService, de AI tra loi ca nhan
+     * hoa duoc thay vi luon noi "khong co quyen truy cap ho so" nhu truoc day.
+     */
+    public RagAnswer answerWithSources(String question, List<ImagePart> images, String attachedDocumentText,
+                                        Long patientId) {
         AppRuntimeConfigSnapshot config = appRuntimeConfigService.getConfig();
         float[] queryVector = embeddingClient.embed(question);
         List<SimilarChunk> context = applySimilarityThreshold(
                 embeddingStore.findTopK(queryVector, config.ragTopK()), config.ragSimilarityThreshold());
 
-        String attachmentContext = buildAttachmentContext(attachedDocumentText);
+        String attachmentContext = buildAttachmentContext(attachedDocumentText) + patientContextService.buildContext(patientId);
 
         if (context.isEmpty()) {
             // Chưa có tài liệu nào trong kho tri thức (hoặc UC0031/032 của Thăng chưa xong)
@@ -164,6 +182,7 @@ public class RagQueryService {
             // dien lai so lieu/lieu luong khi "lam muot" cau chu (xem DosageRedactor javadoc).
             return rewritten.stream().map(DosageRedactor::redact).toList();
         } catch (RuntimeException exception) {
+            GenerationCancellation.checkpoint();
             return redactedOriginals;
         }
     }
@@ -212,6 +231,7 @@ public class RagQueryService {
                     .limit(3)
                     .toList();
         } catch (RuntimeException exception) {
+            GenerationCancellation.checkpoint();
             return List.of();
         }
     }

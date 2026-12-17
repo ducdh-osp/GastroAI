@@ -29,6 +29,8 @@ import java.security.Principal;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import vn.gastroai.be.application.chat.GenerationCancellation;
+import vn.gastroai.be.domain.triage.TriageResult;
 import java.util.Objects;
 
 
@@ -81,7 +83,7 @@ public class ChatController {
 
         Long[] alertIdHolder = new Long[1];
 
-        ChatAnswer chatAnswer = chatService.ask(request.content(), triageResult -> {
+        ChatAnswer chatAnswer = chatService.ask(request.content(), patientId, List.of(), null, triageResult -> {
             if (triageResult.emergency()) {
                 try {
                     alertIdHolder[0] = triageAlertService.createAndPublish(
@@ -159,7 +161,7 @@ public class ChatController {
         try {
             Long[] alertIdHolder = new Long[1];
 
-            ChatAnswer chatAnswer = chatService.ask(request.content(), processed.images(), processed.documentText(),
+            ChatAnswer chatAnswer = chatService.ask(request.content(), patientId, processed.images(), processed.documentText(),
                     triageResult -> {
                         if (triageResult.emergency()) {
                             try {
@@ -293,192 +295,141 @@ public class ChatController {
         }
     }
 
-    /**
-     * Phan than chung cho ca streamMessage() va streamMessageWithAttachments() - tranh chep
-     * lai toan bo logic SSE/virtual thread 2 lan.
-     *
-     * Chan file mo coi: attachmentsLinked bat dau la true neu khong co file dinh kem (khong
-     * co gi can lien ket). Neu co file, chi thanh true SAU KHI saveAttachments() thanh cong -
-     * bat ke duong loi nao xay ra truoc do (Gemini loi, saveExchange loi, hay chinh
-     * saveAttachments loi), finally se goi attachmentProcessor.discard(attachments) de xoa
-     * file da luu tren dia, tranh mo coi vinh vien. Client ngat ket noi giua chung KHONG anh
-     * huong - BE van sinh tiep va luu binh thuong nen attachmentsLinked van len true.
-     */
-    private SseEmitter startStreaming(
-            ChatMessageRequest request,
-            Long patientId,
-            HttpServletResponse response,
-            List<ImagePart> images,
-            String documentText,
-            List<ChatAttachmentProcessor.AttachmentResult> attachments) {
+    public record CreateSessionRequest(
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64) String clientConversationId,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 1000) String content) {}
+    public record SessionCreated(Long sessionId) {}
+    public record CancelRequest(
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64) String clientRequestId) {}
 
-        // Tat bo dem cua nginx cho rieng response nay - khong anh huong gi khi chay local
-        // (Vite), nhung can thiet neu sau nay deploy sau nginx thi streaming van chay dung.
+    @PostMapping("/sessions")
+    public SessionCreated createSession(@Valid @RequestBody CreateSessionRequest request,
+            Principal principal, Authentication authentication) {
+        return new SessionCreated(chatHistoryService.createSession(
+                AuthenticatedRequest.patientId(principal, authentication), request.clientConversationId(), request.content()));
+    }
+
+    @PostMapping("/messages/cancel")
+    public void cancel(@Valid @RequestBody CancelRequest request, Principal principal, Authentication authentication) {
+        streamRegistry.cancel(new ChatStreamRegistry.Key(
+                AuthenticatedRequest.patientId(principal, authentication), request.clientRequestId()));
+    }
+
+    private SseEmitter startStreaming(ChatMessageRequest request, Long patientId, HttpServletResponse response,
+            List<ImagePart> images, String documentText,
+            List<ChatAttachmentProcessor.AttachmentResult> attachments) {
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("Cache-Control", "no-cache");
-
-        ChatStreamRegistry.Key registryKey = request.clientRequestId() == null || request.clientRequestId().isBlank()
-                ? null
-                : new ChatStreamRegistry.Key(patientId, request.clientRequestId());
-        if (registryKey != null) {
-            ChatStreamRegistry.Entry firstAttempt = streamRegistry.startOrJoin(registryKey, Instant.now());
-            if (firstAttempt != null) {
-                // "Gửi lại" đúng tin nhắn cũ: không sinh câu trả lời mới, không lưu lần hai -
-                // nhận câu trả lời của lần đầu. File đính kèm lần này không dùng đến nên xoá.
-                if (!attachments.isEmpty()) {
-                    attachmentProcessor.discard(attachments);
-                }
-                SseEmitter retryEmitter = new SseEmitter(STREAM_TIMEOUT_MS);
-                streamRegistry.join(firstAttempt, retryEmitter);
-                return retryEmitter;
+        String requestId = request.clientRequestId() == null || request.clientRequestId().isBlank()
+                ? java.util.UUID.randomUUID().toString() : request.clientRequestId();
+        ChatStreamRegistry.Key key = new ChatStreamRegistry.Key(patientId, requestId);
+        ChatStreamRegistry.Entry prior;
+        try {
+            if (request.supersedesRequestId() != null && !requestId.equals(request.supersedesRequestId())) {
+                streamRegistry.cancel(new ChatStreamRegistry.Key(patientId, request.supersedesRequestId()));
             }
+            prior = streamRegistry.startOrJoin(key, Instant.now(), request.clientConversationId(), request.sequence(), request.sessionId());
+        } catch (RuntimeException exception) {
+            attachmentProcessor.discard(attachments);
+            throw exception;
         }
-
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
-
-        // Bat len khi client ngat ket noi giua chung (dong tab, mat mang...). Dung
-        // AtomicBoolean vi co nay duoc ghi tu thread cua Tomcat (qua onError/onTimeout, hoac
-        // luc gui token that bai) nhung duoc doc trong virtual thread dang sinh cau tra loi.
+        if (prior != null) {
+            attachmentProcessor.discard(attachments);
+            streamRegistry.join(prior, emitter);
+            return emitter;
+        }
+        streamRegistry.markRunning(key);
+        ChatStreamRegistry.Entry entry = streamRegistry.get(key);
         AtomicBoolean clientGone = new AtomicBoolean(false);
         emitter.onError(exception -> clientGone.set(true));
         emitter.onTimeout(() -> clientGone.set(true));
-
+        // A network disconnect is not an intentional cancellation: retries still join this work.
         Thread.startVirtualThread(() -> {
-            Long[] alertIdHolder = new Long[1];
+            ChatHistoryService.StartedExchange started = null;
+            StreamingRagQueryService.StreamingResult result = null;
+            StringBuilder partial = new StringBuilder();
+            TriageResult[] triage = {TriageResult.safe()};
+            Long[] alertId = {null};
             boolean attachmentsLinked = attachments.isEmpty();
+            Exception failure = null;
             try {
-                StreamingRagQueryService.StreamingResult result = streamingRagQueryService.streamAnswer(
-                        request.content(),
-                        images,
-                        documentText,
+                // Save the submitted question even if cancellation arrived just before this worker started.
+                started = chatHistoryService.startExchange(patientId, request.sessionId(), requestId,
+                        request.content(), attachments);
+                if (!started.created() && !attachments.isEmpty()) attachmentProcessor.discard(attachments);
+                attachmentsLinked = true;
+                sendEvent(emitter, clientGone, "accepted", started.ids());
+                if ("sent".equals(started.status()) || "stopped".equals(started.status())) {
+                    var done = new StreamingDoneEvent(started.sources(), started.relatedQuestions(), started.emergency(),
+                            started.matchedGroups(), started.ids().sessionId(), started.ids().assistantMessageId(), started.status());
+                    streamRegistry.complete(key, started.content(), done);
+                    if (!started.content().isEmpty()) sendEvent(emitter, clientGone, null, started.content());
+                    sendEvent(emitter, clientGone, "done", done);
+                    completeEmitter(emitter);
+                    return;
+                }
+                entry.cancellation.bind();
+                result = streamingRagQueryService.streamAnswer(request.content(), images, documentText, patientId,
                         token -> {
-                            if (clientGone.get()) {
-                                return;
-                            }
-                            try {
-                                emitter.send(
-                                        SseEmitter.event()
-                                                .data(token));
-                            } catch (Exception exception) {
-                                clientGone.set(true);
-                            }
-                        },
-                        triageResult -> {
-                            if (triageResult.emergency()) {
+                            entry.cancellation.check();
+                            partial.append(token);
+                            sendEvent(emitter, clientGone, null, token);
+                        }, checked -> {
+                            triage[0] = checked;
+                            if (checked.emergency()) {
                                 try {
-                                    alertIdHolder[0] = triageAlertService.createAndPublish(
-                                            patientId,
-                                            null,
-                                            request.content(),
-                                            triageResult.matchedGroups());
+                                    alertId[0] = triageAlertService.createAndPublish(patientId, null,
+                                            request.content(), checked.matchedGroups());
                                 } catch (Exception exception) {
-                                    log.error(
-                                            "Khong the tao/gui canh bao Triage (streaming) cho patientId={}: {}",
-                                            patientId, exception.getMessage(), exception);
+                                    log.error("Không thể tạo cảnh báo Triage cho patientId={}", patientId, exception);
                                 }
                             }
                         });
-
-                ChatHistoryService.SavedExchange saved = null;
-                try {
-                    saved = chatHistoryService.saveExchange(
-                            patientId,
-                            request.sessionId(),
-                            request.content(),
-                            new RagAnswer(result.answer(), result.sources(), result.relatedQuestions()),
-                            result.emergency(),
-                            result.matchedGroups());
-                } catch (Exception exception) {
-                    log.error("Khong the luu lich su chat cho luong streaming, patientId={}: {}",
-                            patientId, exception.getMessage(), exception);
-                }
-
-                if (saved != null && !attachments.isEmpty()) {
-                    try {
-                        chatHistoryService.saveAttachments(saved.patientMessageId(), attachments);
-                        attachmentsLinked = true;
-                    } catch (Exception exception) {
-                        log.error("Khong the luu danh sach file dinh kem cho patientMessageId={}: {}",
-                                saved.patientMessageId(), exception.getMessage(), exception);
-                    }
-                }
-
-                if (alertIdHolder[0] != null && saved != null) {
-                    try {
-                        triageAlertService.linkConversation(
-                                alertIdHolder[0], saved.assistantMessageId());
-                    } catch (Exception exception) {
-                        log.error(
-                                "Khong the gan messageId vao canh bao Triage (streaming) id={}: {}",
-                                alertIdHolder[0], exception.getMessage(), exception);
-                    }
-                }
-
-                StreamingDoneEvent doneEvent = new StreamingDoneEvent(
-                        result.sources(),
-                        result.relatedQuestions(),
-                        result.emergency(),
-                        result.matchedGroups(),
-                        saved != null ? saved.sessionId() : request.sessionId(),
-                        saved != null ? saved.assistantMessageId() : null);
-
-                if (registryKey != null) {
-                    // Chỉ nhớ câu trả lời đã lưu được; không lưu được thì gửi lại phải sinh mới.
-                    if (saved != null) {
-                        streamRegistry.complete(registryKey, result.answer(), doneEvent);
-                    } else {
-                        streamRegistry.fail(registryKey);
-                    }
-                }
-
-                if (!clientGone.get()) {
-                    try {
-                        emitter.send(
-                                SseEmitter.event()
-                                        .name("done")
-                                        .data(doneEvent));
-                    } catch (Exception exception) {
-                        // Client vua ngat dung luc gui done - bo qua.
-                    }
-                    try {
-                        emitter.complete();
-                    } catch (Exception exception) {
-                        // Emitter co the da dong.
-                    }
-                }
-
             } catch (Exception exception) {
-                log.error("Loi khi stream cau tra loi AI cho patientId={}: {}",
-                        patientId, exception.getMessage(), exception);
-                if (registryKey != null) {
-                    streamRegistry.fail(registryKey);
-                }
-                if (!clientGone.get()) {
-                    try {
-                        emitter.send(
-                                SseEmitter.event()
-                                        .name("error")
-                                        .data("Khong the nhan duoc cau tra loi tu AI. Vui long thu lai."));
-                    } catch (Exception sendException) {
-                        // Emitter co the da dong (client ngat ket noi) - bo qua.
-                    }
-                    // Ket thuc luong SSE binh thuong sau khi da gui event "error": neu goi
-                    // completeWithError() khi Content-Type da la text/event-stream, Tomcat/Spring
-                    // se nem loi qua GlobalExceptionHandler (HttpMessageNotWritableException) va lam
-                    // dut chunked encoding phia trinh duyet.
-                    try {
-                        emitter.complete();
-                    } catch (Exception completeException) {
-                        // Emitter co the da dong.
-                    }
-                }
+                failure = exception;
             } finally {
-                if (!attachmentsLinked) {
-                    attachmentProcessor.discard(attachments);
-                }
+                entry.cancellation.close();
+                if (!attachmentsLinked) attachmentProcessor.discard(attachments);
             }
+            String status = streamRegistry.finishStatus(key, failure != null);
+            try {
+                if (started == null) throw new IllegalStateException("Không thể lưu câu hỏi", failure);
+                RagAnswer answer = "sent".equals(status)
+                        ? new RagAnswer(result.answer(), result.sources(), result.relatedQuestions())
+                        : new RagAnswer(partial.toString(), List.of(), List.of());
+                boolean emergency = result != null ? result.emergency() : triage[0].emergency();
+                List<String> groups = result != null ? result.matchedGroups() : triage[0].matchedGroups();
+                chatHistoryService.finishExchange(started.ids().assistantMessageId(), answer, status, emergency, groups);
+                if (alertId[0] != null) {
+                    try { triageAlertService.linkConversation(alertId[0], started.ids().assistantMessageId()); }
+                    catch (Exception exception) { log.error("Không thể liên kết cảnh báo Triage", exception); }
+                }
+                if ("failed".equals(status)) throw new IllegalStateException("AI generation failed", failure);
+                var done = new StreamingDoneEvent(answer.sources(), answer.relatedQuestions(), emergency, groups,
+                        started.ids().sessionId(), started.ids().assistantMessageId(), status);
+                streamRegistry.complete(key, answer.answer(), done);
+                sendEvent(emitter, clientGone, "done", done);
+            } catch (Exception exception) {
+                log.error("Lỗi stream chat cho patientId={}", patientId, exception);
+                streamRegistry.fail(key);
+                sendEvent(emitter, clientGone, "error", "Khong the nhan duoc cau tra loi tu AI. Vui long thu lai.");
+            }
+            completeEmitter(emitter);
         });
-
         return emitter;
+    }
+
+    private static void sendEvent(SseEmitter emitter, AtomicBoolean clientGone, String name, Object data) {
+        if (clientGone.get()) return;
+        try {
+            var event = SseEmitter.event().data(data);
+            if (name != null) event.name(name);
+            emitter.send(event);
+        } catch (Exception exception) { clientGone.set(true); }
+    }
+
+    private static void completeEmitter(SseEmitter emitter) {
+        try { emitter.complete(); } catch (Exception ignored) { }
     }
 }

@@ -1,6 +1,7 @@
 package vn.gastroai.be.api.chat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -76,6 +77,14 @@ class ChatControllerStreamingTest {
 
     @MockitoBean
     private ChatAttachmentProcessor attachmentProcessor;
+
+    @BeforeEach
+    void persistQuestionBeforeGeneration() {
+        when(chatHistoryService.startExchange(anyLong(), any(), anyString(), anyString(), any()))
+                .thenReturn(new ChatHistoryService.StartedExchange(
+                        new ChatHistoryService.SavedExchange(5L, 8L, 9L), "replying", "", true,
+                        List.of(), List.of(), false, List.of()));
+    }
 
     @Test
     @WithMockUser(username = "1", roles = "PATIENT")
@@ -161,22 +170,22 @@ class ChatControllerStreamingTest {
                 .andExpect(status().isOk());
 
         verify(streamingRagQueryService, timeout(2000))
-                .streamAnswer(anyString(), eq(images), anyString(), any(), any());
-        verify(chatHistoryService, timeout(2000)).saveAttachments(eq(8L), eq(processed.attachments()));
+                .streamAnswer(anyString(), eq(images), anyString(), any(), any(), any());
+        verify(chatHistoryService, timeout(2000)).startExchange(eq(1L), any(), anyString(), anyString(), eq(processed.attachments()));
         verify(triageAlertService, timeout(2000)).linkConversation(eq(42L), eq(9L));
         verify(attachmentProcessor, never()).discard(any());
     }
 
     @Test
     @WithMockUser(username = "1", roles = "PATIENT")
-    void streamMessageWithAttachmentsDiscardsFilesWhenStreamingFails() throws Exception {
+    void streamMessageWithAttachmentsRetainsSubmittedFilesWhenStreamingFails() throws Exception {
         List<ImagePart> images = List.of(new ImagePart("image/png", "AQID"));
         ChatAttachmentProcessor.ProcessedAttachments processed = new ChatAttachmentProcessor.ProcessedAttachments(
                 List.of(new ChatAttachmentProcessor.AttachmentResult("x.png", "anh.png", "image/png", 3)),
                 images,
                 "");
         when(attachmentProcessor.process(any())).thenReturn(processed);
-        when(streamingRagQueryService.streamAnswer(anyString(), eq(images), anyString(), any(), any()))
+        when(streamingRagQueryService.streamAnswer(anyString(), eq(images), anyString(), any(), any(), any()))
                 .thenThrow(new RuntimeException("Gemini loi gia lap"));
 
         MvcResult mvcResult = mockMvc.perform(multipart("/api/v1/chat/messages/stream-with-attachments")
@@ -194,13 +203,14 @@ class ChatControllerStreamingTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("event:error")));
 
-        verify(attachmentProcessor, timeout(2000)).discard(eq(processed.attachments()));
+        verify(attachmentProcessor, never()).discard(eq(processed.attachments()));
+        verify(chatHistoryService, timeout(2000)).finishExchange(eq(9L), any(), eq("failed"), anyBoolean(), any());
     }
 
     @Test
     @WithMockUser(username = "1", roles = "PATIENT")
     void streamMessageCompletesCleanlyWithErrorEventWhenStreamingFails() throws Exception {
-        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any()))
+        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any(), any()))
                 .thenThrow(new RuntimeException("503 Service Unavailable"));
 
         MvcResult mvcResult = mockMvc.perform(post("/api/v1/chat/messages/stream")
@@ -234,7 +244,7 @@ class ChatControllerStreamingTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.message").value("Khong tim thay phien chat hoac ban khong co quyen truy cap"));
 
-        verify(streamingRagQueryService, never()).streamAnswer(anyString(), any(), any(), any(), any());
+        verify(streamingRagQueryService, never()).streamAnswer(anyString(), any(), any(), any(), any(), any());
     }
 
     // BUG-06: FE luon gui "Accept: text/event-stream" (chat.ts). Loi validation van phai tra
@@ -330,11 +340,64 @@ class ChatControllerStreamingTest {
         mockMvc.perform(asyncDispatch(mvcResult)).andExpect(status().isOk());
     }
 
+
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void newQuestionInterruptsOldWorkerAndPersistsPartialAnswer() throws Exception {
+        var oldStarted = new java.util.concurrent.CountDownLatch(1);
+        when(chatHistoryService.startExchange(anyLong(), any(), anyString(), anyString(), any()))
+                .thenAnswer(call -> new ChatHistoryService.StartedExchange(
+                        new ChatHistoryService.SavedExchange(5L, "A".equals(call.getArgument(2)) ? 8L : 10L,
+                                "A".equals(call.getArgument(2)) ? 9L : 11L),
+                        "replying", "", true, List.of(), List.of(), false, List.of()));
+        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any(), any()))
+                .thenAnswer(call -> {
+                    Consumer<String> token = call.getArgument(4);
+                    if ("old question".equals(call.getArgument(0))) {
+                        token.accept("partial answer");
+                        oldStarted.countDown();
+                        new java.util.concurrent.CountDownLatch(1).await(10, java.util.concurrent.TimeUnit.SECONDS);
+                        vn.gastroai.be.application.chat.GenerationCancellation.checkpoint();
+                    }
+                    token.accept("new answer");
+                    return new StreamingRagQueryService.StreamingResult("new answer", List.of(), List.of(), false, List.of());
+                });
+        MvcResult old = mockMvc.perform(post("/api/v1/chat/messages/stream").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                {"content":"old question","sessionId":5,"clientRequestId":"A","clientConversationId":"rapid","sequence":1}
+                """)).andExpect(request().asyncStarted()).andReturn();
+        org.junit.jupiter.api.Assertions.assertTrue(oldStarted.await(2, java.util.concurrent.TimeUnit.SECONDS));
+        MvcResult next = mockMvc.perform(post("/api/v1/chat/messages/stream").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                {"content":"new question","sessionId":5,"clientRequestId":"B","clientConversationId":"rapid","sequence":2,"supersedesRequestId":"A"}
+                """)).andExpect(request().asyncStarted()).andReturn();
+        next.getAsyncResult(3000);
+        old.getAsyncResult(3000);
+        mockMvc.perform(asyncDispatch(old)).andExpect(content().string(containsString("\"status\":\"stopped\"")));
+        mockMvc.perform(asyncDispatch(next)).andExpect(content().string(containsString("new answer")));
+        verify(chatHistoryService).finishExchange(eq(9L), org.mockito.ArgumentMatchers.argThat(a -> a.answer().equals("partial answer")), eq("stopped"), eq(false), eq(List.of()));
+        verify(chatHistoryService).finishExchange(eq(11L), any(), eq("sent"), eq(false), eq(List.of()));
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void cancelBeforeRequestArrivesDoesNotStartAi() throws Exception {
+        mockMvc.perform(post("/api/v1/chat/messages/cancel").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"clientRequestId\":\"early-cancel\"}"))
+                .andExpect(status().isOk());
+        MvcResult result = mockMvc.perform(post("/api/v1/chat/messages/stream").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"question\",\"clientRequestId\":\"early-cancel\"}"))
+                .andExpect(request().asyncStarted()).andReturn();
+        result.getAsyncResult();
+        mockMvc.perform(asyncDispatch(result)).andExpect(content().string(containsString("event:cancelled")));
+        verify(streamingRagQueryService, never()).streamAnswer(anyString(), any(), any(), any(), any(), any());
+    }
+
     private void stubStreamAnswer(boolean emergency, List<String> matchedGroups) {
         TriageResult triageResult = new TriageResult(emergency, matchedGroups);
-        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            Consumer<String> onToken = invocation.getArgument(3);
-            Consumer<TriageResult> onTriageChecked = invocation.getArgument(4);
+        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            Consumer<String> onToken = invocation.getArgument(4);
+            Consumer<TriageResult> onTriageChecked = invocation.getArgument(5);
 
             onTriageChecked.accept(triageResult);
             onToken.accept("Ban nen theo doi trieu chung.");
@@ -350,9 +413,9 @@ class ChatControllerStreamingTest {
 
     private void stubStreamAnswerWithAttachments(boolean emergency, List<String> matchedGroups) {
         TriageResult triageResult = new TriageResult(emergency, matchedGroups);
-        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any())).thenAnswer(invocation -> {
-            Consumer<String> onToken = invocation.getArgument(3);
-            Consumer<TriageResult> onTriageChecked = invocation.getArgument(4);
+        when(streamingRagQueryService.streamAnswer(anyString(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            Consumer<String> onToken = invocation.getArgument(4);
+            Consumer<TriageResult> onTriageChecked = invocation.getArgument(5);
 
             onTriageChecked.accept(triageResult);
             onToken.accept("Day la mo ta anh.");

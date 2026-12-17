@@ -136,14 +136,16 @@ function ArticleDetail({ slug }: { slug: string }) {
   }, [slug])
 
   return (
-    <div className="mx-auto w-full max-w-4xl">
-      <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/articles')} className="mb-4! px-0! text-teal-700 dark:text-teal-400">
-        Quay lại thư viện
-      </Button>
+    <div className="w-full">
+      <div className="mb-4 flex items-center justify-start">
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/articles')} className="px-0! text-teal-700 dark:text-teal-400">
+          Quay lại thư viện
+        </Button>
+      </div>
       {loading && <div className="py-20 text-center"><Spin size="large" /></div>}
       {error && <Alert type="error" showIcon title={error} />}
       {article && (
-        <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
+        <Card className="w-full rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
           <Title level={2} className="mb-2! mt-1!">{cleanTitle(article.title)}</Title>
           <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-300">
             <span>Chủ đề: <Tag color="cyan" className="m-0 ml-1">{article.category}</Tag></span>

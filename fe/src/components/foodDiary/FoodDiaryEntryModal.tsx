@@ -1,8 +1,9 @@
 import { Form, Input, Modal, DatePicker, InputNumber, Select } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { FoodDiaryEntry, FoodDiaryEntryRequest } from '../../api/foodDiary'
 import { disableFutureTime, isFutureDateTime } from '../../lib/dateTime'
+import { parseFoodNames, splitFoodNames } from '../../lib/foodNames'
 
 interface FoodDiaryEntryModalProps {
   open: boolean
@@ -14,7 +15,7 @@ interface FoodDiaryEntryModalProps {
 
 interface FoodDiaryEntryFormValues {
   eatenAt: Dayjs
-  description: string
+  foods: string[]
   mealType: 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK' | 'OTHER'
   symptomsAfterMeal: string
   symptomOnsetMinutes: number | null
@@ -23,12 +24,14 @@ interface FoodDiaryEntryFormValues {
 
 export function FoodDiaryEntryModal({ open, entry, saving, onCancel, onSubmit }: FoodDiaryEntryModalProps) {
   const [form] = Form.useForm<FoodDiaryEntryFormValues>()
+  const [foodSearch, setFoodSearch] = useState('')
 
   useEffect(() => {
     if (!open) return
+    setFoodSearch('')
     form.setFieldsValue({
       eatenAt: entry ? dayjs(entry.eatenAt) : dayjs(),
-      description: entry?.description ?? '',
+      foods: parseFoodNames(entry?.description ?? ''),
       mealType: entry?.mealType ?? 'OTHER',
       symptomsAfterMeal: entry?.symptomsAfterMeal ?? '',
       symptomOnsetMinutes: entry?.symptomOnsetMinutes ?? null,
@@ -37,24 +40,24 @@ export function FoodDiaryEntryModal({ open, entry, saving, onCancel, onSubmit }:
   }, [open, entry, form])
 
   function handleOk() {
+    // Include the last typed dish even when the user clicks Save without pressing Enter.
+    const foods = parseFoodNames([...(form.getFieldValue('foods') ?? []), foodSearch].join(', '))
+    form.setFieldValue('foods', foods)
+    setFoodSearch('')
     form.validateFields().then((values) => {
       if (isFutureDateTime(values.eatenAt)) {
         form.setFields([{ name: 'eatenAt', errors: ['Thời điểm không được ở tương lai'] }])
         return
       }
-      if (!values.description.trim()) {
-        form.setFields([{ name: 'description', errors: ['Nhập món đã ăn'] }])
-        return
-      }
       onSubmit({
         eatenAt: values.eatenAt.toISOString(),
-        description: values.description.trim(),
+        description: values.foods.join(', '),
         mealType: values.mealType,
         symptomsAfterMeal: values.symptomsAfterMeal?.trim() || null,
         symptomOnsetMinutes: values.symptomOnsetMinutes ?? null,
         notes: values.notes?.trim() || null,
       })
-    })
+    }).catch(() => { /* Form displays validation errors next to the relevant fields. */ })
   }
 
   return (
@@ -77,8 +80,27 @@ export function FoodDiaryEntryModal({ open, entry, saving, onCancel, onSubmit }:
             disabledTime={disableFutureTime}
           />
         </Form.Item>
-        <Form.Item label="Món ăn" name="description" rules={[{ required: true, whitespace: true, message: 'Nhập món đã ăn' }, { max: 500, message: 'Món ăn tối đa 500 ký tự' }]}>
-          <Input maxLength={500} showCount placeholder="Vd: Phở bò, cơm gà..." />
+        <Form.Item
+          label="Món ăn"
+          name="foods"
+          normalize={(values: string[]) => parseFoodNames(values.join(', '))}
+          rules={[
+            { type: 'array', required: true, min: 1, message: 'Nhập ít nhất một món ăn' },
+            { validator: (_, values: string[] = []) => values.join(', ').length <= 500
+              ? Promise.resolve()
+              : Promise.reject(new Error('Các món ăn tối đa 500 ký tự')) },
+          ]}
+          extra={<div className="pt-2">Nhấn Enter hoặc dùng dấu phân cách để tách món.</div>}
+        >
+          <Select
+            mode="tags"
+            tokenSeparators={(input) => splitFoodNames(input, true)}
+            searchValue={foodSearch}
+            onSearch={setFoodSearch}
+            onChange={() => setFoodSearch('')}
+            placeholder="Nhập món ăn rồi nhấn Enter"
+            className="w-full"
+          />
         </Form.Item>
         <Form.Item label="Phân loại bữa" name="mealType" rules={[{ required: true, message: 'Chọn loại bữa' }]}>
           <Select options={[{ value: 'BREAKFAST', label: 'Bữa sáng' }, { value: 'LUNCH', label: 'Bữa trưa' }, { value: 'DINNER', label: 'Bữa tối' }, { value: 'SNACK', label: 'Bữa phụ' }, { value: 'OTHER', label: 'Khác' }]} />

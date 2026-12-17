@@ -155,7 +155,7 @@ class DocumentStatusServiceTest {
     void approvingReplacementDeletesOldRowAndPutsItInUse() {
         Document v1 = row(1L, null, DocumentStatus.DONE);
         Document v2 = row(2L, 1L, DocumentStatus.DONE);
-        when(documentRepository.findById(2L)).thenReturn(Optional.of(v2));
+        when(documentRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(v2));
         pruneReplacingMainRow(v2, v1);
 
         boolean replaced = documentStatusService.approveContent(2L, "bientap@gastroai.vn");
@@ -176,7 +176,7 @@ class DocumentStatusServiceTest {
     void approvingReplacementLoadsGroupBeforeMarkingApproved() {
         Document v1 = row(1L, null, DocumentStatus.DONE);
         Document v2 = row(2L, 1L, DocumentStatus.DONE);
-        when(documentRepository.findById(2L)).thenReturn(Optional.of(v2));
+        when(documentRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(v2));
         when(documentRepository.findGroup(1L)).thenAnswer(invocation -> {
             assertNull(v2.getContentApprovedAt());
             assertFalse(v2.isInUse());
@@ -193,7 +193,7 @@ class DocumentStatusServiceTest {
     void approvingNewDocumentDeletesNothing() {
         Document v1 = row(1L, null, DocumentStatus.DONE);
         v1.setContentApprovedAt(null);
-        when(documentRepository.findById(1L)).thenReturn(Optional.of(v1));
+        when(documentRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(v1));
 
         boolean replaced = documentStatusService.approveContent(1L, "bientap@gastroai.vn");
 
@@ -210,7 +210,7 @@ class DocumentStatusServiceTest {
         Document main = row(1L, null, DocumentStatus.DONE);
         main.setUnpublishedAt(Instant.now());
         Document v2 = row(2L, 1L, DocumentStatus.DONE);
-        when(documentRepository.findById(2L)).thenReturn(Optional.of(v2));
+        when(documentRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(v2));
         pruneReplacingMainRow(v2, main);
 
         documentStatusService.approveContent(2L, "bientap@gastroai.vn");
@@ -223,7 +223,7 @@ class DocumentStatusServiceTest {
     @Test
     void approveContentRejectsAlreadyApprovedRow() {
         Document v1 = row(1L, null, DocumentStatus.DONE);
-        when(documentRepository.findById(1L)).thenReturn(Optional.of(v1));
+        when(documentRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(v1));
 
         assertThrows(IllegalStateException.class,
                 () -> documentStatusService.approveContent(1L, "bientap@gastroai.vn"));
@@ -234,7 +234,7 @@ class DocumentStatusServiceTest {
     @Test
     void approveContentRejectsRowNotYetProcessed() {
         Document v2 = row(2L, 1L, DocumentStatus.PROCESSING);
-        when(documentRepository.findById(2L)).thenReturn(Optional.of(v2));
+        when(documentRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(v2));
 
         assertThrows(IllegalStateException.class,
                 () -> documentStatusService.approveContent(2L, "bientap@gastroai.vn"));
@@ -585,6 +585,36 @@ class DocumentStatusServiceTest {
         documentStatusService.updateInfo(1L, "Tên mới", "   ");
 
         verify(documentRepository).updateGroupInfo(eq(1L), eq("Tên mới"), isNull(), any());
+    }
+
+    // Khong gui sourceUrl (PATCH) -> giu URL cu; tra ve gia tri truoc/sau da chuan hoa.
+    @Test
+    void updateInfoKeepsSourceUrlWhenNotProvided() {
+        Document doc = new Document();
+        doc.setId(1L);
+        doc.setTitle("Tên cũ");
+        doc.setSourceUrl("https://moh.gov.vn/gerd");
+        when(documentRepository.findById(1L)).thenReturn(Optional.of(doc));
+
+        DocumentInfoChange change = documentStatusService.updateInfo(1L, "  Tên   mới ", null, false);
+
+        verify(documentRepository).updateGroupInfo(eq(1L), eq("Tên mới"), eq("https://moh.gov.vn/gerd"), any());
+        assertEquals(new DocumentInfoChange("Tên cũ", "Tên mới", "https://moh.gov.vn/gerd",
+                "https://moh.gov.vn/gerd"), change);
+    }
+
+    // Gui lai dung gia tri cu -> khong ghi DB.
+    @Test
+    void updateInfoSkipsDatabaseWhenNothingChanged() {
+        Document doc = new Document();
+        doc.setId(1L);
+        doc.setTitle("Tên");
+        when(documentRepository.findById(1L)).thenReturn(Optional.of(doc));
+
+        DocumentInfoChange change = documentStatusService.updateInfo(1L, " Tên ", "  ", true);
+
+        assertEquals(false, change.changed());
+        verify(documentRepository, never()).updateGroupInfo(any(), any(), any(), any());
     }
 
     // URL khong phai http/https -> 400, khong ghi gi xuong DB.

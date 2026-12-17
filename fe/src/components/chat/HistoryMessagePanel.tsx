@@ -211,6 +211,8 @@ export function HistoryMessagePanel({
                     }`}
                   >
                     <MarkdownContent content={msg.content} />
+                    {msg.status === 'stopped' && <p className="m-0 text-xs italic">Đã dừng do gửi câu hỏi mới</p>}
+                    {(msg.status === 'failed' || msg.status === 'replying') && <p className="m-0 text-xs italic">Câu trả lời chưa hoàn tất</p>}
 
                     {msg.attachments.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-white/10">

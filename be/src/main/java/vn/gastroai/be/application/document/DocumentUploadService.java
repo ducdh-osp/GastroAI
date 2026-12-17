@@ -9,6 +9,7 @@ import vn.gastroai.be.infrastructure.filestorage.FileStorageService;
 import vn.gastroai.be.infrastructure.persistence.postgres.DocumentRepository;
 import org.springframework.transaction.annotation.Transactional;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
@@ -23,6 +24,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 public class DocumentUploadService {
 
     private static final int MAX_SOURCE_URL_LENGTH = 2000;
+
+    // Khoa chan 2 nguoi cung tai 1 file cung luc: "kiem tra trung" va "INSERT" phai lien mot.
+    // Chi dung khi chay 1 backend; nhieu backend thi doi sang pg_advisory_xact_lock(hashtext(hash)).
+    private final Object duplicateCheckLock = new Object();
 
     private final FileStorageService fileStorageService;
     private final DocumentRepository documentRepository;
@@ -98,55 +103,57 @@ public class DocumentUploadService {
             // upload lại (thường là thử lại sau khi sửa lỗi nguồn).
             String contentHash = computeContentHash(storedPath);
 
-            List<Document> duplicates = documentRepository.findByContentHashAndProcessingStageNot(contentHash,
-                    DocumentProcessingStage.ERROR);
+            synchronized (duplicateCheckLock) {
+                List<Document> duplicates = documentRepository.findByContentHashAndProcessingStageNot(contentHash,
+                        DocumentProcessingStage.ERROR);
 
-            if (replacesId == null) {
-                // Tai lieu moi: trung voi bat ky tai lieu nao (chua ERROR) deu bi chan.
-                if (!duplicates.isEmpty()) {
-                    Document existing = duplicates.get(0);
-                    throw new IllegalStateException(
-                            "Nội dung file này trùng với tài liệu \"" + existing.getTitle()
-                                    + "\" (id " + existing.groupId() + ")");
+                if (replacesId == null) {
+                    // Tai lieu moi: trung voi bat ky tai lieu nao (chua ERROR) deu bi chan.
+                    if (!duplicates.isEmpty()) {
+                        Document existing = duplicates.get(0);
+                        throw new IllegalStateException(
+                                "Nội dung file này trùng với tài liệu \"" + existing.getTitle()
+                                        + "\" (id " + existing.groupId() + ")");
+                    }
+                } else {
+                    // Ban thay the: chi chan khi trung voi ban dang dung cua CHINH tai lieu nay.
+                    duplicates.stream()
+                            .filter(d -> d.groupId().equals(replacesId))
+                            .findFirst()
+                            .ifPresent(sameGroup -> {
+                                throw new IllegalStateException(
+                                        "Nội dung file này trùng với bản đang dùng của chính tài liệu này");
+                            });
                 }
-            } else {
-                // Ban thay the: chi chan khi trung voi ban dang dung cua CHINH tai lieu nay.
-                duplicates.stream()
-                        .filter(d -> d.groupId().equals(replacesId))
-                        .findFirst()
-                        .ifPresent(sameGroup -> {
-                            throw new IllegalStateException(
-                                    "Nội dung file này trùng với bản đang dùng của chính tài liệu này");
-                        });
-            }
 
-            // 2. Tạo document với trạng thái PENDING
-            Document document = new Document();
+                // 2. Tạo document với trạng thái PENDING
+                Document document = new Document();
 
-            document.setTitle(title);
-            document.setSource(storedPath.toString());
-            document.setSourceUrl(normalizedSourceUrl);
-            document.setContentHash(contentHash);
-            document.setReplacesId(replacesId);
-            // 3. Lưu document vào database với trạng thái PENDING - không tự gọi
-            // worker xử lý ở đây nữa. DocumentProcessingScheduler sẽ định kỳ quét và
-            // giành lấy document này để xử lý (xem file DocumentProcessingScheduler).
-            try {
-                // saveAndFlush: ghi xuong DB ngay de bat loi "da co ban thay the" (uk_documents_one_replacement)
-                // tai day, khong de no no o cuoi giao dich voi thong bao kho hieu.
-                document = documentRepository.saveAndFlush(document);
-            } catch (DataIntegrityViolationException e) {
-                if (replacesId != null) {
-                    throw new IllegalStateException(
-                            "Vừa có người khác tải bản thay thế cho tài liệu này, "
-                                    + "vui lòng tải lại trang rồi thử lại",
-                            e);
+                document.setTitle(title);
+                document.setSource(storedPath.toString());
+                document.setSourceUrl(normalizedSourceUrl);
+                document.setContentHash(contentHash);
+                document.setReplacesId(replacesId);
+                // 3. Lưu document vào database với trạng thái PENDING - không tự gọi
+                // worker xử lý ở đây nữa. DocumentProcessingScheduler sẽ định kỳ quét và
+                // giành lấy document này để xử lý (xem file DocumentProcessingScheduler).
+                try {
+                    // saveAndFlush: ghi xuong DB ngay de bat loi "da co ban thay the" (uk_documents_one_replacement)
+                    // tai day, khong de no no o cuoi giao dich voi thong bao kho hieu.
+                    document = documentRepository.saveAndFlush(document);
+                } catch (DataIntegrityViolationException e) {
+                    if (replacesId != null) {
+                        throw new IllegalStateException(
+                                "Vừa có người khác tải bản thay thế cho tài liệu này, "
+                                        + "vui lòng tải lại trang rồi thử lại",
+                                e);
+                    }
+                    throw e;
                 }
-                throw e;
-            }
 
-            // 4. Trả document cho Controller
-            return document;
+                // 4. Trả document cho Controller
+                return document;
+            }
 
         } catch (RuntimeException e) {
 
@@ -173,7 +180,7 @@ public class DocumentUploadService {
             return hex.toString();
 
         } catch (IOException e) {
-            throw new IllegalStateException("Không thể đọc nội dung file để tính mã băm", e);
+            throw new UncheckedIOException("Không thể đọc nội dung file để tính mã băm", e);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("Lỗi hệ thống: không hỗ trợ thuật toán SHA-256", e);
         }

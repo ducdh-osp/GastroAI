@@ -8,6 +8,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import vn.gastroai.be.application.document.DocumentInfoChange;
 import vn.gastroai.be.application.document.DocumentStatusService;
 import vn.gastroai.be.application.document.DocumentUploadService;
 import vn.gastroai.be.config.SecurityConfig;
@@ -308,13 +309,45 @@ class DocumentUploadControllerTest {
         @Test
         @WithMockUser(roles = "ADMIN")
         void updateInfoReturnsNoContentForAdmin() throws Exception {
+                when(documentStatusService.updateInfo(42L, "Trào ngược dạ dày", "https://moh.gov.vn/gerd", true))
+                                .thenReturn(new DocumentInfoChange("Trào ngược", "Trào ngược dạ dày",
+                                                null, "https://moh.gov.vn/gerd"));
                 mockMvc.perform(patch("/api/v1/documents/42")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"title\":\"Trào ngược dạ dày\",\"sourceUrl\":\"https://moh.gov.vn/gerd\"}"))
                                 .andExpect(status().isNoContent());
-                verify(documentStatusService).updateInfo(42L, "Trào ngược dạ dày", "https://moh.gov.vn/gerd");
+                verify(documentStatusService).updateInfo(42L, "Trào ngược dạ dày", "https://moh.gov.vn/gerd", true);
                 verify(auditLogService).record(AuditAction.DOCUMENT_UPDATE_INFO, "DOCUMENT", 42L,
-                                "Tên: Trào ngược dạ dày | URL: https://moh.gov.vn/gerd");
+                                "Tên: «Trào ngược» → «Trào ngược dạ dày»; URL: (trống) → https://moh.gov.vn/gerd");
+        }
+
+        // Không gửi "sourceUrl" -> giữ URL cũ (sourceUrlProvided = false), nhật ký chỉ ghi phần tên đổi.
+        @Test
+        @WithMockUser(roles = "ADMIN")
+        void updateInfoWithoutSourceUrlKeepsExistingUrl() throws Exception {
+                when(documentStatusService.updateInfo(42L, "Tên mới", null, false))
+                                .thenReturn(new DocumentInfoChange("Tên cũ", "Tên mới",
+                                                "https://moh.gov.vn/gerd", "https://moh.gov.vn/gerd"));
+                mockMvc.perform(patch("/api/v1/documents/42")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Tên mới\"}"))
+                                .andExpect(status().isNoContent());
+                verify(documentStatusService).updateInfo(42L, "Tên mới", null, false);
+                verify(auditLogService).record(AuditAction.DOCUMENT_UPDATE_INFO, "DOCUMENT", 42L,
+                                "Tên: «Tên cũ» → «Tên mới»");
+        }
+
+        // Gửi lại đúng giá trị cũ -> 204 nhưng không ghi nhật ký.
+        @Test
+        @WithMockUser(roles = "ADMIN")
+        void updateInfoWithoutChangesWritesNoAuditLog() throws Exception {
+                when(documentStatusService.updateInfo(42L, "Tên", null, true))
+                                .thenReturn(new DocumentInfoChange("Tên", "Tên", null, null));
+                mockMvc.perform(patch("/api/v1/documents/42")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Tên\",\"sourceUrl\":null}"))
+                                .andExpect(status().isNoContent());
+                verify(auditLogService, never()).record(any(), any(), any(), any());
         }
 
         @Test
@@ -324,7 +357,7 @@ class DocumentUploadControllerTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"title\":\"x\",\"sourceUrl\":null}"))
                                 .andExpect(status().isForbidden());
-                verify(documentStatusService, never()).updateInfo(any(), any(), any());
+                verify(documentStatusService, never()).updateInfo(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
                 verify(auditLogService, never()).record(any(), any(), any(), any());
         }
 

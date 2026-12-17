@@ -75,6 +75,21 @@ class AuditLogExportServiceTest {
         assertEquals("", row[7]);
         assertEquals("", row[9]);
         assertEquals("", row[11]);
+        assertEquals(AuditLogExportService.SERVER_TASK_SOURCE, row[10]);
+        assertEquals("", row[12]);
+    }
+
+    @Test
+    void cmsRolesUseVietnameseLabels() {
+        AuditLogResponse author = new AuditLogResponse(10L, Instant.parse("2026-10-29T18:02:11Z"),
+                "ADMIN", "CONTENT_AUTHOR", 5L, "ctv@gastroai.vn", AuditAction.CMS_LOGIN,
+                null, null, null, "127.0.0.1", null, "Mozilla");
+        AuditLogResponse operations = new AuditLogResponse(11L, Instant.parse("2026-10-29T18:02:11Z"),
+                "ADMIN", "OPERATIONS", 6L, "gs@gastroai.vn", AuditAction.CMS_LOGIN,
+                null, null, null, "127.0.0.1", null, "Mozilla");
+
+        assertEquals("Cộng tác viên nội dung", service.toRow(author)[2]);
+        assertEquals("Giám sát vận hành", service.toRow(operations)[2]);
     }
 
     @Test

@@ -1,139 +1,173 @@
 package vn.gastroai.be.api.chat;
 
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import vn.gastroai.be.application.chat.GenerationCancellation;
 import vn.gastroai.be.application.rag.StreamingDoneEvent;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * UC0030 - chống trả lời trùng khi người dùng bấm "Gửi lại" sau lúc mất kết nối.
- *
- * Mất kết nối giữa chừng thì BE vẫn sinh tiếp và lưu câu trả lời (để lịch sử đầy đủ). Trước đây
- * FE bấm "Gửi lại" là BE sinh thêm một câu trả lời nữa và lưu thêm một cặp hỏi-đáp. Giờ mỗi tin
- * nhắn mang một mã do FE tự sinh (clientRequestId), gửi lại thì dùng đúng mã cũ:
- * - lần đầu đã lưu xong: trả ngay câu trả lời đó, không gọi AI, không lưu lần hai;
- * - lần đầu còn đang sinh: chờ rồi nhận chung câu trả lời của lần đầu;
- * - lần đầu lỗi (AI lỗi, không lưu được): mã bị xoá, gửi lại được sinh câu trả lời mới.
- *
- * Chỉ nhớ trong bộ nhớ của một máy chủ, trong {@link #KEEP_FOR}; đủ cho quy mô đồ án.
- */
+/** Single-server registry: retry joins the same work; only an explicit supersession cancels it. */
 final class ChatStreamRegistry {
-
     static final Duration KEEP_FOR = Duration.ofMinutes(15);
     static final int MAX_ENTRIES = 5_000;
-
-    record Key(Long patientId, String clientRequestId) {
-    }
-
-    private record Completed(String answer, StreamingDoneEvent done) {
-    }
+    record Key(Long patientId, String clientRequestId) {}
+    private record Lane(Long patientId, String clientConversationId) {}
+    private record SessionKey(Long patientId, Long sessionId) {}
+    private record Latest(long sequence, Key key, Instant touchedAt) {}
+    private record Completed(String answer, StreamingDoneEvent done) {}
 
     static final class Entry {
+        final GenerationCancellation cancellation = new GenerationCancellation();
         private final Instant startedAt;
         private Completed completed;
+        private boolean failed;
+        private volatile boolean running;
+        private boolean terminal;
         private final List<SseEmitter> waiters = new ArrayList<>();
-
-        private Entry(Instant startedAt) {
-            this.startedAt = startedAt;
-        }
+        private Entry(Instant now) { startedAt = now; }
     }
 
-    private final Map<Key, Entry> entries = new ConcurrentHashMap<>();
+    private final Map<Key, Entry> entries = new HashMap<>();
+    private final Map<Lane, Latest> lanes = new HashMap<>();
+    private final Map<SessionKey, Key> activeSessions = new HashMap<>();
 
-    /**
-     * Lần gửi đầu của mã này: giữ chỗ và trả null, bên gọi tự sinh câu trả lời.
-     * Mã đã có (gửi lại): trả về mục cũ để {@link #join} chờ chung.
-     */
-    Entry startOrJoin(Key key, Instant now) {
+    synchronized Entry startOrJoin(Key key, Instant now) {
+        return startOrJoin(key, now, null, null);
+    }
+
+    synchronized Entry startOrJoin(Key key, Instant now, String laneId, Long sequence) {
+        return startOrJoin(key, now, laneId, sequence, null);
+    }
+
+    synchronized Entry startOrJoin(Key key, Instant now, String laneId, Long sequence, Long sessionId) {
         forgetOld(now);
-        if (entries.size() >= MAX_ENTRIES) {
-            // Quá nhiều thì thôi không nhớ: vẫn trả lời bình thường, chỉ mất khả năng chống trùng.
-            return null;
+        Entry existing = entries.get(key);
+        if (existing != null) return existing;
+        if (entries.size() >= MAX_ENTRIES) throw new IllegalStateException("Quá nhiều yêu cầu chat, vui lòng thử lại");
+        Entry entry = new Entry(now);
+        entries.put(key, entry);
+        if (laneId != null && sequence != null) {
+            Lane lane = new Lane(key.patientId(), laneId);
+            Latest latest = lanes.get(lane);
+            if (latest != null && sequence <= latest.sequence() && !latest.key().equals(key)) {
+                entry.cancellation.cancel();
+                return entry;
+            }
+            if (latest != null && !latest.key().equals(key)) cancel(latest.key());
+            lanes.put(lane, new Latest(sequence, key, now));
         }
-        return entries.putIfAbsent(key, new Entry(now));
+        if (sessionId != null) {
+            Key previous = activeSessions.put(new SessionKey(key.patientId(), sessionId), key);
+            if (previous != null && !previous.equals(key)) cancel(previous);
+        }
+        return null;
     }
 
-    /** Gắn kết nối của lần gửi lại vào câu trả lời của lần đầu. */
+    synchronized Entry get(Key key) { return entries.get(key); }
+
+    synchronized void markRunning(Key key) { entries.get(key).running = true; }
+
+    /** Remember cancellation even if an uploading request has not reached the controller yet. */
+    synchronized void cancel(Key key) {
+        forgetOld(Instant.now());
+        Entry entry = entries.get(key);
+        if (entry == null) {
+            if (entries.size() >= MAX_ENTRIES) throw new IllegalStateException("Quá nhiều yêu cầu chat");
+            entry = new Entry(Instant.now());
+            entries.put(key, entry);
+        }
+        synchronized (entry) {
+            if (!entry.terminal) entry.cancellation.cancel();
+        }
+    }
+
+    /** Completion and cancellation choose exactly one outcome, without holding locks during DB or SSE I/O. */
+    String finishStatus(Key key, boolean failed) {
+        Entry entry = get(key);
+        synchronized (entry) {
+            entry.terminal = true;
+            return entry.cancellation.isCancelled() ? "stopped" : failed ? "failed" : "sent";
+        }
+    }
+
     void join(Entry entry, SseEmitter emitter) {
         Completed completed;
+        boolean cancelled;
         synchronized (entry) {
             completed = entry.completed;
-            if (completed == null) {
+            cancelled = entry.cancellation.isCancelled();
+            if (completed == null && !cancelled && !entry.failed) {
                 entry.waiters.add(emitter);
-                Runnable leave = () -> {
-                    synchronized (entry) {
-                        entry.waiters.remove(emitter);
-                    }
-                };
+                Runnable leave = () -> { synchronized (entry) { entry.waiters.remove(emitter); } };
                 emitter.onTimeout(leave);
                 emitter.onError(error -> leave.run());
+                emitter.onCompletion(leave);
                 return;
             }
         }
-        replay(emitter, completed);
+        if (completed != null) replay(emitter, completed);
+        else if (cancelled) terminal(emitter, "cancelled", "Đã dừng do gửi câu hỏi mới");
+        else terminal(emitter, "error", "Không thể nhận được câu trả lời từ AI. Vui lòng thử lại.");
     }
 
-    /** Lần đầu đã lưu xong câu trả lời: báo cho các lần gửi lại đang chờ, nhớ lại cho lần sau. */
     void complete(Key key, String answer, StreamingDoneEvent done) {
-        Entry entry = entries.get(key);
-        if (entry == null) {
-            return;
-        }
+        Entry entry = get(key);
+        if (entry == null) return;
         Completed completed = new Completed(answer, done);
         List<SseEmitter> waiting;
         synchronized (entry) {
             entry.completed = completed;
+            entry.terminal = true;
+            entry.running = false;
             waiting = List.copyOf(entry.waiters);
             entry.waiters.clear();
         }
         waiting.forEach(emitter -> replay(emitter, completed));
     }
 
-    /** Lần đầu lỗi: quên mã để lần gửi lại được sinh mới, báo lỗi cho các kết nối đang chờ. */
     void fail(Key key) {
-        Entry entry = entries.remove(key);
-        if (entry == null) {
-            return;
+        Entry entry;
+        synchronized (this) {
+            entry = entries.get(key);
+            if (entry != null && !entry.cancellation.isCancelled()) entries.remove(key);
         }
+        if (entry == null) return;
         List<SseEmitter> waiting;
         synchronized (entry) {
+            entry.failed = true;
+            entry.running = false;
             waiting = List.copyOf(entry.waiters);
             entry.waiters.clear();
         }
-        for (SseEmitter emitter : waiting) {
-            try {
-                emitter.send(SseEmitter.event().name("error")
-                        .data("Không thể nhận được câu trả lời từ AI. Vui lòng thử lại."));
-                emitter.complete();
-            } catch (Exception ignored) {
-                // Kết nối chờ đã đóng - bỏ qua.
-            }
-        }
+        waiting.forEach(emitter -> terminal(emitter, "error", "Không thể nhận được câu trả lời từ AI. Vui lòng thử lại."));
     }
 
-    int size() {
-        return entries.size();
-    }
+    synchronized int size() { return entries.size(); }
 
     private static void replay(SseEmitter emitter, Completed completed) {
         try {
-            if (completed.answer() != null && !completed.answer().isEmpty()) {
+            if (completed.answer() != null && !completed.answer().isEmpty())
                 emitter.send(SseEmitter.event().data(completed.answer()));
-            }
             emitter.send(SseEmitter.event().name("done").data(completed.done()));
             emitter.complete();
-        } catch (Exception ignored) {
-            // Kết nối của lần gửi lại cũng đã đóng - câu trả lời vẫn nằm trong lịch sử chat.
-        }
+        } catch (Exception ignored) { }
+    }
+
+    private static void terminal(SseEmitter emitter, String event, String data) {
+        try { emitter.send(SseEmitter.event().name(event).data(data)); emitter.complete(); }
+        catch (Exception ignored) { }
     }
 
     private void forgetOld(Instant now) {
         Instant cutoff = now.minus(KEEP_FOR);
-        entries.entrySet().removeIf(item -> item.getValue().startedAt.isBefore(cutoff));
+        entries.entrySet().removeIf(item -> !item.getValue().running && item.getValue().startedAt.isBefore(cutoff));
+        lanes.entrySet().removeIf(item -> item.getValue().touchedAt().isBefore(cutoff)
+                && !entries.containsKey(item.getValue().key()));
+        activeSessions.entrySet().removeIf(item -> !entries.containsKey(item.getValue()));
     }
 }

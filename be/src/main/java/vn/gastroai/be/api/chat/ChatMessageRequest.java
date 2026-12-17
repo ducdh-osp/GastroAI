@@ -12,9 +12,15 @@ public record ChatMessageRequest(
         @NotBlank(message = "Vui lòng nhập nội dung tin nhắn")
         @Size(max = 1000, message = "Nội dung tối đa 1000 ký tự") String content,
         Long sessionId,
-        @Size(max = 64, message = "Mã tin nhắn tối đa 64 ký tự") String clientRequestId
+        @Size(max = 64, message = "Mã tin nhắn tối đa 64 ký tự") String clientRequestId,
+        @Size(max = 64) String clientConversationId,
+        @jakarta.validation.constraints.Positive Long sequence,
+        @Size(max = 64) String supersedesRequestId
 ) {
     public ChatMessageRequest(String content, Long sessionId) {
-        this(content, sessionId, null);
+        this(content, sessionId, null, null, null, null);
+    }
+    public ChatMessageRequest(String content, Long sessionId, String clientRequestId) {
+        this(content, sessionId, clientRequestId, null, null, null);
     }
 }

@@ -1,0 +1,195 @@
+{
+  "date": "2026-12-16T18:18:16.575Z",
+  "results": [
+    {
+      "id": "BOUNDARY /faqs?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "result": "FAIL",
+      "error": "expected 400; actual HTTP 500",
+      "actual": {
+        "status": 500,
+        "data": {
+          "message": "Đã có lỗi hệ thống. Vui lòng thử lại sau.",
+          "requestId": "9e6364da"
+        }
+      }
+    },
+    {
+      "id": "BOUNDARY /articles?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "result": "FAIL",
+      "error": "expected 400; actual HTTP 500",
+      "actual": {
+        "status": 500,
+        "data": {
+          "message": "Đã có lỗi hệ thống. Vui lòng thử lại sau.",
+          "requestId": "8e34fad0"
+        }
+      }
+    },
+    {
+      "id": "BOUNDARY /articles?size=101",
+      "result": "PASS"
+    },
+    {
+      "id": "BOUNDARY /patient/notifications?page=-1",
+      "result": "PASS"
+    },
+    {
+      "id": "BOUNDARY /patient/notifications?size=0",
+      "result": "PASS"
+    },
+    {
+      "id": "BOUNDARY /patient/triage/assessments?size=101",
+      "result": "FAIL",
+      "error": "expected 400; actual HTTP 200",
+      "actual": {
+        "status": 200,
+        "data": [
+          {
+            "id": 29,
+            "primarySymptom": "BLOATING",
+            "primarySymptomDetail": null,
+            "duration": "LESS_THAN_24_HOURS",
+            "reportedSeverity": "MILD",
+            "activityImpact": "NONE",
+            "progression": "STABLE",
+            "patientGroup": "ADULT",
+            "warningSigns": [
+              "BLOOD_IN_VOMIT"
+            ],
+            "severityLevel": "SEVERE",
+            "emergency": true,
+            "matchedGroups": [
+              "XUAT_HUYET_TIEU_HOA"
+            ],
+            "reasonCodes": [
+              "WARNING_SIGNS_PRESENT"
+            ],
+            "requiresClinicianReview": false,
+            "careRecommendation": "EMERGENCY_CARE",
+            "assessedAt": "2026-12-16T18:15:14.457243Z"
+          },
+          {
+            "id": 28,
+            "primarySymptom": "BLOATING",
+            "primarySymptomDetail": null,
+            "duration": "LESS_THAN_24_HOURS",
+            "reportedSeverity": "MILD",
+            "activityImpact": "NONE",
+            "progression": "STABLE",
+            "patientGroup": "ADULT",
+            "warningSigns": [],
+            "severityLevel": "MILD",
+            "emergency": false,
+            "matchedGroups": [],
+            "reasonCodes": [
+              "SELF_REPORTED_SEVERITY"
+            ],
+            "requiresClinicianReview": false,
+            "careRecommendation": "SELF_CARE_AT_HOME",
+            "assessedAt": "2026-12-16T18:15:14.449246Z"
+          }
+        ]
+      }
+    },
+    {
+      "id": "BOUNDARY /patient/adherence?days=0",
+      "result": "PASS"
+    },
+    {
+      "id": "PROFILE decimal value must not silently change",
+      "result": "FAIL",
+      "error": "Expected values to be strictly equal:\n\n67 !== 67.5\n",
+      "actual": 67
+    },
+    {
+      "id": "BRISTOL fractional type must be rejected",
+      "result": "FAIL",
+      "error": "expected 400; actual HTTP 200",
+      "actual": {
+        "status": 200,
+        "data": {
+          "id": 157,
+          "loggedAt": "2026-12-16T18:17:14.057Z",
+          "bristolType": 3,
+          "notes": null
+        }
+      }
+    },
+    {
+      "id": "PROFILE concurrent update one success one conflict",
+      "result": "PASS"
+    },
+    {
+      "id": "MED concurrent confirmation exactly one record",
+      "result": "PASS"
+    },
+    {
+      "id": "MED future course cannot confirm",
+      "result": "PASS"
+    },
+    {
+      "id": "MED inactive cannot confirm",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD valid PNG",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD MIME spoof rejected",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD more than 5 files rejected",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD larger than 10MB rejected",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD accepted files rolled back if a later file is invalid",
+      "result": "FAIL",
+      "error": "orphan file: before=1, after=2\n\n2 !== 1\n",
+      "actual": 2
+    },
+    {
+      "id": "UPLOAD owner download",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD foreign download blocked",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD foreign session blocked",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD valid PDF extraction and answer",
+      "result": "PASS"
+    },
+    {
+      "id": "CHAT cancel another patient cannot cancel owner",
+      "result": "PASS"
+    },
+    {
+      "id": "CHAT out of order lower sequence is cancelled",
+      "result": "PASS"
+    },
+    {
+      "id": "CHAT delete session removes saved attachments from disk",
+      "result": "FAIL",
+      "error": "stored files unchanged: before=3, after=3",
+      "actual": false
+    },
+    {
+      "id": "CORS untrusted origin denied",
+      "result": "PASS"
+    },
+    {
+      "id": "CORS configured frontend allowed",
+      "result": "PASS"
+    }
+  ]
+}

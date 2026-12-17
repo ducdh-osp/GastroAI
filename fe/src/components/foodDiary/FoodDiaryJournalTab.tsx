@@ -30,8 +30,9 @@ import type { FoodDiaryEntry, MealType } from '../../api/foodDiary'
 import { useInFlightGuard } from '../../hooks/useInFlightGuard'
 import { usePagedList } from '../../hooks/usePagedList'
 import { FoodDiaryTrashTable } from './FoodDiaryTrashTable'
+import { parseFoodNames } from '../../lib/foodNames'
 
-const { Text, Title } = Typography
+const { Text } = Typography
 const VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh'
 
 const MEAL_TYPE_META: Record<MealType, { label: string; color: string }> = {
@@ -88,6 +89,7 @@ interface FoodDiaryJournalTabProps {
   view: 'list' | 'trash'
   date?: string
   keyword?: string
+  exactFood?: boolean
   keywordDays?: number
   reloadVersion: number
   onViewChange: (view: 'list' | 'trash') => void
@@ -102,6 +104,7 @@ export function FoodDiaryJournalTab({
   view,
   date,
   keyword,
+  exactFood = false,
   keywordDays = 90,
   reloadVersion,
   onViewChange,
@@ -114,9 +117,9 @@ export function FoodDiaryJournalTab({
   const fetchPage = useCallback(
     (page: number, size: number) => listFoodDiary(page, size, {
       ...(date ? { date } : {}),
-      ...(keyword ? { keyword, days: keywordDays } : {}),
+      ...(keyword ? { keyword, days: keywordDays, exactFood } : {}),
     }),
-    [date, keyword, keywordDays],
+    [date, keyword, keywordDays, exactFood],
   )
   const {
     items,
@@ -202,7 +205,7 @@ export function FoodDiaryJournalTab({
   const hasFilters = Boolean(date || keyword)
   const filterDescription = [
     date ? `ngày ${formatFilterDate(date)}` : null,
-    keyword ? `có món chứa từ khóa “${keyword}” trong ${keywordDays} ngày gần nhất` : null,
+    keyword ? `có món ${exactFood ? '' : 'chứa từ khóa '}“${keyword}” trong ${keywordDays} ngày gần nhất` : null,
   ].filter(Boolean).join(' và ')
 
   function applyKeywordFilter(value: string) {
@@ -228,7 +231,7 @@ export function FoodDiaryJournalTab({
               allowClear
               className="w-full sm:w-72"
               enterButton="Lọc"
-              maxLength={100}
+              maxLength={500}
               placeholder="Lọc theo tên món ăn"
               value={keywordInput}
               onChange={(event) => {
@@ -313,7 +316,9 @@ export function FoodDiaryJournalTab({
 
                           <div className="min-w-0 flex-1">
                             <div className="mb-2 flex flex-wrap items-center gap-2">
-                              <Title level={5} className="m-0!">{entry.description}</Title>
+                              {parseFoodNames(entry.description).map((food) => (
+                                <Tag key={food} color="cyan" className="max-w-full whitespace-normal! break-words">{food}</Tag>
+                              ))}
                               <Tag color={mealMeta.color} className="m-0 hidden sm:inline-block">{mealMeta.label}</Tag>
                             </div>
                             {entry.symptomsAfterMeal?.trim() ? (

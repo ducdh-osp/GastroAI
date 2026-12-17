@@ -1,6 +1,8 @@
 package vn.gastroai.be.application.chat;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import vn.gastroai.be.application.rag.RagSource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -62,6 +64,78 @@ public class ChatHistoryService {
         this.objectMapper = objectMapper;
     }
 
+    @Transactional("postgresTransactionManager")
+    public Long createSession(Long patientId, String clientId, String question) {
+        String title = question.length() > 60 ? question.substring(0, 60) + "…" : question;
+        sessionRepository.createOnce(patientId, title, clientId);
+        return sessionRepository.findByPatientIdAndClientConversationId(patientId, clientId).orElseThrow().getId();
+    }
+
+    /** Persist the question and reserve its answer before any external AI calls. */
+    @Transactional("postgresTransactionManager")
+    public StartedExchange startExchange(Long patientId, Long sessionId, String requestId, String question,
+            List<ChatAttachmentProcessor.AttachmentResult> attachments) {
+        ChatSession session;
+        if (sessionId == null) {
+            Patient patient = patientRepository.findById(patientId).orElseThrow();
+            session = sessionRepository.save(new ChatSession(patient,
+                    question.length() > 60 ? question.substring(0, 60) + "…" : question));
+        } else {
+            session = OwnedResourceLoader.loadOwned(sessionRepository.findForUpdate(sessionId),
+                    s -> s.getPatient().getId().equals(patientId), "Không tìm thấy phiên chat");
+        }
+        ChatMessage previous = requestId == null ? null : messageRepository
+                .findBySessionIdAndClientRequestIdAndSender(session.getId(), requestId, "assistant").orElse(null);
+        if (previous != null) {
+            ChatMessage patient = messageRepository.findBySessionIdAndClientRequestIdAndSender(
+                    session.getId(), requestId, "patient").orElseThrow();
+            if (!patient.getContent().equals(question)) throw new IllegalArgumentException("Mã tin nhắn đã được sử dụng");
+            if ("failed".equals(previous.getGenerationStatus())) previous.setGenerationStatus("replying");
+            return new StartedExchange(new SavedExchange(session.getId(), patient.getId(), previous.getId()),
+                    previous.getGenerationStatus(), previous.getContent(), false,
+                    fromJson(previous.getSources(), new TypeReference<List<RagSource>>() {}),
+                    fromJson(previous.getRelatedQuestions(), new TypeReference<List<String>>() {}),
+                    previous.isEmergency(), fromJson(previous.getMatchedGroups(), new TypeReference<List<String>>() {}));
+        }
+        ChatMessage patient = new ChatMessage(session, "patient", question, null, null, false, null);
+        patient.setClientRequestId(requestId);
+        messageRepository.save(patient);
+        ChatMessage assistant = new ChatMessage(session, "assistant", "", null, null, false, null);
+        assistant.setClientRequestId(requestId);
+        assistant.setGenerationStatus("replying");
+        messageRepository.save(assistant);
+        for (var attachment : attachments) {
+            attachmentRepository.save(new ChatAttachment(patient, attachment.storedName(),
+                    attachment.originalFilename(), attachment.contentType(), attachment.sizeBytes()));
+        }
+        session.setUpdatedAt(assistant.getCreatedAt());
+        return new StartedExchange(new SavedExchange(session.getId(), patient.getId(), assistant.getId()),
+                "replying", "", true, List.of(), List.of(), false, List.of());
+    }
+
+    @Transactional("postgresTransactionManager")
+    public void finishExchange(Long assistantId, RagAnswer answer, String status, boolean emergency, List<String> groups) {
+        ChatMessage assistant = messageRepository.findById(assistantId).orElseThrow();
+        if (!"replying".equals(assistant.getGenerationStatus())) return;
+        assistant.setContent(answer.answer());
+        assistant.setSources(toJson(answer.sources()));
+        assistant.setRelatedQuestions(toJson(answer.relatedQuestions()));
+        assistant.setEmergency(emergency);
+        assistant.setMatchedGroups(toJson(groups));
+        assistant.setGenerationStatus(status);
+        assistant.getSession().setUpdatedAt(java.time.Instant.now());
+    }
+
+    private <T> List<T> fromJson(String json, TypeReference<List<T>> type) {
+        if (json == null) return List.of();
+        try { return objectMapper.readValue(json, type); }
+        catch (JsonProcessingException exception) { return List.of(); }
+    }
+
+    public record StartedExchange(SavedExchange ids, String status, String content, boolean created,
+            List<RagSource> sources, List<String> relatedQuestions,
+            boolean emergency, List<String> matchedGroups) {}
+
     // ─────────────────────────────── Session ────────────────────────────────
 
     /**
@@ -109,15 +183,7 @@ public class ChatHistoryService {
         return new SavedExchange(session.getId(), patientMsg.getId(), assistantMsg.getId());
     }
 
-    /**
-     * Gắn các file đính kèm (đã lưu xuống đĩa + xử lý xong bởi
-     * ChatAttachmentProcessor) vào
-     * đúng tin nhắn patient vừa tạo ở saveExchange(). Tách riêng vì cần
-     * patientMessageId trả
-     * về từ saveExchange() trước - gọi ngay sau saveExchange() trong cùng request,
-     * không có
-     * khoảng hở giao dịch nào giữa 2 lệnh gọi vì cùng 1 thread xử lý tuần tự.
-     */
+    /** Link files for the non-streaming endpoints. Streaming saves them in startExchange's transaction. */
     @Transactional("postgresTransactionManager")
     public void saveAttachments(Long patientMessageId, List<ChatAttachmentProcessor.AttachmentResult> attachments) {
         if (attachments.isEmpty())
@@ -220,10 +286,13 @@ public class ChatHistoryService {
     @Transactional("postgresTransactionManager")
     public void rateMessage(Long patientId, Long messageId, String rating) {
         ChatMessage message = messageRepository.findById(messageId)
-                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay tin nhan"));
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tin nhắn"));
 
         if (!message.getSession().getPatient().getId().equals(patientId)) {
-            throw new ResourceNotFoundException("Khong tim thay tin nhan hoac ban khong co quyen truy cap");
+            throw new ResourceNotFoundException("Không tìm thấy tin nhắn hoặc bạn không có quyền truy cập");
+        }
+        if (!"sent".equals(message.getGenerationStatus())) {
+            throw new IllegalArgumentException("Chỉ đánh giá câu trả lời đã hoàn tất");
         }
         if (!"assistant".equals(message.getSender())) {
             throw new IllegalArgumentException("Chỉ được đánh giá câu trả lời của AI");

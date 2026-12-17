@@ -7,14 +7,14 @@ import java.util.Locale;
  * thành mảng byte — tự viết, KHÔNG dùng InetAddress.getByName để chuỗi tuỳ ý (vd tên miền) không bao
  * giờ gây ra 1 lần tra DNS. Chuỗi không hợp lệ -> null.
  */
-final class IpAddressParser {
+public final class IpAddressParser {
 
     private static final int MAX_LENGTH = 64;
 
     private IpAddressParser() {
     }
 
-    static byte[] parse(String value) {
+    public static byte[] parse(String value) {
         if (value == null) {
             return null;
         }

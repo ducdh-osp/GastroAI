@@ -20,6 +20,7 @@ export default function FoodDiaryPage() {
   const journalView = searchParams.get('view') === 'trash' ? 'trash' : 'list'
   const date = searchParams.get('date') || undefined
   const keyword = searchParams.get('keyword') || undefined
+  const exactFood = searchParams.get('exactFood') === 'true'
   const keywordDays = parseOption(searchParams.get('keywordDays'), [30, 90, 180] as const, 90)
 
   const [modalOpen, setModalOpen] = useState(false)
@@ -65,7 +66,7 @@ export default function FoodDiaryPage() {
       updateSearch({
         tab: null,
         view: null,
-        ...(isEditing ? {} : { date: null, keyword: null, keywordDays: null }),
+        ...(isEditing ? {} : { date: null, keyword: null, keywordDays: null, exactFood: null }),
       })
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể lưu nhật ký ăn uống.')
@@ -113,13 +114,15 @@ export default function FoodDiaryPage() {
           view={journalView}
           date={date}
           keyword={keyword}
+          exactFood={exactFood}
           keywordDays={keywordDays}
           reloadVersion={reloadVersion}
           onViewChange={(view) => updateSearch({ view: view === 'list' ? null : view })}
-          onClearFilters={() => updateSearch({ date: null, keyword: null, keywordDays: null })}
+          onClearFilters={() => updateSearch({ date: null, keyword: null, keywordDays: null, exactFood: null })}
           onKeywordChange={(nextKeyword) => updateSearch({
             date: null,
             keyword: nextKeyword || null,
+            exactFood: null,
             keywordDays: nextKeyword ? keywordDays : null,
           })}
           onKeywordDaysChange={(days) => updateSearch({ keywordDays: days })}

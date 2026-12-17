@@ -233,10 +233,10 @@ export default function MedicalProfilePage() {
                   label="Thuốc không cần lịch nhắc (tự khai)"
                   name="currentMedications"
                   extra={
-                    <>
+                    <div className="pt-2">
                       Chỉ nhập thuốc không cần nhắc trong ứng dụng, ví dụ thuốc dùng một lần hoặc không thường xuyên. Mục này độc lập, không tự tạo/cập nhật/tắt lịch nhắc. Với thuốc có liều cần nhắc, hãy quản lý tại{' '}
                       <Link to="/medications">Nhắc uống thuốc</Link>.
-                    </>
+                    </div>
                   }
                 >
                   <Select mode="tags" tokenSeparators={[',']} options={medicationOptions} placeholder="Chọn hoặc nhập thuốc" className="w-full" />

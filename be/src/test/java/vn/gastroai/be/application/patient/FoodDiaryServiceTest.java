@@ -102,7 +102,7 @@ class FoodDiaryServiceTest {
         when(foodDiaryEntryRepository.findByPatientIdAndEatenAtBetweenOrderByEatenAtAsc(anyLong(), any(), any()))
                 .thenReturn(List.of(other, matching));
 
-        FoodDiaryListResponse result = service.list(1L, 0, 10, null, "sua chua", 90);
+        FoodDiaryListResponse result = service.list(1L, 0, 10, null, "sua chua", 90, false);
 
         assertEquals(1, result.totalElements());
         assertEquals(10L, result.items().getFirst().id());
@@ -116,12 +116,46 @@ class FoodDiaryServiceTest {
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
 
         FoodDiaryListResponse result = service.list(
-                1L, 0, 10, LocalDate.of(2026, 11, 20), null, 90);
+                1L, 0, 10, LocalDate.of(2026, 11, 20), null, 90, false);
 
         assertEquals(0, result.totalElements());
         verify(foodDiaryEntryRepository)
                 .findByPatientIdAndEatenAtGreaterThanEqualAndEatenAtLessThanOrderByEatenAtDesc(
                         anyLong(), any(), any(), any(Pageable.class));
+    }
+
+    @Test
+    void evidenceMatchesWholeDishesAndPaginatesWithoutIncludingRelatedNames() {
+        Patient patient = new Patient();
+        patient.setId(1L);
+        FoodDiaryEntry first = new FoodDiaryEntry(patient, Instant.now(), "Cơm gà; Sữa chua", null);
+        first.setId(10L);
+        FoodDiaryEntry second = new FoodDiaryEntry(patient, Instant.now().minusSeconds(60), "SUA  CHUA, sua chua", null);
+        second.setId(11L);
+        FoodDiaryEntry different = new FoodDiaryEntry(patient, Instant.now(), "Sữa chua Hy Lạp, Sữa đậu nành", null);
+        when(foodDiaryEntryRepository.findByPatientIdAndEatenAtBetweenOrderByEatenAtAsc(anyLong(), any(), any()))
+                .thenReturn(List.of(second, different, first));
+
+        FoodDiaryListResponse result = service.list(1L, 1, 1, null, "sữa chua", 90, true);
+
+        assertEquals(2, result.totalElements());
+        assertEquals(2, result.totalPages());
+        assertEquals(11L, result.items().getFirst().id());
+    }
+
+    @Test
+    void createCanonicalizesDishSeparatorsAndDuplicates() {
+        Patient patient = new Patient();
+        patient.setId(1L);
+        when(patientRepository.findById(1L)).thenReturn(Optional.of(patient));
+        when(foodDiaryEntryRepository.save(any(FoodDiaryEntry.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        FoodDiaryEntryResponse response = service.create(1L,
+                new FoodDiaryEntryRequest(Instant.now(), " Sữa chua ; SUA CHUA\nCơm  gà ", null));
+
+        assertEquals("Sữa chua, Cơm gà", response.description());
+        assertThrows(IllegalArgumentException.class, () -> service.create(1L,
+                new FoodDiaryEntryRequest(Instant.now(), " , ; \n", null)));
     }
 
     // ===== UC0020 - thung rac (soft-delete) =====

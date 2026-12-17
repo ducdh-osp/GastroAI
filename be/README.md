@@ -143,6 +143,18 @@ POSTGRES_PORT=5433 MYSQL_PORT=3307 mvn spring-boot:run
 mvn spring-boot:run
 ```
 
+**Windows PowerShell** (đứng trong thư mục `be`):
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Sau khi pull hoặc đổi nhánh có đổi tên/xóa migration, chạy
+`.\mvnw.cmd clean spring-boot:run` để loại file cũ trong `target/classes`.
+Nếu Flyway báo `Found more than one migration with version ...` nhưng source chỉ có một file
+cho phiên bản đó, đây thường là resource cũ còn sót trong bản build. `clean` chỉ dọn bản build,
+không xóa database. Nếu tiếp tục gặp `checksum mismatch`, cần đối chiếu lịch sử migration
+trong database với source; không tắt validation hoặc chạy `repair` khi chưa xác định nguyên nhân.
+
 Từ GĐ2 (RAG) trở đi, cần thêm biến môi trường `GEMINI_API_KEY` (lấy free tại
 [Google AI Studio](https://aistudio.google.com) → icon chìa khóa → Create API key — chọn
 project mặc định, đừng gắn Cloud project có bật billing) trước khi chạy app, ví dụ:

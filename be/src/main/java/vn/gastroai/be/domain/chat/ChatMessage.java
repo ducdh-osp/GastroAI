@@ -51,6 +51,12 @@ public class ChatMessage {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "generation_status", nullable = false, length = 20)
+    private String generationStatus = "sent";
+
+    @Column(name = "client_request_id", length = 64)
+    private String clientRequestId;
+
     public ChatMessage(ChatSession session, String sender, String content,
                        String sources, String relatedQuestions, boolean emergency, String matchedGroups) {
         this.session = session;

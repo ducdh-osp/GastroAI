@@ -10,6 +10,7 @@ import vn.gastroai.be.application.support.OwnedResourceLoader;
 import vn.gastroai.be.application.support.ResourceNotFoundException;
 import vn.gastroai.be.application.support.VietnamDateRange;
 import vn.gastroai.be.application.support.VietnameseText;
+import vn.gastroai.be.application.support.FoodNames;
 import vn.gastroai.be.api.patient.DailyCountPoint;
 import vn.gastroai.be.api.patient.FoodDiaryEntryRequest;
 import vn.gastroai.be.api.patient.FoodDiaryEntryResponse;
@@ -57,7 +58,7 @@ public class FoodDiaryService {
     public FoodDiaryEntryResponse create(Long patientId, FoodDiaryEntryRequest request) {
         Patient patient = patientRepository.findById(patientId)
                 .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay benh nhan"));
-        FoodDiaryEntry entry = new FoodDiaryEntry(patient, request.eatenAt(), request.description(),
+        FoodDiaryEntry entry = new FoodDiaryEntry(patient, request.eatenAt(), FoodNames.canonicalDescription(request.description()),
                 request.mealType(), request.symptomsAfterMeal(), request.symptomOnsetMinutes(), request.notes());
         return toResponse(foodDiaryEntryRepository.save(entry));
     }
@@ -66,7 +67,7 @@ public class FoodDiaryService {
     public FoodDiaryEntryResponse update(Long patientId, Long entryId, FoodDiaryEntryRequest request) {
         FoodDiaryEntry entry = loadOwned(patientId, entryId);
         entry.setEatenAt(request.eatenAt());
-        entry.setDescription(request.description());
+        entry.setDescription(FoodNames.canonicalDescription(request.description()));
         entry.setMealType(request.mealType());
         entry.setSymptomsAfterMeal(request.symptomsAfterMeal());
         entry.setSymptomOnsetMinutes(request.symptomOnsetMinutes());
@@ -121,7 +122,7 @@ public class FoodDiaryService {
 
     @Transactional(value = "postgresTransactionManager", readOnly = true)
     public FoodDiaryListResponse list(Long patientId, int page, int size,
-                                      LocalDate date, String keyword, int days) {
+                                      LocalDate date, String keyword, int days, boolean exactFood) {
         Pageable pageable = PageRequest.of(page, size);
         String normalizedKeyword = normalizeSearchText(keyword);
 
@@ -133,7 +134,9 @@ public class FoodDiaryService {
                     .findByPatientIdAndEatenAtBetweenOrderByEatenAtAsc(
                             patientId, range.fromInclusive(), range.toExclusive())
                     .stream()
-                    .filter(entry -> containsFoodName(entry.getDescription(), normalizedKeyword))
+                    .filter(entry -> exactFood
+                            ? FoodNames.contains(entry.getDescription(), keyword)
+                            : containsFoodName(entry.getDescription(), normalizedKeyword))
                     .sorted(Comparator.comparing(FoodDiaryEntry::getEatenAt).reversed())
                     .toList();
             return page(matches, page, size);

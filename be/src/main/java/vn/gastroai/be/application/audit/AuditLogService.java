@@ -1,5 +1,6 @@
 package vn.gastroai.be.application.audit;
 
+import vn.gastroai.be.application.support.SearchQueryEscaper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -140,7 +141,10 @@ public class AuditLogService {
         Instant toTime = toDate == null ? null : toDate.plusDays(1).atStartOfDay(VIETNAM).toInstant();
 
         String rawKeyword = normalize(keyword);
-        String likeKeyword = rawKeyword == null ? null : "%" + rawKeyword.toLowerCase() + "%";
+        // "%" và "_" là ký tự đại diện của LIKE: phải escape, nếu không gõ "%" sẽ khớp mọi dòng và
+        // "bai_thi" khớp cả "bai-thi". Ký tự escape '!' khai báo ở câu truy vấn (AuditLogRepository).
+        String likeKeyword = rawKeyword == null ? null
+                : "%" + SearchQueryEscaper.escapeLike(rawKeyword.toLowerCase()) + "%";
 
         return new SearchCriteria(fromTime, toTime, action, normalize(targetType), actorId, likeKeyword, rawKeyword);
     }

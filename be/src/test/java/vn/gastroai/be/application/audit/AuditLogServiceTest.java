@@ -209,6 +209,17 @@ class AuditLogServiceTest {
     }
 
     @Test
+    void keywordWildcardsAreSearchedLiterally() {
+        when(auditLogRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        service.search(null, null, null, null, null, "bai_thi%", 0, 20);
+
+        verify(auditLogRepository).search(isNull(), isNull(), isNull(), isNull(), eq("ADMIN"), isNull(),
+                eq("%bai!_thi!%%"), eq("bai_thi%"), any());
+    }
+
+    @Test
     void exportRefusesMoreThanLimitRows() {
         when(auditLogRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, AuditLogService.MAX_EXPORT_ROWS),

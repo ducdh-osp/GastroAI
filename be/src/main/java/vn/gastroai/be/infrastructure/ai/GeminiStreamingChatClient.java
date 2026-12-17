@@ -1,5 +1,7 @@
 package vn.gastroai.be.infrastructure.ai;
 
+import vn.gastroai.be.application.chat.GenerationCancellation;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
@@ -124,6 +126,7 @@ public class GeminiStreamingChatClient {
             String line;
 
             while ((line = reader.readLine()) != null) {
+                GenerationCancellation.checkpoint();
 
                 // Chỉ xử lý SSE data event
                 if (!line.startsWith("data:")) {
@@ -179,6 +182,7 @@ public class GeminiStreamingChatClient {
             }
 
         } catch (Exception exception) {
+            GenerationCancellation.checkpoint();
             throw new IllegalStateException(
                     "Lỗi khi đọc Gemini streaming response",
                     exception

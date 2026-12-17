@@ -4,7 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.gastroai.be.api.patient.FoodCorrelationItem;
 import vn.gastroai.be.api.patient.FoodSensitivityProfileResponse;
-import vn.gastroai.be.application.support.VietnameseText;
+import vn.gastroai.be.application.support.FoodNames;
 import vn.gastroai.be.application.support.VietnamDateRange;
 import vn.gastroai.be.domain.patient.BristolLog;
 import vn.gastroai.be.domain.patient.FoodDiaryEntry;
@@ -13,12 +13,10 @@ import vn.gastroai.be.infrastructure.persistence.postgres.FoodDiaryEntryReposito
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * UC0022 - Đối chiếu nhật ký ăn uống và nhật ký Bristol theo mốc thời gian để gợi ý món ăn có
@@ -46,7 +44,7 @@ public class FoodSymptomCorrelationService {
      * hasEnoughData=false thay vì đưa ra con số dễ gây hiểu lầm từ quá ít dữ liệu. */
     private static final int MIN_MEALS_FOR_ANALYSIS = 15;
 
-    /** 1 từ khoá phải xuất hiện trong ít nhất chừng này bữa mới được đưa vào kết quả - tránh
+    /** 1 món ăn phải xuất hiện trong ít nhất chừng này bữa mới được đưa vào kết quả - tránh
      * "ăn đúng 1 lần, đúng lần đó có triệu chứng" bị tính thành tương quan 100%. */
     private static final int MIN_OCCURRENCES = 3;
 
@@ -83,7 +81,8 @@ public class FoodSymptomCorrelationService {
                 .sorted()
                 .toList();
 
-        Map<String, long[]> stats = new HashMap<>(); // token -> [timesEaten, timesWithSymptom]
+        Map<String, long[]> stats = new HashMap<>(); // dish key -> [timesEaten, timesWithSymptom]
+        Map<String, String> displayNames = new HashMap<>();
         int symptomMealsCount = 0;
 
         for (FoodDiaryEntry meal : meals) {
@@ -91,9 +90,10 @@ public class FoodSymptomCorrelationService {
                     || hasAbnormalBristolWithin(meal.getEatenAt(), abnormalBristolTimes);
             if (symptomatic) symptomMealsCount++;
 
-            Set<String> tokens = VietnameseText.tokenize(meal.getDescription());
-            for (String token : tokens) {
-                long[] counters = stats.computeIfAbsent(token, t -> new long[2]);
+            for (String foodName : FoodNames.parse(meal.getDescription())) {
+                String key = FoodNames.key(foodName);
+                displayNames.putIfAbsent(key, foodName);
+                long[] counters = stats.computeIfAbsent(key, t -> new long[2]);
                 counters[0]++;
                 if (symptomatic) counters[1]++;
             }
@@ -104,13 +104,15 @@ public class FoodSymptomCorrelationService {
         List<FoodCorrelationItem> topCorrelations = stats.entrySet().stream()
                 .filter(e -> e.getValue()[0] >= MIN_OCCURRENCES)
                 .map(e -> new FoodCorrelationItem(
-                        e.getKey(),
+                        displayNames.get(e.getKey()),
                         e.getValue()[0],
                         e.getValue()[1],
                         100.0 * e.getValue()[1] / e.getValue()[0]))
                 .sorted((a, b) -> {
                     int byRate = Double.compare(b.correlationPercent(), a.correlationPercent());
-                    return byRate != 0 ? byRate : Long.compare(b.timesEaten(), a.timesEaten());
+                    if (byRate != 0) return byRate;
+                    int byCount = Long.compare(b.timesEaten(), a.timesEaten());
+                    return byCount != 0 ? byCount : FoodNames.key(a.foodKeyword()).compareTo(FoodNames.key(b.foodKeyword()));
                 })
                 .limit(TOP_N)
                 .toList();

@@ -98,13 +98,23 @@ public class AuditLogExportService {
                 nullToEmpty(log.targetType()),
                 nullToEmpty(log.targetId()),
                 nullToEmpty(log.detail()),
-                nullToEmpty(log.ipAddress()),
+                isServerTask(log) ? SERVER_TASK_SOURCE : nullToEmpty(log.ipAddress()),
                 nullToEmpty(log.ipLocation()),
-                nullToEmpty(log.userAgent())
+                isServerTask(log) ? "" : nullToEmpty(log.userAgent())
         };
     }
 
-    static String actionLabel(AuditAction action) {
+    // Tác vụ nền (sao lưu tự động...) không có request HTTP nên lúc ghi IP/thiết bị là "unknown".
+    // Chỉ đổi cách hiện trong file xuất, dữ liệu gốc trong DB giữ nguyên.
+    static final String SERVER_TASK_SOURCE = "Máy chủ (tác vụ tự động)";
+
+    private static boolean isServerTask(AuditLogResponse log) {
+        return "SYSTEM".equals(log.actorType())
+                && (log.ipAddress() == null || "unknown".equals(log.ipAddress()));
+    }
+
+    /** Nhãn tiếng Việt của hành động: dùng cho file xuất và cho chi tiết nhật ký 'Xuất ...'. */
+    public static String actionLabel(AuditAction action) {
         return switch (action) {
             case DOCUMENT_UPLOAD -> "Tải lên tài liệu";
             case DOCUMENT_REPLACE -> "Tải bản thay thế";
@@ -167,7 +177,8 @@ public class AuditLogExportService {
         return switch (value) {
             case "ADMIN" -> "Admin";
             case "CONTENT_EDITOR" -> "Biên tập";
-            case "DOCTOR" -> "Bác sĩ"; // nhat ky cu truoc khi bo vai tro Bac si - nhat ky khong duoc sua
+            case "CONTENT_AUTHOR" -> "Cộng tác viên nội dung";
+            case "OPERATIONS" -> "Giám sát vận hành";
             case "SYSTEM" -> "Hệ thống";
             default -> value;
         };
