@@ -92,6 +92,14 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   TRIAGE_ALERT_RELEASE: 'Trả lại cảnh báo cấp cứu',
   TRIAGE_ALERT_FALSE_ALARM: 'Đánh dấu báo nhầm/spam',
   TRIAGE_ALERT_MESSAGE: 'Nhắn tin cho bệnh nhân',
+  // Cùng chữ với file xuất (AuditLogExportService.actionLabel) để màn hình và file khớp nhau.
+  TRIAGE_ALERT_ESCALATE: 'Chuyển cảnh báo sang Cần can thiệp',
+  TRIAGE_ALERT_FAILSAFE: 'Failsafe cảnh báo khẩn cấp',
+  TRIAGE_ALERT_CONTACT: 'Ghi kết quả liên hệ khẩn cấp',
+  TRIAGE_ALERT_PATIENT_RESPONSE: 'Bệnh nhân trả lời hỏi thăm',
+  CMS_ACCOUNT_CREATE: 'Tạo tài khoản CMS',
+  CMS_ACCOUNT_LOCK: 'Khoá tài khoản CMS',
+  CMS_ACCOUNT_UNLOCK: 'Mở khoá tài khoản CMS',
 }
 
 const ACTION_COLOR: Partial<Record<AuditAction, string>> = {
@@ -118,6 +126,11 @@ const ACTION_COLOR: Partial<Record<AuditAction, string>> = {
   CONTENT_DELETE: 'red',
   CONTENT_UNPUBLISH: 'orange',
   TRIAGE_ALERT_RELEASE: 'gold',
+  TRIAGE_ALERT_ESCALATE: 'red',
+  TRIAGE_ALERT_FAILSAFE: 'volcano',
+  CMS_ACCOUNT_CREATE: 'blue',
+  CMS_ACCOUNT_LOCK: 'orange',
+  CMS_ACCOUNT_UNLOCK: 'green',
   TRIAGE_ALERT_FALSE_ALARM: 'volcano',
   TRIAGE_ALERT_MESSAGE: 'blue',
 }

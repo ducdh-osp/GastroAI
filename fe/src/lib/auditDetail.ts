@@ -27,14 +27,35 @@ const LABEL_TEXT: Record<string, string> = {
 }
 const MAX_LABEL_LENGTH = 30
 
-/** Độ sâu ngoặc tại từng vị trí: chỉ tách / nhận nhãn ở độ sâu 0 (ngoài ngoặc và ngoài «»). */
+/**
+ * Độ sâu ngoặc tại từng vị trí: chỉ tách / nhận nhãn ở độ sâu 0 (ngoài ngoặc và ngoài «»).
+ * Chỉ tính các cặp ngoặc có mở có đóng: ngoặc lẻ (vd mặt cười ":(" trong ghi chú) bị bỏ qua,
+ * nếu không thì cả phần phía sau bị coi là "trong ngoặc" và không được tách ý.
+ */
 function depthAt(text: string): number[] {
+  const matched = new Set<number>()
+  const stack: number[] = []
+  for (let i = 0; i < text.length; i++) {
+    const open = OPENERS.indexOf(text[i])
+    const close = CLOSERS.indexOf(text[i])
+    if (open >= 0) stack.push(i)
+    else if (close >= 0) {
+      // Tìm ngoặc mở cùng loại gần nhất; các ngoặc mở lẻ nằm trên nó bị bỏ.
+      for (let k = stack.length - 1; k >= 0; k--) {
+        if (OPENERS.indexOf(text[stack[k]]) === close) {
+          matched.add(stack[k]).add(i)
+          stack.length = k
+          break
+        }
+      }
+    }
+  }
   const depths: number[] = []
   let depth = 0
-  for (const ch of text) {
-    if (OPENERS.includes(ch)) depth++
+  for (let i = 0; i < text.length; i++) {
+    if (matched.has(i) && OPENERS.includes(text[i])) depth++
     depths.push(depth)
-    if (CLOSERS.includes(ch) && depth > 0) depth--
+    if (matched.has(i) && CLOSERS.includes(text[i])) depth--
   }
   return depths
 }
