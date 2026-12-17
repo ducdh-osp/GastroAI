@@ -15,7 +15,12 @@ const ENUM_CODE = /đối tượng ([A-Z][A-Z_]+)\b|\b([A-Z][A-Z0-9]*(?:_[A-Z0-9
 export interface AuditCodeLabels {
   actions: Record<string, string>
   targets: Record<string, string>
+  /** Vai trò CMS (ADMIN, CONTENT_AUTHOR...) - vd "Vai trò mới: CONTENT_AUTHOR". */
+  roles?: Record<string, string>
 }
+
+// Mã vai trò đứng riêng (ADMIN, OPERATIONS không có dấu gạch dưới nên ENUM_CODE không bắt).
+const ROLE_CODE = /\b[A-Z][A-Z_]*[A-Z]\b/g
 
 function replaceCodes(text: string, labels?: AuditCodeLabels): string {
   if (!labels) return text
@@ -23,7 +28,7 @@ function replaceCodes(text: string, labels?: AuditCodeLabels): string {
     if (target) return labels.targets[target] ? `đối tượng «${labels.targets[target]}»` : match
     if (action) return labels.actions[action] ? `«${labels.actions[action]}»` : match
     return match
-  })
+  }).replace(ROLE_CODE, (code) => labels.roles?.[code] ?? code)
 }
 
 function resultTag(ok: boolean, prefix = ''): ReactNode {

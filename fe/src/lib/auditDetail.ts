@@ -105,8 +105,32 @@ function splitLabel(part: string): AuditDetailPart {
   return { label: null, value: part }
 }
 
+// Log "Xuất nhật ký": "Xuất EXCEL 304 dòng | hành động «...», từ 01/12/2026" (hoặc "| không lọc").
+const EXPORT_SUMMARY = /^Xuất (CSV|EXCEL) (\d+) dòng$/i
+
+/** Một số mẫu chi tiết được viết lại cho dễ đọc (chỉ phần hiển thị). */
+function humanize(parts: AuditDetailPart[]): AuditDetailPart[] {
+  const exportSummary = parts[0] && parts[0].label === null ? EXPORT_SUMMARY.exec(parts[0].value) : null
+  if (exportSummary) {
+    const format = exportSummary[1].toUpperCase() === 'CSV' ? 'CSV' : 'Excel'
+    const rest = parts.slice(1).map((part) => (part.label === null
+      ? { label: 'Bộ lọc', value: part.value === 'không lọc' ? 'Không lọc (toàn bộ nhật ký)' : capitalize(part.value) }
+      : part))
+    return [{ label: 'Định dạng', value: `${format} · ${exportSummary[2]} dòng` }, ...rest]
+  }
+  // "Tạo tài khoản mới, vai trò: OPERATIONS" -> câu mô tả + "Vai trò: ..."
+  return parts.flatMap((part) => {
+    const created = part.label ? /^(.+),\s*vai trò$/.exec(part.label) : null
+    return created ? [{ label: null, value: created[1] }, { label: 'Vai trò', value: part.value }] : [part]
+  })
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 export function parseAuditDetail(detail: string): AuditDetailPart[] {
-  return splitTopLevel(detail).map(splitLabel)
+  return humanize(splitTopLevel(detail).map(splitLabel))
 }
 
 /** Tác vụ nền của máy chủ (sao lưu tự động...) không có request nên BE ghi IP = "unknown". */

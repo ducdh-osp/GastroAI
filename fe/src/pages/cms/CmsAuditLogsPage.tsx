@@ -39,6 +39,7 @@ import {
 import { listCmsAccounts } from '../../api/cmsRbac'
 import { AuditAnomalyRulesTab } from '../../components/cms/AuditAnomalyRulesTab'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
+import { CMS_ROLE_LABEL } from '../../components/cms/cmsNav'
 import { AuditDetail, type AuditCodeLabels } from '../../components/cms/AuditDetail'
 import { formatIp, isServerTask } from '../../lib/auditDetail'
 import { IpLocationText } from '../../components/cms/IpLocation'
@@ -152,8 +153,6 @@ const TARGET_LABEL: Record<AuditTargetType, string> = {
   CATALOG: 'Danh mục chuẩn hoá',
 }
 
-const CODE_LABELS: AuditCodeLabels = { actions: ACTION_LABEL, targets: TARGET_LABEL }
-
 const ACTOR_LABEL: Record<string, string> = {
   ADMIN: 'Admin',
   CONTENT_EDITOR: 'Biên tập',
@@ -161,6 +160,13 @@ const ACTOR_LABEL: Record<string, string> = {
   OPERATIONS: 'Giám sát vận hành',
   DOCTOR: 'Bác sĩ', // chỉ cho log cũ - vai trò DOCTOR đã xoá
   SYSTEM: 'Hệ thống',
+}
+
+// Nhãn cho mã xuất hiện trong cột Chi tiết. Vai trò dùng tên đầy đủ như trang Phân quyền nhân sự.
+const CODE_LABELS: AuditCodeLabels = {
+  actions: ACTION_LABEL,
+  targets: TARGET_LABEL,
+  roles: { ...CMS_ROLE_LABEL },
 }
 
 function actorLabel(log: { actorRole: string | null; actorType: string }) {
