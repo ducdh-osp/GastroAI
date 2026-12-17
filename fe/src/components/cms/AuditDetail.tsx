@@ -54,12 +54,13 @@ function renderValue(label: string | null, value: string, labels?: AuditCodeLabe
   }
   const arrow = value.split(/\s+→\s+/)
   if (arrow.length === 2) {
-    // Có nhãn ("Tên: «A» → «B»", "Thứ tự: 1 → 2") = giá trị cũ → mới: gạch giá trị cũ.
+    // Có nhãn ("Tên: «A» → «B»", "Thứ tự: 1 → 2") = giá trị cũ → mới: giá trị cũ chữ mờ, giá trị mới in đậm.
     // Không nhãn ("không phản hồi sau 3 phút → Cần can thiệp") = diễn biến: giữ nguyên chữ, chỉ thêm mũi tên.
+    // Để inline (không inline-flex): khối flex không bị line-clamp cắt nên tên/URL dài sẽ kéo cao dòng trong bảng.
     return (
-      <span className="inline-flex flex-wrap items-center gap-1">
-        {label ? <Text delete type="secondary">{renderTokens(arrow[0], labels)}</Text> : <span>{renderTokens(arrow[0], labels)}</span>}
-        <ArrowRightOutlined className="text-[10px] text-slate-400" />
+      <span>
+        {label ? <Text type="secondary">{renderTokens(arrow[0], labels)}</Text> : <span>{renderTokens(arrow[0], labels)}</span>}
+        <ArrowRightOutlined className="mx-1 text-[10px] text-slate-400" />
         {label ? <Text strong>{renderTokens(arrow[1], labels)}</Text> : <span>{renderTokens(arrow[1], labels)}</span>}
       </span>
     )
@@ -82,7 +83,7 @@ export function AuditDetail({ detail, compact = false, labels }: {
   if (compact) {
     return (
       <Tooltip title={<div className="whitespace-pre-wrap">{detail}</div>} placement="topLeft">
-        <div className="line-clamp-2 text-sm leading-6">
+        <div className="line-clamp-2 text-sm leading-6 [overflow-wrap:anywhere]">
           {parts.map((part, index) => (
             <span key={index} className="mr-3 inline">
               {part.label && <Text type="secondary" className="text-xs">{part.label}: </Text>}
@@ -99,11 +100,11 @@ export function AuditDetail({ detail, compact = false, labels }: {
       {parts.map((part, index) => part.label ? (
         <Fragment key={index}>
           <dt className="text-xs leading-6 text-slate-500 dark:text-white/60">{part.label}</dt>
-          <dd className="m-0 break-words leading-6">{renderValue(part.label, part.value, labels)}</dd>
+          <dd className="m-0 leading-6 [overflow-wrap:anywhere]">{renderValue(part.label, part.value, labels)}</dd>
         </Fragment>
       ) : (
         // Ý không có nhãn (câu mô tả) chiếm cả hàng.
-        <dd key={index} className="col-span-2 m-0 break-words leading-6">{renderValue(null, part.value, labels)}</dd>
+        <dd key={index} className="col-span-2 m-0 leading-6 [overflow-wrap:anywhere]">{renderValue(null, part.value, labels)}</dd>
       ))}
     </dl>
   )
