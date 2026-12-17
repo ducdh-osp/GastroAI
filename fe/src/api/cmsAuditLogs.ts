@@ -57,7 +57,6 @@ export type AuditTargetType =
   | 'DOCUMENT'
   | 'PATIENT'
   | 'ADMIN'
-  | 'DOCTOR'
   | 'SYSTEM'
   | 'RULE'
   | 'CONFIG'

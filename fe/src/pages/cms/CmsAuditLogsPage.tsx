@@ -140,7 +140,6 @@ const TARGET_LABEL: Record<AuditTargetType, string> = {
   DOCUMENT: 'Tài liệu',
   PATIENT: 'Bệnh nhân',
   ADMIN: 'Tài khoản Admin',
-  DOCTOR: 'Tài khoản bác sĩ', // chỉ cho log cũ - vai trò DOCTOR đã xoá
   SYSTEM: 'Hệ thống',
   RULE: 'Quy tắc cảnh báo',
   CONFIG: 'Cấu hình hệ thống',
@@ -158,7 +157,6 @@ const ACTOR_LABEL: Record<string, string> = {
   CONTENT_EDITOR: 'Biên tập',
   CONTENT_AUTHOR: 'Cộng tác viên nội dung',
   OPERATIONS: 'Giám sát vận hành',
-  DOCTOR: 'Bác sĩ', // chỉ cho log cũ - vai trò DOCTOR đã xoá
   SYSTEM: 'Hệ thống',
 }
 
