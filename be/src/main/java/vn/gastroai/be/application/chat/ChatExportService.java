@@ -73,6 +73,13 @@ public class ChatExportService {
 
         String content = isPatient ? message.getContent() : MarkdownText.toPlain(message.getContent());
         builder.paragraph(content);
+        if (!isPatient && !"sent".equals(message.getGenerationStatus())) {
+            builder.note(switch (message.getGenerationStatus()) {
+                case "stopped" -> "Đã dừng do gửi câu hỏi mới";
+                case "failed" -> "Câu trả lời chưa hoàn tất do lỗi";
+                default -> "Câu trả lời chưa hoàn tất";
+            });
+        }
 
         List<String> fileNames = attachmentNamesByMessageId.get(message.getId());
         if (fileNames != null && !fileNames.isEmpty()) {

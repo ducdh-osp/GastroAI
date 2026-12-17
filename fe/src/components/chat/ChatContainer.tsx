@@ -15,11 +15,14 @@ import {
 import { Alert, App, Button, Drawer, Input, Spin, Tooltip, Typography } from 'antd'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { ChatRequestCoordinator } from '../../lib/chatRequestCoordinator'
 import { ChatInput } from './ChatInput'
 import { HistorySessionItem } from './HistorySessionItem'
 import { MessageList } from './MessageList'
 import {
   deleteChatSession,
+  createChatSession,
+  cancelChatRequest,
   downloadChatSessionPdf,
   getChatSessionMessages,
   listChatSessions,
@@ -70,7 +73,7 @@ export function ChatContainer() {
   const [networkError, setNetworkError] = useState<string | null>(null)
   const [exportingPdf, setExportingPdf] = useState(false)
 
-  const abortControllerRef = useRef<AbortController | null>(null)
+  const coordinatorRef = useRef(new ChatRequestCoordinator(resumeSessionId, createChatSession, cancelChatRequest))
   const historyRequestSeqRef = useRef(0)
   const hasLoadedSessionsRef = useRef(false)
   const historyObjectUrlsRef = useRef<string[]>([])
@@ -84,7 +87,7 @@ export function ChatContainer() {
 
   useEffect(() => {
     return () => {
-      abortControllerRef.current?.abort()
+      coordinatorRef.current.detach()
       historyRequestSeqRef.current += 1
       revokeHistoryObjectUrls()
     }
@@ -125,7 +128,7 @@ export function ChatContainer() {
           sender: item.sender,
           content: item.content,
           createdAt: item.createdAt,
-          status: 'sent' as const,
+          status: item.status ?? 'sent',
           sources: item.sources,
           relatedQuestions: item.relatedQuestions,
           emergency: item.emergency,
@@ -156,6 +159,9 @@ export function ChatContainer() {
   // Khi điều hướng từ nơi khác tới kèm resumeSessionId
   useEffect(() => {
     if (resumeSessionId !== null) {
+      coordinatorRef.current.detach()
+      coordinatorRef.current = new ChatRequestCoordinator(resumeSessionId, createChatSession, cancelChatRequest)
+      setIsReplying(false)
       setCurrentSessionId(resumeSessionId)
       setActiveSessionTitle(resumeTitle)
       setMessages([])
@@ -174,9 +180,10 @@ export function ChatContainer() {
     if (session.id === currentSessionId && messages.length > 0 && !networkError) {
       return
     }
-    abortControllerRef.current?.abort()
+    coordinatorRef.current.detach()
     setIsReplying(false)
     revokeHistoryObjectUrls()
+    coordinatorRef.current = new ChatRequestCoordinator(session.id, createChatSession, cancelChatRequest)
     setCurrentSessionId(session.id)
     setActiveSessionTitle(session.title)
     setMessages([])
@@ -185,11 +192,12 @@ export function ChatContainer() {
 
   function handleNewChat() {
     setMobileHistoryOpen(false)
-    abortControllerRef.current?.abort()
+    coordinatorRef.current.detach()
     historyRequestSeqRef.current += 1
     setIsReplying(false)
     setIsLoadingHistory(false)
     revokeHistoryObjectUrls()
+    coordinatorRef.current = new ChatRequestCoordinator(null, createChatSession, cancelChatRequest)
     setCurrentSessionId(null)
     setActiveSessionTitle(null)
     setMessages([])
@@ -242,88 +250,79 @@ export function ChatContainer() {
           status: 'sending',
         }
 
+    const coordinator = coordinatorRef.current
+    if (coordinator.isRequestActive(patientMessage.id)) return
+    const turn = coordinator.begin(patientMessage.id)
     const assistantMessageId = crypto.randomUUID()
+    const isCurrent = () => coordinatorRef.current === coordinator && coordinator.isCurrent(turn)
 
     setNetworkError(null)
-    if (existingMessage) updateMessage(patientMessage.id, { status: 'sending', createdAt: patientMessage.createdAt })
-    else setMessages((current) => [...current, patientMessage])
+    setMessages(current => {
+      const stopped = current.filter(item => !existingMessage || item.replyTo !== patientMessage.id).map(item => item.status === 'replying' || item.status === 'sending'
+        ? { ...item, status: 'stopped' as const } : item)
+      const next = existingMessage
+        ? stopped.map(item => item.id === patientMessage.id ? patientMessage : item)
+        : [...stopped, patientMessage]
+      return [...next, { id: assistantMessageId, replyTo: patientMessage.id, sender: 'assistant', content: '',
+        createdAt: new Date().toISOString(), status: 'replying' }]
+    })
     setIsReplying(true)
 
-    abortControllerRef.current?.abort()
-    const abortController = new AbortController()
-    abortControllerRef.current = abortController
-
     try {
+      const sessionId = await coordinator.getSession(request.content)
+      if (!isCurrent()) return
+      setCurrentSessionId(sessionId)
+      if (!activeSessionTitle) setActiveSessionTitle(formatChatSessionTitle(request.content))
       await streamMessage(
-        // Gửi lại dùng đúng mã của tin nhắn cũ để BE không trả lời và lưu trùng.
-        { ...request, sessionId: currentSessionId, clientRequestId: patientMessage.id },
+        { ...request, sessionId, clientRequestId: patientMessage.id,
+          clientConversationId: coordinator.conversationId, sequence: turn.sequence,
+          supersedesRequestId: turn.supersedesRequestId },
         {
-          onAccepted: () => updateMessage(patientMessage.id, { status: 'sent' }),
-          onToken: (text) => {
-            setMessages((current) => {
-              const exists = current.some((item) => item.id === assistantMessageId)
-              if (!exists) {
-                return [
-                  ...current,
-                  {
-                    id: assistantMessageId,
-                    sender: 'assistant',
-                    content: text,
-                    createdAt: new Date().toISOString(),
-                    status: 'replying',
-                  },
-                ]
-              }
-              return current.map((item) =>
-                item.id === assistantMessageId ? { ...item, content: item.content + text } : item,
-              )
-            })
+          onAccepted: (accepted) => {
+            if (!isCurrent()) return
+            updateMessage(patientMessage.id, { status: 'sent', dbMessageId: accepted.patientMessageId })
+            updateMessage(assistantMessageId, { dbMessageId: accepted.assistantMessageId })
+            void fetchSessions(false, searchQueryRef.current)
           },
-          onDone: (doneData) => {
-            setMessages((current) => {
-              const exists = current.some((item) => item.id === assistantMessageId)
-              const resolvedFields = {
-                sources: doneData.sources,
-                relatedQuestions: doneData.relatedQuestions,
-                emergency: doneData.emergency,
-                matchedGroups: doneData.matchedGroups,
-                dbMessageId: doneData.assistantMessageId,
-                status: 'sent' as const,
-              }
-              if (!exists) {
-                return [
-                  ...current,
-                  {
-                    id: assistantMessageId,
-                    sender: 'assistant',
-                    content: '',
-                    createdAt: new Date().toISOString(),
-                    ...resolvedFields,
-                  },
-                ]
-              }
-              return current.map((item) => (item.id === assistantMessageId ? { ...item, ...resolvedFields } : item))
+          onToken: (text) => {
+            if (!isCurrent()) return
+            setMessages(current => current.map(item => item.id === assistantMessageId
+              ? { ...item, content: item.content + text } : item))
+          },
+          onDone: (done) => {
+            if (!isCurrent()) return
+            updateMessage(assistantMessageId, {
+              sources: done.sources, relatedQuestions: done.relatedQuestions,
+              emergency: done.emergency, matchedGroups: done.matchedGroups,
+              dbMessageId: done.assistantMessageId, status: done.status ?? 'sent',
             })
-            if (doneData.sessionId) {
-              setCurrentSessionId(doneData.sessionId)
-              if (!activeSessionTitle) {
-                setActiveSessionTitle(formatChatSessionTitle(request.content))
-              }
-            }
             updateMessage(patientMessage.id, { status: 'sent' })
             void fetchSessions(false, searchQueryRef.current)
           },
+          onCancelled: () => {
+            if (!isCurrent()) return
+            updateMessage(patientMessage.id, { status: 'stopped' })
+            updateMessage(assistantMessageId, { status: 'stopped' })
+          },
           onError: (msg) => {
-            setMessages((current) => current.filter((item) => item.id !== assistantMessageId))
+            if (!isCurrent()) return
+            updateMessage(assistantMessageId, { status: 'failed' })
             updateMessage(patientMessage.id, { status: 'failed' })
             setNetworkError(msg)
           },
         },
-        abortController.signal,
+        turn.controller.signal,
       )
+    } catch (error) {
+      if (isCurrent()) {
+        updateMessage(patientMessage.id, { status: 'failed' })
+        updateMessage(assistantMessageId, { status: 'failed' })
+        setNetworkError(error instanceof Error ? error.message : 'Không thể gửi câu hỏi. Vui lòng thử lại.')
+      }
     } finally {
-      if (abortControllerRef.current === abortController) {
+      if (isCurrent()) {
         setIsReplying(false)
+        coordinator.finish(turn)
       }
     }
   }
@@ -595,7 +594,7 @@ export function ChatContainer() {
           onRate={handleRate}
         />
 
-        <ChatInput disabled={isReplying || isLoadingHistory} initialContent={initialQuestion} onSend={handleSend} />
+        <ChatInput disabled={isLoadingHistory} initialContent={initialQuestion} onSend={handleSend} />
       </div>
     </div>
   )

@@ -1,0 +1,52 @@
+{
+  "executionDateLocal": "2026-12-17",
+  "timezone": "Asia/Saigon",
+  "baseCommit": "84bec227fe81df0d2819c97747a6e9a0c5619101",
+  "branchAfterTransfer": "fix/patient-chat-interruption",
+  "sourceFilesSha256": {
+    "be/src/main/java/vn/gastroai/be/api/chat/ChatController.java": "0f78756a6457dc758842bbcc4c939a0e0dc8128a55ec05b86fb0dee4b4615c05",
+    "be/src/main/java/vn/gastroai/be/api/chat/ChatHistoryController.java": "228a33076a04613405920d45b1dba4d6597c955773e2b4bc4376f3c4b59ee0ec",
+    "be/src/main/java/vn/gastroai/be/api/chat/ChatMessageDetail.java": "0ba2e2b8eaaebc71161d1b0df792c543adae0583998568595a6793bb466bdfb3",
+    "be/src/main/java/vn/gastroai/be/api/chat/ChatMessageRequest.java": "9d0bdb7850add587130abca8d1d5ba7f2d14466bfb45e8c3526df299b44a6b06",
+    "be/src/main/java/vn/gastroai/be/api/chat/ChatStreamRegistry.java": "5edbf6e160e54742088829077c1a4b9961680eb1530e2cc6c1fcd2f8d8ad489c",
+    "be/src/main/java/vn/gastroai/be/application/chat/ChatExportService.java": "d51fc99f76eb4ac8115ef9a310ee14dca843453575c293af0bbd53bede75b2c9",
+    "be/src/main/java/vn/gastroai/be/application/chat/ChatHistoryService.java": "e70fa16d2966a86629295e473e64b347962cf4bc38e96ba7708d8f060255020e",
+    "be/src/main/java/vn/gastroai/be/application/chat/GenerationCancellation.java": "47e00db9d1c0b49bd04c4380ad5b8d6c43dc467098e5b6c6bf8f98a355d0e295",
+    "be/src/main/java/vn/gastroai/be/application/rag/RagQueryService.java": "e606d99c1a2339e5181693272ccfbecfba1e0bb899725acf437d2c10536ea569",
+    "be/src/main/java/vn/gastroai/be/application/rag/StreamingDoneEvent.java": "5a6e0f97f2626cad4f2fc170747741546768c12a21f5af9d73b5bc3a501472f8",
+    "be/src/main/java/vn/gastroai/be/application/rag/StreamingRagQueryService.java": "5543156e11881a85e6f52f55dde94e5360a5b9f8b2d4f5eacd3c001bcefc3852",
+    "be/src/main/java/vn/gastroai/be/config/GeminiConfig.java": "83b2a95c4d3a56475b233ef963f334777fa5d1e5ee05f5507d2a6fee8362f133",
+    "be/src/main/java/vn/gastroai/be/domain/chat/ChatMessage.java": "41ec0a65dcc901a56a83a65f65779bfeddba6fc2e7931ac8de435735f0be4e8d",
+    "be/src/main/java/vn/gastroai/be/domain/chat/ChatSession.java": "667b07aab880eaf73474fe6915b69b84e5c42c4e0fa89e832fce833389946944",
+    "be/src/main/java/vn/gastroai/be/infrastructure/ai/CancellableGeminiRequestFactory.java": "ae9d5aee7091358867a55ff2b63362a443bd6ba5c7def6f74e341634df80bd05",
+    "be/src/main/java/vn/gastroai/be/infrastructure/ai/GeminiRetryTemplate.java": "3f7c891ab293a9ef95e36f2ac74b8c7ce57ea635d481c908c7f884d2dc416e14",
+    "be/src/main/java/vn/gastroai/be/infrastructure/ai/GeminiStreamingChatClient.java": "3ba07d54e6aff08531f51e1e120253f90b3b8ac71d6a699c778c835b1ede915b",
+    "be/src/main/java/vn/gastroai/be/infrastructure/persistence/postgres/ChatMessageRepository.java": "07a6a2e3ba67f6974b8b16723deff661a4bb265348b32f2c64b14edaaaa7eec7",
+    "be/src/main/java/vn/gastroai/be/infrastructure/persistence/postgres/ChatSessionRepository.java": "8ba4ce6c1890edc88c5d01555e2e2785707eccba68a5fc1715c9dd5f912611eb",
+    "be/src/main/resources/db/migration/postgres/V71__interruptible_chat.sql": "66f7af42cdced5bec349aecfca695c94bb573c98c09668b6923b7075d7c584d9",
+    "be/src/test/java/vn/gastroai/be/api/chat/ChatControllerStreamingTest.java": "1d1f7004812924b4a1f80b20b8aac4584c13cd8cc3d22c0bd738d2cc06503be4",
+    "be/src/test/java/vn/gastroai/be/api/chat/ChatStreamRegistryTest.java": "7d47c4e195b3cd6cbbe9cec74efdf62ee2eb0282864a87b732e21c684e4287f8",
+    "be/src/test/java/vn/gastroai/be/application/chat/ChatHistoryStreamingTest.java": "28e227e6bb15845001650f74b663c7cb6ba65de71c800f1d6ace96538b2ce2ae",
+    "be/src/test/java/vn/gastroai/be/application/rag/StreamingRagQueryServiceTest.java": "8e38acd018f5bdd22e65066fdd10a7fad8cb91b7135d2e074a95f99206184153",
+    "be/src/test/java/vn/gastroai/be/infrastructure/ai/CancellableGeminiRequestFactoryTest.java": "2d33ded34b549737bb93176f681ff2816f95540b160ef84bcec34a353f820122",
+    "fe/src/api/chat.ts": "755e4b572260ba3d67c4cbf5172b7a6e6701ae4dc532fae07a9b2f7e3be058f0",
+    "fe/src/components/chat/ChatContainer.tsx": "aaca76fc66cd9cd41da2d3a880552b5a8fa35573f4631e373586c9ffdb06abb0",
+    "fe/src/components/chat/HistoryMessagePanel.tsx": "001b4a248d154c2212d88b22245c0c54547374826080f151acb3200c3bab66c4",
+    "fe/src/components/chat/MessageBubble.tsx": "04912986aa746e8286c7c82aefe46435ed1ba3ff6af2cc6b94c2c0bfaca88a11",
+    "fe/src/components/chat/MessageList.tsx": "9071694901aae2882ac1a74660cdebf29113e5ea31bab02166f4b3fa975968be",
+    "fe/src/lib/chatRequestCoordinator.ts": "bfec15271541c0a1b7fbea2cada08f5d78d942bebf00a75cd39704b87808ca03",
+    "fe/tests/chatRequestCoordinator.test.mjs": "e1d725cdb0d0fbafc6892aad2b8fc321f3acc5263eb2e35a44892ab7eb3bebe1"
+  },
+  "unitPlusDbIntegration": {
+    "tests": 979,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "additionalCases": {
+    "PASS": 247,
+    "FAIL": 12
+  },
+  "caseTotal": 259,
+  "note": "The branch transfer did not change source contents. QA report artifacts added after transfer."
+}

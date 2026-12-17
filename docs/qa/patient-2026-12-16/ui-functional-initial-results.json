@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-16T18:22:45.856Z",
+  "results": [
+    {
+      "id": "UI login form validation and real login",
+      "result": "PASS"
+    },
+    {
+      "id": "UI profile decimal round trip",
+      "result": "FAIL",
+      "error": "before reload=67.5; after reload=67\n\n'67' !== '67.5'\n",
+      "actual": "67"
+    },
+    {
+      "id": "UI food required field create edit delete restore XSS",
+      "result": "PASS"
+    },
+    {
+      "id": "UI triage five step mild assessment persisted",
+      "result": "FAIL",
+      "error": "locator.waitFor: Timeout 8000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('Vui lòng chọn triệu chứng chính.', { exact: true }) to be visible\u001b[22m\n"
+    },
+    {
+      "id": "UI triage immediate warning shortcut",
+      "result": "PASS"
+    },
+    {
+      "id": "UI chat second question stops first and survives reload",
+      "result": "FAIL",
+      "error": "sessions.data.find is not a function"
+    },
+    {
+      "id": "UI GIF attachment accepted by picker should send",
+      "result": "FAIL",
+      "error": "UI accepted GIF but API status=400\n\n400 !== 200\n",
+      "actual": 400
+    },
+    {
+      "id": "UI revoked session prompts login",
+      "result": "PASS"
+    },
+    {
+      "id": "UI no uncaught JavaScript errors",
+      "result": "FAIL",
+      "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   'Object'\n+ ]\n- []\n",
+      "actual": [
+        "Object"
+      ]
+    }
+  ]
+}

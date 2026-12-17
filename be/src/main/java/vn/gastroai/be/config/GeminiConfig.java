@@ -16,6 +16,7 @@ public class GeminiConfig {
     public RestClient geminiRestClient(GeminiProperties properties) {
         return RestClient.builder()
                 .baseUrl(properties.baseUrl())
+                .requestFactory(new vn.gastroai.be.infrastructure.ai.CancellableGeminiRequestFactory())
                 .defaultHeader("x-goog-api-key", properties.apiKey())
                 .build();
     }

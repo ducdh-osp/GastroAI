@@ -1,0 +1,418 @@
+{
+  "date": "2026-12-16T18:21:44.135Z",
+  "results": [
+    {
+      "id": "desktop /",
+      "route": "/",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Xin chào, QA Patient 👋",
+        "Tiến độ theo dõi sức khỏe"
+      ],
+      "url": "http://localhost:5181/",
+      "responses": []
+    },
+    {
+      "id": "desktop /medical-profile",
+      "route": "/medical-profile",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Hồ sơ bệnh lý cá nhân"
+      ],
+      "url": "http://localhost:5181/medical-profile",
+      "responses": []
+    },
+    {
+      "id": "desktop /food-diary",
+      "route": "/food-diary",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Nhật ký ăn uống"
+      ],
+      "url": "http://localhost:5181/food-diary",
+      "responses": []
+    },
+    {
+      "id": "desktop /food-diary-history",
+      "route": "/food-diary-history",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Lịch sử ăn uống"
+      ],
+      "url": "http://localhost:5181/food-diary-history",
+      "responses": []
+    },
+    {
+      "id": "desktop /food-sensitivity",
+      "route": "/food-sensitivity",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Nhạy cảm thực phẩm"
+      ],
+      "url": "http://localhost:5181/food-sensitivity",
+      "responses": []
+    },
+    {
+      "id": "desktop /bristol",
+      "route": "/bristol",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Nhật ký Bristol"
+      ],
+      "url": "http://localhost:5181/bristol",
+      "responses": []
+    },
+    {
+      "id": "desktop /bristol-history",
+      "route": "/bristol-history",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Xu hướng Bristol"
+      ],
+      "url": "http://localhost:5181/bristol-history",
+      "responses": []
+    },
+    {
+      "id": "desktop /medications",
+      "route": "/medications",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Nhắc uống thuốc"
+      ],
+      "url": "http://localhost:5181/medications",
+      "responses": []
+    },
+    {
+      "id": "desktop /notifications",
+      "route": "/notifications",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Trung tâm thông báo"
+      ],
+      "url": "http://localhost:5181/notifications",
+      "responses": []
+    },
+    {
+      "id": "desktop /chat",
+      "route": "/chat",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Trợ lý GastroAI",
+        "Bạn cần tư vấn điều gì?"
+      ],
+      "url": "http://localhost:5181/chat",
+      "responses": []
+    },
+    {
+      "id": "desktop /symptom-assessment",
+      "route": "/symptom-assessment",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Đánh giá triệu chứng",
+        "Dấu hiệu cần trợ giúp khẩn cấp",
+        "Dấu hiệu nên được nhân viên y tế xem xét"
+      ],
+      "url": "http://localhost:5181/symptom-assessment",
+      "responses": []
+    },
+    {
+      "id": "desktop /articles",
+      "route": "/articles",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Thư viện bài viết",
+        "Trào ngược dạ dày thực quản: hiểu đúng về triệu chứng",
+        "Hội chứng ruột kích thích (IBS)",
+        "Viêm dạ dày và bệnh lý niêm mạc dạ dày",
+        "Loét dạ dày-tá tràng",
+        "Bệnh Celiac và xét nghiệm chẩn đoán",
+        "Tiêu chảy: bù dịch và nhận biết dấu hiệu nguy hiểm",
+        "Táo bón: thói quen đại tiện và khi cần thăm khám",
+        "Theo dõi ợ nóng trong 30 ngày",
+        "Sử dụng thang Bristol hằng ngày",
+        "Chia nhỏ bữa ăn",
+        "Nhận biết dấu hiệu mất nước",
+        "Thói quen sau bữa ăn"
+      ],
+      "url": "http://localhost:5181/articles",
+      "responses": []
+    },
+    {
+      "id": "desktop /faq",
+      "route": "/faq",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Câu hỏi thường gặp về Tiêu hóa"
+      ],
+      "url": "http://localhost:5181/faq",
+      "responses": []
+    },
+    {
+      "id": "desktop /change-password",
+      "route": "/change-password",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Đổi mật khẩu"
+      ],
+      "url": "http://localhost:5181/change-password",
+      "responses": []
+    },
+    {
+      "id": "desktop /adherence",
+      "route": "/adherence",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Xin chào, QA Patient 👋",
+        "Tiến độ theo dõi sức khỏe"
+      ],
+      "url": "http://localhost:5181/",
+      "responses": []
+    },
+    {
+      "id": "desktop /chat-history",
+      "route": "/chat-history",
+      "mode": "desktop",
+      "result": "PASS",
+      "headings": [
+        "Trợ lý GastroAI",
+        "Bạn cần tư vấn điều gì?"
+      ],
+      "url": "http://localhost:5181/chat",
+      "responses": []
+    },
+    {
+      "id": "mobile /",
+      "route": "/",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Xin chào, QA Patient 👋",
+        "Tiến độ theo dõi sức khỏe"
+      ],
+      "url": "http://localhost:5181/",
+      "responses": []
+    },
+    {
+      "id": "mobile /medical-profile",
+      "route": "/medical-profile",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Hồ sơ bệnh lý cá nhân"
+      ],
+      "url": "http://localhost:5181/medical-profile",
+      "responses": []
+    },
+    {
+      "id": "mobile /food-diary",
+      "route": "/food-diary",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Nhật ký ăn uống"
+      ],
+      "url": "http://localhost:5181/food-diary",
+      "responses": []
+    },
+    {
+      "id": "mobile /food-diary-history",
+      "route": "/food-diary-history",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Lịch sử ăn uống"
+      ],
+      "url": "http://localhost:5181/food-diary-history",
+      "responses": []
+    },
+    {
+      "id": "mobile /food-sensitivity",
+      "route": "/food-sensitivity",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Nhạy cảm thực phẩm"
+      ],
+      "url": "http://localhost:5181/food-sensitivity",
+      "responses": []
+    },
+    {
+      "id": "mobile /bristol",
+      "route": "/bristol",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Nhật ký Bristol"
+      ],
+      "url": "http://localhost:5181/bristol",
+      "responses": []
+    },
+    {
+      "id": "mobile /bristol-history",
+      "route": "/bristol-history",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Xu hướng Bristol"
+      ],
+      "url": "http://localhost:5181/bristol-history",
+      "responses": []
+    },
+    {
+      "id": "mobile /medications",
+      "route": "/medications",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Nhắc uống thuốc"
+      ],
+      "url": "http://localhost:5181/medications",
+      "responses": []
+    },
+    {
+      "id": "mobile /notifications",
+      "route": "/notifications",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Trung tâm thông báo"
+      ],
+      "url": "http://localhost:5181/notifications",
+      "responses": []
+    },
+    {
+      "id": "mobile /chat",
+      "route": "/chat",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Trợ lý GastroAI",
+        "Bạn cần tư vấn điều gì?"
+      ],
+      "url": "http://localhost:5181/chat",
+      "responses": []
+    },
+    {
+      "id": "mobile /symptom-assessment",
+      "route": "/symptom-assessment",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Đánh giá triệu chứng",
+        "Dấu hiệu cần trợ giúp khẩn cấp",
+        "Dấu hiệu nên được nhân viên y tế xem xét"
+      ],
+      "url": "http://localhost:5181/symptom-assessment",
+      "responses": []
+    },
+    {
+      "id": "mobile /articles",
+      "route": "/articles",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Thư viện bài viết",
+        "Trào ngược dạ dày thực quản: hiểu đúng về triệu chứng",
+        "Hội chứng ruột kích thích (IBS)",
+        "Viêm dạ dày và bệnh lý niêm mạc dạ dày",
+        "Loét dạ dày-tá tràng",
+        "Bệnh Celiac và xét nghiệm chẩn đoán",
+        "Tiêu chảy: bù dịch và nhận biết dấu hiệu nguy hiểm",
+        "Táo bón: thói quen đại tiện và khi cần thăm khám",
+        "Theo dõi ợ nóng trong 30 ngày",
+        "Sử dụng thang Bristol hằng ngày",
+        "Chia nhỏ bữa ăn",
+        "Nhận biết dấu hiệu mất nước",
+        "Thói quen sau bữa ăn"
+      ],
+      "url": "http://localhost:5181/articles",
+      "responses": []
+    },
+    {
+      "id": "mobile /faq",
+      "route": "/faq",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Câu hỏi thường gặp về Tiêu hóa"
+      ],
+      "url": "http://localhost:5181/faq",
+      "responses": []
+    },
+    {
+      "id": "mobile /change-password",
+      "route": "/change-password",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Đổi mật khẩu"
+      ],
+      "url": "http://localhost:5181/change-password",
+      "responses": []
+    },
+    {
+      "id": "mobile /adherence",
+      "route": "/adherence",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Xin chào, QA Patient 👋",
+        "Tiến độ theo dõi sức khỏe"
+      ],
+      "url": "http://localhost:5181/",
+      "responses": []
+    },
+    {
+      "id": "mobile /chat-history",
+      "route": "/chat-history",
+      "mode": "mobile",
+      "result": "PASS",
+      "headings": [
+        "Trợ lý GastroAI",
+        "Bạn cần tư vấn điều gì?"
+      ],
+      "url": "http://localhost:5181/chat",
+      "responses": []
+    },
+    {
+      "id": "AUTH protected UI without login",
+      "result": "PASS",
+      "actual": "http://localhost:5181/login"
+    },
+    {
+      "id": "AUTH public page /login",
+      "result": "PASS"
+    },
+    {
+      "id": "AUTH public page /register",
+      "result": "PASS"
+    },
+    {
+      "id": "AUTH public page /forgot-password",
+      "result": "PASS"
+    },
+    {
+      "id": "AUTH public page /reset-password",
+      "result": "PASS"
+    },
+    {
+      "id": "AUTH public page /verify-email",
+      "result": "PASS"
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "date": "2026-12-16T18:28:03.549Z",
+  "results": [
+    {
+      "id": "UI login form validation and real login",
+      "result": "PASS"
+    },
+    {
+      "id": "UI profile decimal round trip",
+      "result": "FAIL",
+      "error": "before reload=67.5; after reload=67\n\n'67' !== '67.5'\n",
+      "actual": "67"
+    },
+    {
+      "id": "UI food required field create edit delete restore XSS",
+      "result": "PASS"
+    },
+    {
+      "id": "UI Bristol validation and create",
+      "result": "PASS"
+    },
+    {
+      "id": "UI medication validation create confirm pause",
+      "result": "PASS"
+    },
+    {
+      "id": "UI triage five step mild assessment persisted",
+      "result": "PASS"
+    },
+    {
+      "id": "UI triage immediate warning shortcut",
+      "result": "PASS"
+    },
+    {
+      "id": "UI chat second question stops first and survives reload",
+      "result": "PASS",
+      "details": {
+        "sessionId": 46,
+        "statuses": [
+          "sent",
+          "stopped",
+          "sent",
+          "sent"
+        ]
+      }
+    },
+    {
+      "id": "UI GIF attachment accepted by picker should send",
+      "result": "FAIL",
+      "error": "UI accepted GIF but API status=400\n\n400 !== 200\n",
+      "actual": 400
+    },
+    {
+      "id": "UI revoked session prompts login",
+      "result": "PASS"
+    },
+    {
+      "id": "UI no uncaught JavaScript errors",
+      "result": "FAIL",
+      "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   {\n+     case: 'UI food required field create edit delete restore XSS',\n+     message: 'Object',\n+     stack: ''\n+   },\n+   {\n+     case: 'UI Bristol validation and create',\n+     message: 'Object',\n+     stack: ''\n+   }\n+ ]\n- []\n",
+      "actual": [
+        {
+          "case": "UI food required field create edit delete restore XSS",
+          "message": "Object",
+          "stack": ""
+        },
+        {
+          "case": "UI Bristol validation and create",
+          "message": "Object",
+          "stack": ""
+        }
+      ]
+    }
+  ]
+}

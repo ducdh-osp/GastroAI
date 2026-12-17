@@ -8,6 +8,11 @@ public record StreamingDoneEvent(
         boolean emergency,
         List<String> matchedGroups,
         Long sessionId,
-        Long assistantMessageId
+        Long assistantMessageId,
+        String status
 ) {
+    public StreamingDoneEvent(List<RagSource> sources, List<String> relatedQuestions, boolean emergency,
+            List<String> matchedGroups, Long sessionId, Long assistantMessageId) {
+        this(sources, relatedQuestions, emergency, matchedGroups, sessionId, assistantMessageId, "sent");
+    }
 }

@@ -1,5 +1,7 @@
 package vn.gastroai.be.application.rag;
 
+import vn.gastroai.be.application.chat.GenerationCancellation;
+
 import org.springframework.stereotype.Service;
 import vn.gastroai.be.application.config.AppRuntimeConfigService;
 import vn.gastroai.be.application.config.AppRuntimeConfigSnapshot;
@@ -77,16 +79,21 @@ public class StreamingRagQueryService {
             Consumer<String> onToken,
             Consumer<TriageResult> onTriageChecked
     ) {
+        GenerationCancellation.checkpoint();
         TriageResult triageResult = triageService.check(question);
 
         onTriageChecked.accept(triageResult);
 
+        GenerationCancellation.checkpoint();
         AppRuntimeConfigSnapshot config = appRuntimeConfigService.getConfig();
+        GenerationCancellation.checkpoint();
         float[] queryVector = embeddingClient.embed(question);
 
+        GenerationCancellation.checkpoint();
         List<SimilarChunk> context = RagQueryService.applySimilarityThreshold(
                 embeddingStore.findTopK(queryVector, config.ragTopK()), config.ragSimilarityThreshold());
 
+        GenerationCancellation.checkpoint();
         String attachmentContext = RagQueryService.buildAttachmentContext(attachedDocumentText)
                 + patientContextService.buildContext(patientId);
 
@@ -103,6 +110,7 @@ public class StreamingRagQueryService {
 
         StringBuilder answer = new StringBuilder();
 
+        GenerationCancellation.checkpoint();
         streamingChatClient.generateStream(
                 systemPrompt,
                 question,
@@ -113,11 +121,14 @@ public class StreamingRagQueryService {
                 }
         );
 
+        GenerationCancellation.checkpoint();
         List<String> relatedQuestions = generateRelatedQuestions(question, answer.toString());
         // Viet lai nguon THAM KHAO sau khi stream xong (khong lam cham thoi diem bat dau stream
         // cau tra loi chinh) - xem RagQueryService.buildSources().
+        GenerationCancellation.checkpoint();
         List<RagSource> sources = RagQueryService.buildSources(chatClient, context);
 
+        GenerationCancellation.checkpoint();
         return new StreamingResult(
                 answer.toString(),
                 sources,
@@ -140,6 +151,7 @@ public class StreamingRagQueryService {
                     .toList();
 
         } catch (RuntimeException exception) {
+            GenerationCancellation.checkpoint();
             return List.of();
         }
     }

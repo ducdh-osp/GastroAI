@@ -169,7 +169,7 @@ public class ChatHistoryController {
         String rating = ratingsByMessageId.get(msg.getId());
         List<ChatAttachmentResponse> attachments = attachmentsByMessageId.getOrDefault(msg.getId(), List.of());
         return new ChatMessageDetail(msg.getId(), msg.getSender(), msg.getContent(),
-                msg.getCreatedAt(), msg.isEmergency(), sources, related, matchedGroups, rating, attachments);
+                msg.getCreatedAt(), msg.isEmergency(), sources, related, matchedGroups, rating, msg.getGenerationStatus(), attachments);
     }
 
     /**

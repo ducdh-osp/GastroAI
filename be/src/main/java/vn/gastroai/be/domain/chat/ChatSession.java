@@ -36,6 +36,9 @@ public class ChatSession {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    @Column(name = "client_conversation_id", length = 64)
+    private String clientConversationId;
+
     @PreUpdate
     void touch() {
         updatedAt = Instant.now();

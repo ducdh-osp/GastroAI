@@ -3,7 +3,7 @@ import { apiClient, getAuthToken } from '../lib/axios'
 import { downloadFile } from '../lib/download'
 export type SenderType = 'patient' | 'assistant' | 'system'
 
-export type MessageStatus = 'sending' | 'sent' | 'failed' | 'replying'
+export type MessageStatus = 'sending' | 'sent' | 'failed' | 'replying' | 'stopped'
 
 export type RatingValue = 'HELPFUL' | 'UNHELPFUL'
 
@@ -35,6 +35,7 @@ export interface SourceRef {
 }
 
 export interface Message {
+  replyTo?: string
   id: string
   /** DB-side message id — dùng để gọi API rating. null nếu là tin nhắn tạm thời chưa lưu DB. */
   dbMessageId?: number | null
@@ -62,6 +63,9 @@ export interface SendMessageRequest {
    * trước (nếu đã có) thay vì sinh và lưu thêm một câu trả lời trùng.
    */
   clientRequestId?: string
+  clientConversationId?: string
+  sequence?: number
+  supersedesRequestId?: string
 }
 
 export interface ChatService {
@@ -84,6 +88,7 @@ export interface ChatSessionListResponse {
 }
 
 export interface ChatMessageDetail {
+  status: MessageStatus
   id: number
   sender: SenderType
   content: string
@@ -187,6 +192,7 @@ export const chatService: ChatService = { sendMessage }
 
 /** Khớp với StreamingDoneEvent của BE — gửi kèm sự kiện "done", báo kết thúc luồng. */
 export interface StreamingDone {
+  status: MessageStatus
   sources: SourceRef[]
   relatedQuestions: string[]
   emergency: boolean
@@ -197,7 +203,8 @@ export interface StreamingDone {
 
 export interface StreamMessageCallbacks {
   /** Request da duoc backend chap nhan va luong SSE da mo. */
-  onAccepted: () => void
+  onAccepted: (accepted: { sessionId: number; patientMessageId: number; assistantMessageId: number }) => void
+  onCancelled: () => void
   onToken: (text: string) => void
   onDone: (done: StreamingDone) => void
   onError: (message: string) => void
@@ -230,7 +237,7 @@ function parseSseEvent(rawEvent: string): { eventName: string; data: string; has
  */
 export async function streamMessage(
   request: SendMessageRequest,
-  { onAccepted, onToken, onDone, onError }: StreamMessageCallbacks,
+  { onAccepted, onToken, onDone, onError, onCancelled }: StreamMessageCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
   const baseURL = API_BASE_URL
@@ -248,6 +255,9 @@ export async function streamMessage(
     content: request.content,
     sessionId: request.sessionId ?? null,
     clientRequestId: request.clientRequestId ?? null,
+    clientConversationId: request.clientConversationId,
+    sequence: request.sequence,
+    supersedesRequestId: request.supersedesRequestId,
   })
 
   if (filesToSend.length === 0) {
@@ -278,7 +288,7 @@ export async function streamMessage(
       signal,
     })
   } catch (error) {
-    if ((error as { name?: string })?.name === 'AbortError') return
+    if (signal?.aborted || (error as { name?: string })?.name === 'AbortError') return
     onError('Không thể kết nối mạng. Vui lòng kiểm tra kết nối và thử lại.')
     return
   }
@@ -299,19 +309,15 @@ export async function streamMessage(
     return
   }
 
-  // Response 2xx + body SSE nghia la tin nhan da den backend. Khong doi den khi AI tra
-  // loi xong moi cap nhat trang thai cua bong bong nguoi dung, vi qua trinh do co the mat
-  // nhieu giay va khien UI hien sai "Dang gui" trong suot thoi gian cho.
-  onAccepted()
-
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
   let finished = false
 
   try {
-    while (true) {
+    while (!signal?.aborted) {
       const { done, value } = await reader.read()
+      if (signal?.aborted) return
       if (done) break
       buffer += decoder.decode(value, { stream: true })
 
@@ -327,7 +333,14 @@ export async function streamMessage(
         if (rawEvent) {
           const { eventName, data, hasData } = parseSseEvent(rawEvent)
 
-          if (eventName === 'done') {
+          if (signal?.aborted) return
+          if (eventName === 'accepted') {
+            onAccepted(JSON.parse(data))
+          } else if (eventName === 'cancelled') {
+            finished = true
+            onCancelled()
+            return
+          } else if (eventName === 'done') {
             finished = true
             try {
               onDone(JSON.parse(data) as StreamingDone)
@@ -353,6 +366,7 @@ export async function streamMessage(
 
     // TextDecoder co the con giu byte cuoi; xu ly ca su kien cuoi khong co dong trong ket
     // thuc de client van nhan duoc event "done" tu moi implementation/proxy SSE hop le.
+    if (signal?.aborted) return
     buffer += decoder.decode()
     buffer = buffer.replace(/\r\n/g, '\n').trimEnd()
     if (buffer) {
@@ -371,12 +385,15 @@ export async function streamMessage(
       }
     }
   } catch (error) {
-    if ((error as { name?: string })?.name === 'AbortError') return
+    if (signal?.aborted || (error as { name?: string })?.name === 'AbortError') return
     onError('Mất kết nối trong lúc nhận câu trả lời. Vui lòng thử lại.')
     return
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
   }
 
-  if (!finished) {
+  if (!finished && !signal?.aborted) {
     onError('Mất kết nối trước khi nhận được câu trả lời đầy đủ. Vui lòng thử lại.')
   }
 }
@@ -416,4 +433,14 @@ export async function rateMessage(messageId: number, rating: RatingValue): Promi
 /** Tải PDF toàn bộ 1 phiên chat (UC0027). */
 export async function downloadChatSessionPdf(sessionId: number): Promise<void> {
   await downloadFile(`/chat/sessions/${sessionId}/pdf`, `phien-chat-${sessionId}.pdf`)
+}
+
+/** Idempotent bootstrap, shared by questions submitted before the first response. */
+export async function createChatSession(clientConversationId: string, content: string): Promise<number> {
+  const { data } = await apiClient.post<{ sessionId: number }>('/chat/sessions', { clientConversationId, content })
+  return data.sessionId
+}
+
+export async function cancelChatRequest(clientRequestId: string): Promise<void> {
+  await apiClient.post('/chat/messages/cancel', { clientRequestId })
 }

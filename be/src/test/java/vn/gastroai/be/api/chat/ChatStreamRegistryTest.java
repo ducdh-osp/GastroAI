@@ -101,4 +101,83 @@ class ChatStreamRegistryTest {
         assertNull(registry.startOrJoin(KEY, NOW.plus(ChatStreamRegistry.KEEP_FOR).plus(Duration.ofMinutes(1))));
         assertFalse(registry.size() > 1);
     }
+    @Test
+    void newestSequenceWinsEvenWhenRequestsArriveOutOfOrder() {
+        Instant now = Instant.now();
+        var a = new ChatStreamRegistry.Key(1L, "A");
+        var b = new ChatStreamRegistry.Key(1L, "B");
+        var c = new ChatStreamRegistry.Key(1L, "C");
+        assertNull(registry.startOrJoin(a, now, "conversation", 1L));
+        registry.markRunning(a);
+        assertNull(registry.startOrJoin(c, now, "conversation", 3L));
+        assertTrue(registry.get(a).cancellation.isCancelled());
+        assertNotNull(registry.startOrJoin(b, now, "conversation", 2L));
+        assertTrue(registry.get(b).cancellation.isCancelled());
+        assertFalse(registry.get(c).cancellation.isCancelled());
+        RecordingEmitter retry = new RecordingEmitter();
+        registry.join(registry.startOrJoin(a, now, "conversation", 1L), retry);
+        assertTrue(retry.events.get(0).contains("event:cancelled"));
+    }
+
+    @Test
+    void cancelBeforeUploadArrivesIsRememberedAndIsPatientScoped() {
+        var key = new ChatStreamRegistry.Key(1L, "upload");
+        registry.cancel(key);
+        assertTrue(registry.startOrJoin(key, Instant.now()).cancellation.isCancelled());
+        assertNull(registry.startOrJoin(new ChatStreamRegistry.Key(2L, "upload"), Instant.now()));
+    }
+
+    @Test
+    void retryAfterFailureCanReuseSameSequenceButNotSupersedeANewerQuestion() {
+        Instant now = Instant.now();
+        assertNull(registry.startOrJoin(KEY, now, "conversation", 1L));
+        registry.fail(KEY);
+        assertNull(registry.startOrJoin(KEY, now, "conversation", 1L));
+        assertFalse(registry.get(KEY).cancellation.isCancelled());
+    }
+
+    @Test
+    void activeWorkSurvivesRegistryExpiryAndCompletedWorkCannotBeCancelled() {
+        registry.startOrJoin(KEY, NOW);
+        registry.markRunning(KEY);
+        assertNotNull(registry.startOrJoin(KEY, NOW.plus(ChatStreamRegistry.KEEP_FOR).plusSeconds(1)));
+        registry.complete(KEY, "answer", DONE);
+        registry.cancel(KEY);
+        RecordingEmitter retry = new RecordingEmitter();
+        // Use current time in this test's completed entry to avoid intentional TTL expiry.
+        var recent = new ChatStreamRegistry.Key(1L, "recent");
+        registry.startOrJoin(recent, Instant.now());
+        registry.complete(recent, "answer", DONE);
+        registry.cancel(recent);
+        registry.join(registry.get(recent), retry);
+        assertTrue(retry.events.get(1).contains("event:done"));
+    }
+
+    @Test
+    void completionAndCancellationHaveOneTerminalOutcome() {
+        var completed = new ChatStreamRegistry.Key(1L, "completing");
+        registry.startOrJoin(completed, Instant.now());
+        assertEquals("sent", registry.finishStatus(completed, false));
+        registry.cancel(completed);
+        assertFalse(registry.get(completed).cancellation.isCancelled());
+        var cancelled = new ChatStreamRegistry.Key(1L, "cancelling");
+        registry.startOrJoin(cancelled, Instant.now());
+        registry.cancel(cancelled);
+        assertEquals("stopped", registry.finishStatus(cancelled, true));
+    }
+
+    @Test
+    void continuingSameSessionCancelsItsOldWorkerAfterNavigatingBack() {
+        Instant now = Instant.now();
+        var a = new ChatStreamRegistry.Key(1L, "first-visit");
+        var b = new ChatStreamRegistry.Key(1L, "second-visit");
+        var other = new ChatStreamRegistry.Key(1L, "other-session");
+        registry.startOrJoin(a, now, "first-page", 1L, 7L);
+        registry.startOrJoin(other, now, "other-page", 1L, 8L);
+        registry.startOrJoin(b, now, "reopened-page", 1L, 7L);
+        assertTrue(registry.get(a).cancellation.isCancelled());
+        assertFalse(registry.get(b).cancellation.isCancelled());
+        assertFalse(registry.get(other).cancellation.isCancelled());
+    }
+
 }
