@@ -15,7 +15,10 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 EXPOSE 8080
-# -Djdk.tls.client.protocols=TLSv1.2: khắc phục lỗi "SSL error: Broken pipe" / handshake bị ngắt
-# giữa chừng khi kết nối Postgres qua Supavisor (pooler của Supabase, chạy sau hạ tầng AWS) — JVM
-# mặc định ưu tiên TLS 1.3 nhưng một số proxy TLS-termination của AWS xử lý chưa đúng, ép về 1.2.
-ENTRYPOINT ["java", "-Djdk.tls.client.protocols=TLSv1.2", "-jar", "app.jar"]
+# -Djava.net.preferIPv4Stack=true: ép JVM chỉ dùng IPv4 — nghi ngờ chính của lỗi "SSL error:
+# Remote host terminated the handshake"/"EOF: SSL peer shut down incorrectly" khi nối Supabase
+# pooler từ Render: container có thể phân giải host pooler ra IPv6 (mạng IPv6 egress của Render
+# không ổn định), khiến TCP "tưởng" kết nối được nhưng gói tin TLS bị rớt giữa chừng.
+# -Djdk.tls.client.protocols=TLSv1.2: thử trước đó, không phải nguyên nhân (đã xác nhận qua log),
+# vẫn giữ lại vì vô hại.
+ENTRYPOINT ["java", "-Djava.net.preferIPv4Stack=true", "-Djdk.tls.client.protocols=TLSv1.2", "-jar", "app.jar"]
