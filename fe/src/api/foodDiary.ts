@@ -38,8 +38,10 @@ export interface DailyCountPoint {
 export interface FoodDiaryFilters {
   /** Calendar day in Vietnam time, formatted as YYYY-MM-DD. */
   date?: string
-  /** Normalized food keyword returned by the sensitivity analysis. */
+  /** Dish name or free-text search. */
   keyword?: string
+  /** Match a whole dish for evidence links from the sensitivity analysis. */
+  exactFood?: boolean
   /** Analysis window used together with keyword. */
   days?: number
 }

@@ -53,7 +53,7 @@ export function FoodSensitivityTab({ days, onDaysChange, onViewEvidence }: FoodS
   }, [days])
 
   const columns: ColumnsType<FoodCorrelationItem> = [
-    { title: 'Từ khoá món ăn', dataIndex: 'foodKeyword', key: 'foodKeyword' },
+    { title: 'Món ăn', dataIndex: 'foodKeyword', key: 'foodKeyword' },
     { title: 'Số lần ăn', dataIndex: 'timesEaten', key: 'timesEaten', width: 100 },
     { title: 'Kèm triệu chứng', dataIndex: 'timesWithSymptom', key: 'timesWithSymptom', width: 140 },
     {
@@ -142,7 +142,7 @@ export function FoodSensitivityTab({ days, onDaysChange, onViewEvidence }: FoodS
               {profile.topCorrelations.length === 0 ? (
                 <Card className={CONTENT_CARD_CLASS}>
                   <Text>
-                    Chưa có món ăn nào lặp lại đủ nhiều để đưa ra gợi ý. Hãy mô tả món ăn nhất quán giữa các lần ghi.
+                    Chưa có món ăn nào xuất hiện trong ít nhất 3 bữa. Hãy nhập riêng từng món và dùng tên nhất quán giữa các lần ghi.
                   </Text>
                 </Card>
               ) : (
@@ -187,6 +187,9 @@ export function FoodSensitivityTab({ days, onDaysChange, onViewEvidence }: FoodS
                   </Card>
 
                   <Card className={CONTENT_CARD_CLASS}>
+                    <Text type="secondary" className="mb-4 block">
+                      Mỗi món được tính một lần trong mỗi bữa, kể cả khi nhập trùng. Tỷ lệ = số bữa có món đó kèm triệu chứng / số bữa có món đó.
+                    </Text>
                     <Table<FoodCorrelationItem>
                       columns={columns}
                       dataSource={profile.topCorrelations}

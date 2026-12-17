@@ -61,7 +61,7 @@ class FoodDiaryControllerTest {
         @WithMockUser(username = "1", roles = "PATIENT")
         void listPassesDateAndSensitivityKeywordFilters() throws Exception {
                 LocalDate date = LocalDate.of(2026, 11, 20);
-                when(foodDiaryService.list(1L, 0, 20, date, "sua", 90))
+                when(foodDiaryService.list(1L, 0, 20, date, "sua", 90, false))
                                 .thenReturn(new FoodDiaryListResponse(List.of(), 0, 20, 0, 0));
 
                 mockMvc.perform(get("/api/v1/patient/food-diary")
@@ -71,7 +71,19 @@ class FoodDiaryControllerTest {
                                 .with(csrf()))
                                 .andExpect(status().isOk());
 
-                verify(foodDiaryService).list(1L, 0, 20, date, "sua", 90);
+                verify(foodDiaryService).list(1L, 0, 20, date, "sua", 90, false);
+        }
+
+        @Test
+        @WithMockUser(username = "1", roles = "PATIENT")
+        void listPassesWholeDishEvidenceFilter() throws Exception {
+                when(foodDiaryService.list(1L, 0, 20, null, "Sữa chua", 30, true))
+                                .thenReturn(new FoodDiaryListResponse(List.of(), 0, 20, 0, 0));
+                mockMvc.perform(get("/api/v1/patient/food-diary")
+                                .param("keyword", "Sữa chua").param("days", "30")
+                                .param("exactFood", "true").with(csrf()))
+                                .andExpect(status().isOk());
+                verify(foodDiaryService).list(1L, 0, 20, null, "Sữa chua", 30, true);
         }
 
         @Test

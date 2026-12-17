@@ -23,7 +23,7 @@ export default function FoodSensitivityPage() {
           days={days}
           onDaysChange={(nextDays) => setSearchParams({ sensitivityDays: String(nextDays) }, { replace: true })}
           onViewEvidence={(keyword, keywordDays) => {
-            const params = new URLSearchParams({ keyword, keywordDays: String(keywordDays) })
+            const params = new URLSearchParams({ keyword, keywordDays: String(keywordDays), exactFood: 'true' })
             navigate(`/food-diary?${params}`)
           }}
         />

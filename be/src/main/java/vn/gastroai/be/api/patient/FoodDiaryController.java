@@ -42,6 +42,7 @@ public class FoodDiaryController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "90") int days,
+            @RequestParam(defaultValue = "false") boolean exactFood,
             Principal principal, Authentication authentication) {
         Long patientId = AuthenticatedRequest.patientId(principal, authentication);
         // Cung gioi han nhu MeController.history() - chan client tu gui size cuc lon lam
@@ -49,13 +50,13 @@ public class FoodDiaryController {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("page >= 0 va size trong khoang 1..100");
         }
-        if (keyword != null && keyword.length() > 100) {
-            throw new IllegalArgumentException("keyword toi da 100 ky tu");
+        if (keyword != null && keyword.length() > 500) {
+            throw new IllegalArgumentException("keyword toi da 500 ky tu");
         }
         if (days < 1 || days > 365) {
             throw new IllegalArgumentException("days trong khoang 1..365");
         }
-        return foodDiaryService.list(patientId, page, size, date, keyword, days);
+        return foodDiaryService.list(patientId, page, size, date, keyword, days, exactFood);
     }
 
     @GetMapping("/trend")
