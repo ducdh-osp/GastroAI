@@ -97,6 +97,12 @@ public class PostgresConfig {
         return Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/migration/postgres")
+                // Kết nối tới Supabase pooler từ Render đôi lúc đứt giữa chừng lúc bắt tay SSL
+                // ("Broken pipe"/"Remote host terminated the handshake") - lỗi mạng chập chờn,
+                // không phải do cấu hình sai (đã xác nhận cùng URL/driver từng kết nối thành
+                // công). Flyway tự thử lại tối đa 5 lần, cách nhau ít nhất 5s, trước khi báo lỗi.
+                .connectRetries(5)
+                .connectRetriesInterval(5)
                 .load();
     }
 }
