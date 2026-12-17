@@ -1,0 +1,145 @@
+{
+  "date": "2026-12-16T18:27:26.821Z",
+  "results": [
+    {
+      "id": "BOUNDARY /faqs?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "result": "FAIL",
+      "error": "expected 400; actual HTTP 500",
+      "actual": {
+        "status": 500,
+        "data": {
+          "message": "Đã có lỗi hệ thống. Vui lòng thử lại sau.",
+          "requestId": "d91b4db5"
+        }
+      }
+    },
+    {
+      "id": "BOUNDARY /articles?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "result": "FAIL",
+      "error": "expected 400; actual HTTP 500",
+      "actual": {
+        "status": 500,
+        "data": {
+          "message": "Đã có lỗi hệ thống. Vui lòng thử lại sau.",
+          "requestId": "623e6e9e"
+        }
+      }
+    },
+    {
+      "id": "BOUNDARY /articles?size=101",
+      "result": "PASS"
+    },
+    {
+      "id": "BOUNDARY /patient/notifications?page=-1",
+      "result": "PASS"
+    },
+    {
+      "id": "BOUNDARY /patient/notifications?size=0",
+      "result": "PASS"
+    },
+    {
+      "id": "BOUNDARY /patient/adherence?days=0",
+      "result": "PASS"
+    },
+    {
+      "id": "TRIAGE history capped at 100 and belongs to caller",
+      "result": "PASS"
+    },
+    {
+      "id": "PROFILE decimal value must not silently change",
+      "result": "FAIL",
+      "error": "Expected values to be strictly equal:\n\n67 !== 67.5\n",
+      "actual": 67
+    },
+    {
+      "id": "BRISTOL fractional type must be rejected",
+      "result": "FAIL",
+      "error": "expected 400; actual HTTP 200",
+      "actual": {
+        "status": 200,
+        "data": {
+          "id": 159,
+          "loggedAt": "2026-12-16T18:26:24.776Z",
+          "bristolType": 3,
+          "notes": null
+        }
+      }
+    },
+    {
+      "id": "PROFILE concurrent update one success one conflict",
+      "result": "PASS"
+    },
+    {
+      "id": "MED concurrent confirmation exactly one record",
+      "result": "PASS"
+    },
+    {
+      "id": "MED future course cannot confirm",
+      "result": "PASS"
+    },
+    {
+      "id": "MED inactive cannot confirm",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD valid PNG",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD MIME spoof rejected",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD more than 5 files rejected",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD larger than 10MB rejected",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD accepted files rolled back if a later file is invalid",
+      "result": "FAIL",
+      "error": "orphan file: before=7, after=8\n\n8 !== 7\n",
+      "actual": 8
+    },
+    {
+      "id": "UPLOAD owner download",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD foreign download blocked",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD foreign session blocked",
+      "result": "PASS"
+    },
+    {
+      "id": "UPLOAD valid PDF extraction and answer",
+      "result": "PASS"
+    },
+    {
+      "id": "CHAT cancel another patient cannot cancel owner",
+      "result": "PASS"
+    },
+    {
+      "id": "CHAT out of order lower sequence is cancelled",
+      "result": "PASS"
+    },
+    {
+      "id": "CHAT delete session removes saved attachments from disk",
+      "result": "FAIL",
+      "error": "stored files unchanged: before=9, after=9",
+      "actual": false
+    },
+    {
+      "id": "CORS untrusted origin denied",
+      "result": "PASS"
+    },
+    {
+      "id": "CORS configured frontend allowed",
+      "result": "PASS"
+    }
+  ]
+}

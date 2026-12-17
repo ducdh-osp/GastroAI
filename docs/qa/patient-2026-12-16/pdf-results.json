@@ -1,0 +1,9 @@
+{
+  "dateLocal": "2026-12-17",
+  "method": "Export through real API; extract text and render every page with PyMuPDF; visually inspect rendered images",
+  "results": [
+    { "id": "PDF health two pages Vietnamese text data and no clipping", "result": "PASS", "pages": 2, "evidence": "evidence/health-report.pdf" },
+    { "id": "PDF chat content sources and Vietnamese text", "result": "PASS", "pages": 1, "evidence": "evidence/chat-report.pdf" },
+    { "id": "PDF health section heading stays with first content row", "result": "FAIL", "error": "Nhật ký Bristol heading at bottom of page 1; entire table begins on page 2", "defect": "PAT-09", "evidence": "evidence/health-report-1.png" }
+  ]
+}

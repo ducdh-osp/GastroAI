@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-16T18:24:34.548Z",
+  "results": [
+    {
+      "id": "WS authenticated own channel connection",
+      "result": "PASS"
+    },
+    {
+      "id": "WS rejects missing token",
+      "result": "PASS"
+    },
+    {
+      "id": "WS rejects tampered token",
+      "result": "PASS"
+    },
+    {
+      "id": "WS rejects foreign subscription",
+      "result": "PASS"
+    },
+    {
+      "id": "WS rejects admin subscription",
+      "result": "PASS"
+    },
+    {
+      "id": "WS prevents client publishing messages",
+      "result": "PASS"
+    },
+    {
+      "id": "WS receives real medication notification",
+      "result": "PASS",
+      "details": {
+        "medicationId": 16,
+        "received": 1
+      }
+    },
+    {
+      "id": "WS logout invalidates existing connection",
+      "result": "FAIL",
+      "error": "{\"closed\":false,\"messagesAfterLogout\":1}\n\n1 !== 0\n",
+      "actual": 1
+    },
+    {
+      "id": "WS revoked token cannot reconnect",
+      "result": "PASS"
+    },
+    {
+      "id": "TRIAGE foreign check-in denied",
+      "result": "PASS"
+    },
+    {
+      "id": "TRIAGE check-in invalid response",
+      "result": "PASS"
+    },
+    {
+      "id": "TRIAGE patient safe closes alert and repeated check-in idempotent",
+      "result": "PASS"
+    },
+    {
+      "id": "AUTH repeated incorrect password locks account",
+      "result": "PASS",
+      "details": {
+        "statuses": [
+          401,
+          401,
+          401,
+          401,
+          423,
+          423
+        ]
+      }
+    }
+  ]
+}

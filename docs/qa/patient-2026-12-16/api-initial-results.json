@@ -1,0 +1,1427 @@
+{
+  "run": "mxqg9r4n",
+  "base": "http://localhost:8091/api/v1",
+  "date": "2026-12-16T18:14:44.520Z",
+  "results": [
+    {
+      "id": "AUTH unauth /patient/medical-profile",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/medical-profile",
+      "status": 401,
+      "ms": 139
+    },
+    {
+      "id": "AUTH unauth /patient/food-diary",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary",
+      "status": 401,
+      "ms": 5
+    },
+    {
+      "id": "AUTH unauth /patient/bristol-logs",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs",
+      "status": 401,
+      "ms": 5
+    },
+    {
+      "id": "AUTH unauth /patient/medications",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/medications",
+      "status": 401,
+      "ms": 6
+    },
+    {
+      "id": "AUTH unauth /patient/notifications",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/notifications",
+      "status": 401,
+      "ms": 5
+    },
+    {
+      "id": "AUTH unauth /chat/sessions",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/chat/sessions",
+      "status": 401,
+      "ms": 4
+    },
+    {
+      "id": "AUTH validation empty",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/register",
+      "status": 400,
+      "ms": 132
+    },
+    {
+      "id": "AUTH validation bad email",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/register",
+      "status": 400,
+      "ms": 6
+    },
+    {
+      "id": "AUTH validation weak password",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/register",
+      "status": 400,
+      "ms": 25
+    },
+    {
+      "id": "AUTH validation blank name",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/register",
+      "status": 400,
+      "ms": 8
+    },
+    {
+      "id": "AUTH validation UTF8 password",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/register",
+      "status": 400,
+      "ms": 5
+    },
+    {
+      "id": "AUTH register a",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/register",
+      "status": 201,
+      "ms": 158
+    },
+    {
+      "id": "AUTH unverified login a",
+      "result": "FAIL",
+      "method": "POST",
+      "url": "/auth/login",
+      "expected": 403,
+      "status": 409,
+      "request": {
+        "email": "qa.mxqg9r4n.a@example.test",
+        "password": "[REDACTED]"
+      },
+      "actual": {
+        "message": "Email chua duoc xac thuc",
+        "requestId": "71a42017"
+      },
+      "error": "expected 403; got 409"
+    },
+    {
+      "id": "AUTH verify a",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/verify-email",
+      "status": 200,
+      "ms": 13
+    },
+    {
+      "id": "AUTH token single use a",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/verify-email",
+      "status": 400,
+      "ms": 5
+    },
+    {
+      "id": "AUTH login a",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/login",
+      "status": 200,
+      "ms": 168
+    },
+    {
+      "id": "AUTH register b",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/register",
+      "status": 201,
+      "ms": 77
+    },
+    {
+      "id": "AUTH unverified login b",
+      "result": "FAIL",
+      "method": "POST",
+      "url": "/auth/login",
+      "expected": 403,
+      "status": 409,
+      "request": {
+        "email": "qa.mxqg9r4n.b@example.test",
+        "password": "[REDACTED]"
+      },
+      "actual": {
+        "message": "Email chua duoc xac thuc",
+        "requestId": "09864856"
+      },
+      "error": "expected 403; got 409"
+    },
+    {
+      "id": "AUTH verify b",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/verify-email",
+      "status": 200,
+      "ms": 8
+    },
+    {
+      "id": "AUTH token single use b",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/verify-email",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "AUTH login b",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/login",
+      "status": 200,
+      "ms": 73
+    },
+    {
+      "id": "AUTH duplicate email",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/register",
+      "status": 409,
+      "ms": 8
+    },
+    {
+      "id": "AUTH wrong password",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/login",
+      "status": 401,
+      "ms": 90
+    },
+    {
+      "id": "AUTH tampered JWT",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/medical-profile",
+      "status": 401,
+      "ms": 5
+    },
+    {
+      "id": "AUTH Patient cannot access /cms/users",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/cms/users",
+      "status": 403,
+      "ms": 13
+    },
+    {
+      "id": "AUTH Patient cannot access /cms/dashboard/summary",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/cms/dashboard/summary",
+      "status": 403,
+      "ms": 5
+    },
+    {
+      "id": "AUTH Patient cannot access /documents",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/documents",
+      "status": 403,
+      "ms": 8
+    },
+    {
+      "id": "PROFILE empty",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/medical-profile",
+      "status": 200,
+      "ms": 20
+    },
+    {
+      "id": "PROFILE save",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 200,
+      "ms": 52
+    },
+    {
+      "id": "PROFILE isolated B",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/medical-profile",
+      "status": 200,
+      "ms": 8
+    },
+    {
+      "id": "PROFILE boundary heightCm 29",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 400,
+      "ms": 7
+    },
+    {
+      "id": "PROFILE boundary heightCm 301",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 400,
+      "ms": 11
+    },
+    {
+      "id": "PROFILE boundary weightKg 0",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "PROFILE boundary weightKg 501",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 400,
+      "ms": 8
+    },
+    {
+      "id": "PROFILE boundary dateOfBirth 2099-01-01",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 400,
+      "ms": 8
+    },
+    {
+      "id": "PROFILE boundary gender INVALID",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 400,
+      "ms": 11
+    },
+    {
+      "id": "PROFILE boundary emergencyContactPhone abc",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 400,
+      "ms": 9
+    },
+    {
+      "id": "PROFILE boundary medicalHistory aaaaaaaaaaaa",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 400,
+      "ms": 7
+    },
+    {
+      "id": "PROFILE incomplete emergency contact",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 400,
+      "ms": 11
+    },
+    {
+      "id": "PROFILE update version",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 200,
+      "ms": 30
+    },
+    {
+      "id": "PROFILE stale version",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medical-profile",
+      "status": 409,
+      "ms": 17
+    },
+    {
+      "id": "food-diary create",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/food-diary",
+      "status": 200,
+      "ms": 40
+    },
+    {
+      "id": "food-diary read own",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary",
+      "status": 200,
+      "ms": 21
+    },
+    {
+      "id": "food-diary isolated list",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary",
+      "status": 200,
+      "ms": 12
+    },
+    {
+      "id": "food-diary foreign update",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/food-diary/451",
+      "status": 404,
+      "ms": 10
+    },
+    {
+      "id": "food-diary foreign delete",
+      "result": "PASS",
+      "method": "DELETE",
+      "url": "/patient/food-diary/451",
+      "status": 404,
+      "ms": 13
+    },
+    {
+      "id": "food-diary update",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/food-diary/451",
+      "status": 200,
+      "ms": 13
+    },
+    {
+      "id": "food-diary pagination ?page=-1",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary?page=-1",
+      "status": 400,
+      "ms": 9
+    },
+    {
+      "id": "food-diary pagination ?size=0",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary?size=0",
+      "status": 400,
+      "ms": 9
+    },
+    {
+      "id": "food-diary pagination ?size=101",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary?size=101",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "food-diary pagination /trend?days=0",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary/trend?days=0",
+      "status": 400,
+      "ms": 11
+    },
+    {
+      "id": "food-diary pagination /trend?days=366",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary/trend?days=366",
+      "status": 400,
+      "ms": 6
+    },
+    {
+      "id": "food-diary pagination ?date=bad",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary?date=bad",
+      "status": 400,
+      "ms": 20
+    },
+    {
+      "id": "food-diary VN date",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary?date=2026-12-17",
+      "status": 200,
+      "ms": 9
+    },
+    {
+      "id": "food-diary delete",
+      "result": "PASS",
+      "method": "DELETE",
+      "url": "/patient/food-diary/451",
+      "status": 204,
+      "ms": 7
+    },
+    {
+      "id": "food-diary deleted hidden",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary",
+      "status": 200,
+      "ms": 8
+    },
+    {
+      "id": "food-diary trash visible",
+      "result": "FAIL",
+      "method": "GET",
+      "url": "/patient/food-diary/trash",
+      "expected": 200,
+      "status": 200,
+      "actual": {
+        "items": [
+          {
+            "entry": {
+              "id": 451,
+              "eatenAt": "2026-12-16T18:13:39.094Z",
+              "description": "QA phở gà <img src=x onerror=alert(1)>",
+              "mealType": "BREAKFAST",
+              "symptomsAfterMeal": "đầy bụng",
+              "symptomOnsetMinutes": 30,
+              "notes": "updated QA"
+            },
+            "deletedAt": "2026-12-16T18:14:39.306645Z",
+            "purgeAt": "2027-01-15T18:14:39.306645Z"
+          }
+        ],
+        "page": 0,
+        "size": 20,
+        "totalElements": 1,
+        "totalPages": 1
+      },
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(d.items.some(x=>x.id===id))\n"
+    },
+    {
+      "id": "food-diary foreign restore",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/food-diary/451/restore",
+      "status": 404,
+      "ms": 8
+    },
+    {
+      "id": "food-diary restore",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/food-diary/451/restore",
+      "status": 200,
+      "ms": 12
+    },
+    {
+      "id": "food-diary restored visible",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary",
+      "status": 200,
+      "ms": 8
+    },
+    {
+      "id": "food-diary reject future",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/food-diary",
+      "status": 400,
+      "ms": 5
+    },
+    {
+      "id": "food-diary oversize notes",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/food-diary",
+      "status": 400,
+      "ms": 5
+    },
+    {
+      "id": "bristol-logs create",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/bristol-logs",
+      "status": 200,
+      "ms": 26
+    },
+    {
+      "id": "bristol-logs read own",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs",
+      "status": 200,
+      "ms": 18
+    },
+    {
+      "id": "bristol-logs isolated list",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs",
+      "status": 200,
+      "ms": 8
+    },
+    {
+      "id": "bristol-logs foreign update",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/bristol-logs/151",
+      "status": 404,
+      "ms": 11
+    },
+    {
+      "id": "bristol-logs foreign delete",
+      "result": "PASS",
+      "method": "DELETE",
+      "url": "/patient/bristol-logs/151",
+      "status": 404,
+      "ms": 9
+    },
+    {
+      "id": "bristol-logs update",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/bristol-logs/151",
+      "status": 200,
+      "ms": 12
+    },
+    {
+      "id": "bristol-logs pagination ?page=-1",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs?page=-1",
+      "status": 400,
+      "ms": 8
+    },
+    {
+      "id": "bristol-logs pagination ?size=0",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs?size=0",
+      "status": 400,
+      "ms": 6
+    },
+    {
+      "id": "bristol-logs pagination ?size=101",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs?size=101",
+      "status": 400,
+      "ms": 9
+    },
+    {
+      "id": "bristol-logs pagination /trend?days=0",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs/trend?days=0",
+      "status": 400,
+      "ms": 11
+    },
+    {
+      "id": "bristol-logs pagination /trend?days=366",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs/trend?days=366",
+      "status": 400,
+      "ms": 12
+    },
+    {
+      "id": "bristol-logs pagination ?date=bad",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs?date=bad",
+      "status": 400,
+      "ms": 15
+    },
+    {
+      "id": "bristol-logs VN date",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs?date=2026-12-17",
+      "status": 200,
+      "ms": 16
+    },
+    {
+      "id": "bristol-logs delete",
+      "result": "PASS",
+      "method": "DELETE",
+      "url": "/patient/bristol-logs/151",
+      "status": 204,
+      "ms": 27
+    },
+    {
+      "id": "bristol-logs deleted hidden",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs",
+      "status": 200,
+      "ms": 11
+    },
+    {
+      "id": "bristol-logs trash visible",
+      "result": "FAIL",
+      "method": "GET",
+      "url": "/patient/bristol-logs/trash",
+      "expected": 200,
+      "status": 200,
+      "actual": {
+        "items": [
+          {
+            "entry": {
+              "id": 151,
+              "loggedAt": "2026-12-16T18:13:39.094Z",
+              "bristolType": 4,
+              "notes": "updated QA"
+            },
+            "deletedAt": "2026-12-16T18:14:39.580220Z",
+            "purgeAt": "2027-01-15T18:14:39.580220Z"
+          }
+        ],
+        "page": 0,
+        "size": 20,
+        "totalElements": 1,
+        "totalPages": 1
+      },
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(d.items.some(x=>x.id===id))\n"
+    },
+    {
+      "id": "bristol-logs foreign restore",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/bristol-logs/151/restore",
+      "status": 404,
+      "ms": 11
+    },
+    {
+      "id": "bristol-logs restore",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/bristol-logs/151/restore",
+      "status": 200,
+      "ms": 13
+    },
+    {
+      "id": "bristol-logs restored visible",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs",
+      "status": 200,
+      "ms": 10
+    },
+    {
+      "id": "bristol-logs reject future",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/bristol-logs",
+      "status": 400,
+      "ms": 8
+    },
+    {
+      "id": "bristol-logs oversize notes",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/bristol-logs",
+      "status": 400,
+      "ms": 9
+    },
+    {
+      "id": "FOOD validate description",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/food-diary",
+      "status": 400,
+      "ms": 8
+    },
+    {
+      "id": "FOOD validate description",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/food-diary",
+      "status": 400,
+      "ms": 11
+    },
+    {
+      "id": "FOOD validate mealType",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/food-diary",
+      "status": 400,
+      "ms": 9
+    },
+    {
+      "id": "FOOD validate symptomOnsetMinutes",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/food-diary",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "BRISTOL boundary 0",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/bristol-logs",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "BRISTOL boundary 8",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/bristol-logs",
+      "status": 400,
+      "ms": 9
+    },
+    {
+      "id": "BRISTOL boundary null",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/bristol-logs",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "BRISTOL valid edge 1",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/bristol-logs",
+      "status": 200,
+      "ms": 11
+    },
+    {
+      "id": "BRISTOL valid edge 7",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/bristol-logs",
+      "status": 200,
+      "ms": 11
+    },
+    {
+      "id": "FOOD SQL LIKE literal",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary?keyword=%25%27%20OR%201%3D1--",
+      "status": 200,
+      "ms": 23
+    },
+    {
+      "id": "ANALYTICS /patient/adherence",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/adherence",
+      "status": 200,
+      "ms": 22
+    },
+    {
+      "id": "ANALYTICS /patient/food-diary/trend?days=30",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary/trend?days=30",
+      "status": 200,
+      "ms": 17
+    },
+    {
+      "id": "ANALYTICS /patient/bristol-logs/trend?days=30",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/bristol-logs/trend?days=30",
+      "status": 200,
+      "ms": 14
+    },
+    {
+      "id": "ANALYTICS /patient/food-diary/sensitivity-profile?days=90",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/food-diary/sensitivity-profile?days=90",
+      "status": 200,
+      "ms": 13
+    },
+    {
+      "id": "MED create",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications",
+      "status": 200,
+      "ms": 54
+    },
+    {
+      "id": "MED foreign update",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medications/11",
+      "status": 404,
+      "ms": 24
+    },
+    {
+      "id": "MED foreign confirm",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications/11/confirmations",
+      "status": 404,
+      "ms": 15
+    },
+    {
+      "id": "MED empty times",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications",
+      "status": 400,
+      "ms": 11
+    },
+    {
+      "id": "MED duplicate times",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications",
+      "status": 400,
+      "ms": 11
+    },
+    {
+      "id": "MED end before start",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications",
+      "status": 400,
+      "ms": 11
+    },
+    {
+      "id": "MED blank medicine",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "MED invalid time",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "MED too many times",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "MED due notification",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications/check-due",
+      "status": 200,
+      "ms": 54
+    },
+    {
+      "id": "MED confirm",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications/11/confirmations",
+      "status": 200,
+      "ms": 29
+    },
+    {
+      "id": "MED duplicate confirm",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications/11/confirmations",
+      "status": 409,
+      "ms": 20
+    },
+    {
+      "id": "MED wrong scheduled time",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/medications/11/confirmations",
+      "status": 400,
+      "ms": 20
+    },
+    {
+      "id": "MED update",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medications/11",
+      "status": 200,
+      "ms": 46
+    },
+    {
+      "id": "MED stale update",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/medications/11",
+      "status": 409,
+      "ms": 19
+    },
+    {
+      "id": "MED stale delete",
+      "result": "PASS",
+      "method": "DELETE",
+      "url": "/patient/medications/11?version=0",
+      "status": 409,
+      "ms": 20
+    },
+    {
+      "id": "MED confirmations list",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/medications/confirmations",
+      "status": 200,
+      "ms": 23
+    },
+    {
+      "id": "NOTIFICATION read settings",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/notifications/settings",
+      "status": 200,
+      "ms": 12
+    },
+    {
+      "id": "NOTIFICATION update settings",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/notifications/settings",
+      "status": 200,
+      "ms": 33
+    },
+    {
+      "id": "NOTIFICATION invalid settings",
+      "result": "PASS",
+      "method": "PUT",
+      "url": "/patient/notifications/settings",
+      "status": 400,
+      "ms": 8
+    },
+    {
+      "id": "NOTIFICATION list",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/notifications",
+      "status": 200,
+      "ms": 40
+    },
+    {
+      "id": "NOTIFICATION foreign read",
+      "result": "FAIL",
+      "method": "POST",
+      "url": "/patient/notifications/52/read",
+      "expected": 404,
+      "status": 401,
+      "actual": {
+        "message": "Không có quyền với thông báo này",
+        "requestId": "0f11311b"
+      },
+      "error": "expected 404; got 401"
+    },
+    {
+      "id": "NOTIFICATION read",
+      "result": "FAIL",
+      "method": "POST",
+      "url": "/patient/notifications/52/read",
+      "expected": 200,
+      "status": 204,
+      "actual": "",
+      "error": "expected 200; got 204"
+    },
+    {
+      "id": "NOTIFICATION unread",
+      "result": "FAIL",
+      "method": "POST",
+      "url": "/patient/notifications/52/unread",
+      "expected": 200,
+      "status": 204,
+      "actual": "",
+      "error": "expected 200; got 204"
+    },
+    {
+      "id": "NOTIFICATION read all",
+      "result": "FAIL",
+      "method": "POST",
+      "url": "/patient/notifications/read-all",
+      "expected": 200,
+      "status": 204,
+      "actual": "",
+      "error": "expected 200; got 204"
+    },
+    {
+      "id": "NOTIFICATION unread count",
+      "result": "FAIL",
+      "method": "GET",
+      "url": "/patient/notifications/unread-count",
+      "expected": 200,
+      "status": 200,
+      "actual": {
+        "unreadCount": 0
+      },
+      "error": "Expected values to be strictly equal:\n\nundefined !== 0\n"
+    },
+    {
+      "id": "TRIAGE mild",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/triage/assessments",
+      "status": 200,
+      "ms": 39
+    },
+    {
+      "id": "TRIAGE warning",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/triage/assessments",
+      "status": 200,
+      "ms": 46
+    },
+    {
+      "id": "TRIAGE invalid enum",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/triage/assessments",
+      "status": 400,
+      "ms": 11
+    },
+    {
+      "id": "TRIAGE missing fields",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/patient/triage/assessments",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "TRIAGE history",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/triage/assessments",
+      "status": 200,
+      "ms": 14
+    },
+    {
+      "id": "KNOWLEDGE /faqs",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/faqs",
+      "status": 200,
+      "ms": 28
+    },
+    {
+      "id": "KNOWLEDGE /faqs/categories",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/faqs/categories",
+      "status": 200,
+      "ms": 12
+    },
+    {
+      "id": "KNOWLEDGE /articles",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/articles",
+      "status": 200,
+      "ms": 23
+    },
+    {
+      "id": "KNOWLEDGE /articles/categories",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/articles/categories",
+      "status": 200,
+      "ms": 28
+    },
+    {
+      "id": "KNOWLEDGE /catalogs/ALLERGY",
+      "result": "FAIL",
+      "method": "GET",
+      "url": "/catalogs/ALLERGY",
+      "expected": 200,
+      "status": 400,
+      "actual": {
+        "message": "type phai la SYMPTOM, CONDITION hoac MEDICATION",
+        "requestId": "8067fbf8"
+      },
+      "error": "expected 200; got 400"
+    },
+    {
+      "id": "KNOWLEDGE missing article",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/articles/qa-nonexistent-slug",
+      "status": 404,
+      "ms": 12
+    },
+    {
+      "id": "KNOWLEDGE bad page",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/articles?page=-1",
+      "status": 400,
+      "ms": 8
+    },
+    {
+      "id": "KNOWLEDGE oversized search",
+      "result": "FAIL",
+      "method": "GET",
+      "url": "/articles?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected": 400,
+      "status": 500,
+      "actual": {
+        "message": "Đã có lỗi hệ thống. Vui lòng thử lại sau.",
+        "requestId": "02b11e02"
+      },
+      "error": "expected 400; got 500"
+    },
+    {
+      "id": "PDF valid",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/health-report/pdf?from=2026-12-17&to=2026-12-17",
+      "status": 200,
+      "ms": 212
+    },
+    {
+      "id": "PDF inverted range",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/health-report/pdf?from=2026-12-17&to=2026-12-01",
+      "status": 400,
+      "ms": 10
+    },
+    {
+      "id": "CHAT create session",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/sessions",
+      "status": 200,
+      "ms": 16
+    },
+    {
+      "id": "CHAT bootstrap idempotent",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/sessions",
+      "status": 200,
+      "ms": 7
+    },
+    {
+      "id": "CHAT foreign session history",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/chat/sessions/31",
+      "status": 404,
+      "ms": 9
+    },
+    {
+      "id": "CHAT foreign delete",
+      "result": "PASS",
+      "method": "DELETE",
+      "url": "/chat/sessions/31",
+      "status": 404,
+      "ms": 8
+    },
+    {
+      "id": "CHAT foreign stream",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/messages/stream",
+      "status": 404,
+      "ms": 12
+    },
+    {
+      "id": "CHAT blank",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/messages/stream",
+      "status": 400,
+      "ms": 6
+    },
+    {
+      "id": "CHAT oversize",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/messages/stream",
+      "status": 400,
+      "ms": 9
+    },
+    {
+      "id": "CHAT stream complete",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/messages/stream",
+      "status": 200,
+      "ms": 691
+    },
+    {
+      "id": "CHAT history persisted",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/chat/sessions/31",
+      "status": 200,
+      "ms": 49
+    },
+    {
+      "id": "CHAT replay same request",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/messages/stream",
+      "status": 200,
+      "ms": 7
+    },
+    {
+      "id": "CHAT no duplicates after replay",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/chat/sessions/31",
+      "status": 200,
+      "ms": 9
+    },
+    {
+      "id": "CHAT foreign rating",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/messages/62/rating",
+      "status": 404,
+      "ms": 17
+    },
+    {
+      "id": "CHAT rating",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/messages/62/rating",
+      "status": 200,
+      "ms": 11
+    },
+    {
+      "id": "CHAT PDF",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/chat/sessions/31/pdf",
+      "status": 200,
+      "ms": 32
+    },
+    {
+      "id": "CHAT cancel old",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/messages/cancel",
+      "status": 200,
+      "ms": 11
+    },
+    {
+      "id": "CHAT next question",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/messages/stream",
+      "status": 200,
+      "ms": 499
+    },
+    {
+      "id": "CHAT cancelled saved",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/chat/sessions/31",
+      "status": 200,
+      "ms": 10
+    },
+    {
+      "id": "CHAT AI failure SSE",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/chat/messages/stream",
+      "status": 200,
+      "ms": 93
+    },
+    {
+      "id": "AUTH logout",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/logout",
+      "status": 204,
+      "ms": 6
+    },
+    {
+      "id": "AUTH revoked token",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/medical-profile",
+      "status": 401,
+      "ms": 4
+    },
+    {
+      "id": "AUTH change password",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/change-password",
+      "status": 204,
+      "ms": 191
+    },
+    {
+      "id": "AUTH old JWT after password change",
+      "result": "PASS",
+      "method": "GET",
+      "url": "/patient/medical-profile",
+      "status": 401,
+      "ms": 3
+    },
+    {
+      "id": "AUTH login new password",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/login",
+      "status": 200,
+      "ms": 74
+    },
+    {
+      "id": "AUTH password history",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/change-password",
+      "status": 400,
+      "ms": 177
+    },
+    {
+      "id": "AUTH forgot existing",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/forgot-password",
+      "status": 200,
+      "ms": 25
+    },
+    {
+      "id": "AUTH forgot nonexistent",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/forgot-password",
+      "status": 200,
+      "ms": 66
+    },
+    {
+      "id": "AUTH reset",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/reset-password",
+      "status": 204,
+      "ms": 131
+    },
+    {
+      "id": "AUTH reset single use",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/reset-password",
+      "status": 400,
+      "ms": 6
+    },
+    {
+      "id": "AUTH login reset password",
+      "result": "PASS",
+      "method": "POST",
+      "url": "/auth/login",
+      "status": 200,
+      "ms": 63
+    }
+  ]
+}
