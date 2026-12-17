@@ -39,7 +39,7 @@ import {
 import { listCmsAccounts } from '../../api/cmsRbac'
 import { AuditAnomalyRulesTab } from '../../components/cms/AuditAnomalyRulesTab'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
-import { AuditDetail } from '../../components/cms/AuditDetail'
+import { AuditDetail, type AuditCodeLabels } from '../../components/cms/AuditDetail'
 import { formatIp, isServerTask } from '../../lib/auditDetail'
 import { IpLocationText } from '../../components/cms/IpLocation'
 import { formatDateTime } from '../../lib/format'
@@ -151,6 +151,8 @@ const TARGET_LABEL: Record<AuditTargetType, string> = {
   ARTICLE_TOPIC: 'Chủ đề bài viết',
   CATALOG: 'Danh mục chuẩn hoá',
 }
+
+const CODE_LABELS: AuditCodeLabels = { actions: ACTION_LABEL, targets: TARGET_LABEL }
 
 const ACTOR_LABEL: Record<string, string> = {
   ADMIN: 'Admin',
@@ -312,7 +314,7 @@ export default function CmsAuditLogsPage() {
       title: 'Chi tiết',
       dataIndex: 'detail',
       key: 'detail',
-      render: (detail: string | null) => <AuditDetail detail={detail} compact />,
+      render: (detail: string | null) => <AuditDetail detail={detail} compact labels={CODE_LABELS} />,
     },
     {
       title: 'IP',
@@ -479,7 +481,7 @@ export default function CmsAuditLogsPage() {
           </Descriptions.Item>
           <Descriptions.Item label="Đối tượng">{targetText(selected)}</Descriptions.Item>
           <Descriptions.Item label="Chi tiết">
-            <AuditDetail detail={selected.detail} />
+            <AuditDetail detail={selected.detail} labels={CODE_LABELS} />
           </Descriptions.Item>
           <Descriptions.Item label="Địa chỉ IP">
             {isServerTask(selected) ? (

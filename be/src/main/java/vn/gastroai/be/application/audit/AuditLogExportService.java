@@ -113,7 +113,8 @@ public class AuditLogExportService {
                 && (log.ipAddress() == null || "unknown".equals(log.ipAddress()));
     }
 
-    static String actionLabel(AuditAction action) {
+    /** Nhãn tiếng Việt của hành động: dùng cho file xuất và cho chi tiết nhật ký 'Xuất ...'. */
+    public static String actionLabel(AuditAction action) {
         return switch (action) {
             case DOCUMENT_UPLOAD -> "Tải lên tài liệu";
             case DOCUMENT_REPLACE -> "Tải bản thay thế";

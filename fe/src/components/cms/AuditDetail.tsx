@@ -8,6 +8,23 @@ const { Text } = Typography
 // Trong 1 câu: kết quả "postgresOk=true" (vd trong ngoặc của cảnh báo khôi phục), email, tên file.
 const INLINE_TOKEN = /(\b(?:postgresOk|mysqlOk)=(?:true|false)\b|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w.-]+\.(?:sql|pdf|docx|csv|xlsx)\b)/g
 const DB_NAME: Record<string, string> = { postgresOk: 'PostgreSQL', mysqlOk: 'MySQL' }
+// Mã enum kiểu DOCUMENT_UPLOAD (có dấu gạch dưới) - log "Xuất nhật ký" cũ ghi mã thay vì nhãn.
+const ENUM_CODE = /đối tượng ([A-Z][A-Z_]+)\b|\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/g
+
+/** Nhãn tiếng Việt cho mã hành động / loại đối tượng xuất hiện trong chuỗi chi tiết. */
+export interface AuditCodeLabels {
+  actions: Record<string, string>
+  targets: Record<string, string>
+}
+
+function replaceCodes(text: string, labels?: AuditCodeLabels): string {
+  if (!labels) return text
+  return text.replace(ENUM_CODE, (match, target?: string, action?: string) => {
+    if (target) return labels.targets[target] ? `đối tượng «${labels.targets[target]}»` : match
+    if (action) return labels.actions[action] ? `«${labels.actions[action]}»` : match
+    return match
+  })
+}
 
 function resultTag(ok: boolean, prefix = ''): ReactNode {
   return ok
@@ -15,7 +32,8 @@ function resultTag(ok: boolean, prefix = ''): ReactNode {
     : <Tag color="error" className="!m-0">{prefix}Thất bại</Tag>
 }
 
-function renderTokens(text: string): ReactNode {
+function renderTokens(rawText: string, labels?: AuditCodeLabels): ReactNode {
+  const text = replaceCodes(rawText, labels)
   // split với nhóm bắt: phần tử lẻ là token cần làm nổi bật.
   return text.split(INLINE_TOKEN).map((piece, index) => {
     if (index % 2 === 0) return <Fragment key={index}>{piece}</Fragment>
@@ -25,7 +43,7 @@ function renderTokens(text: string): ReactNode {
   })
 }
 
-function renderValue(label: string | null, value: string): ReactNode {
+function renderValue(label: string | null, value: string, labels?: AuditCodeLabels): ReactNode {
   if ((label === 'PostgreSQL' || label === 'MySQL') && (value === 'true' || value === 'false')) {
     return resultTag(value === 'true')
   }
@@ -35,20 +53,24 @@ function renderValue(label: string | null, value: string): ReactNode {
     // Không nhãn ("không phản hồi sau 3 phút → Cần can thiệp") = diễn biến: giữ nguyên chữ, chỉ thêm mũi tên.
     return (
       <span className="inline-flex flex-wrap items-center gap-1">
-        {label ? <Text delete type="secondary">{renderTokens(arrow[0])}</Text> : <span>{renderTokens(arrow[0])}</span>}
+        {label ? <Text delete type="secondary">{renderTokens(arrow[0], labels)}</Text> : <span>{renderTokens(arrow[0], labels)}</span>}
         <ArrowRightOutlined className="text-[10px] text-slate-400" />
-        {label ? <Text strong>{renderTokens(arrow[1])}</Text> : <span>{renderTokens(arrow[1])}</span>}
+        {label ? <Text strong>{renderTokens(arrow[1], labels)}</Text> : <span>{renderTokens(arrow[1], labels)}</span>}
       </span>
     )
   }
-  return renderTokens(value)
+  return renderTokens(value, labels)
 }
 
 /**
  * Cột "Chi tiết" của nhật ký hoạt động, tách từng ý bằng parseAuditDetail.
  * compact = ô trong bảng (1-2 dòng, rê chuột xem nguyên văn); không compact = ngăn kéo chi tiết.
  */
-export function AuditDetail({ detail, compact = false }: { detail: string | null; compact?: boolean }) {
+export function AuditDetail({ detail, compact = false, labels }: {
+  detail: string | null
+  compact?: boolean
+  labels?: AuditCodeLabels
+}) {
   if (!detail) return <Text type="secondary">—</Text>
   const parts = parseAuditDetail(detail)
 
@@ -59,7 +81,7 @@ export function AuditDetail({ detail, compact = false }: { detail: string | null
           {parts.map((part, index) => (
             <span key={index} className="mr-3 inline">
               {part.label && <Text type="secondary" className="text-xs">{part.label}: </Text>}
-              {renderValue(part.label, part.value)}
+              {renderValue(part.label, part.value, labels)}
             </span>
           ))}
         </div>
@@ -72,11 +94,11 @@ export function AuditDetail({ detail, compact = false }: { detail: string | null
       {parts.map((part, index) => part.label ? (
         <Fragment key={index}>
           <dt className="text-xs leading-6 text-slate-500 dark:text-white/60">{part.label}</dt>
-          <dd className="m-0 break-words leading-6">{renderValue(part.label, part.value)}</dd>
+          <dd className="m-0 break-words leading-6">{renderValue(part.label, part.value, labels)}</dd>
         </Fragment>
       ) : (
         // Ý không có nhãn (câu mô tả) chiếm cả hàng.
-        <dd key={index} className="col-span-2 m-0 break-words leading-6">{renderValue(null, part.value)}</dd>
+        <dd key={index} className="col-span-2 m-0 break-words leading-6">{renderValue(null, part.value, labels)}</dd>
       ))}
     </dl>
   )

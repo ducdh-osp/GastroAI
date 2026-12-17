@@ -106,17 +106,20 @@ public class AuditLogAdminController {
         return ruleService.update(code, request);
     }
 
+    private static final DateTimeFormatter FILTER_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     private String describeFilter(java.time.LocalDate from, java.time.LocalDate to, AuditAction action,
                                   String targetType, Long actorId, String q) {
         List<String> parts = new ArrayList<>();
         if (from != null) {
-            parts.add("từ " + from);
+            parts.add("từ " + from.format(FILTER_DATE));
         }
         if (to != null) {
-            parts.add("đến " + to);
+            parts.add("đến " + to.format(FILTER_DATE));
         }
         if (action != null) {
-            parts.add("hành động " + action.name());
+            // Nhãn tiếng Việt thay vì mã enum (DOCUMENT_UPLOAD) để người đọc nhật ký hiểu ngay.
+            parts.add("hành động «" + AuditLogExportService.actionLabel(action) + "»");
         }
         if (targetType != null && !targetType.isBlank()) {
             parts.add("đối tượng " + targetType.trim());

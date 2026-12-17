@@ -169,7 +169,7 @@ class AuditLogAdminControllerTest {
 
                 verify(auditLogService).findForExport(null, null, AuditAction.PATIENT_DATA_VIEW, null, null, null);
                 verify(auditLogService).record(eq(AuditAction.AUDIT_LOG_EXPORT), eq("SYSTEM"), isNull(),
-                                eq("Xuất EXCEL 0 dòng | hành động PATIENT_DATA_VIEW"));
+                                eq("Xuất EXCEL 0 dòng | hành động «Xem dữ liệu bệnh nhân»"));
         }
 
         @Test
@@ -189,7 +189,7 @@ class AuditLogAdminControllerTest {
                 verify(exportService).toCsv(any());
                 verify(exportService, never()).toExcel(any());
                 verify(auditLogService).record(eq(AuditAction.AUDIT_LOG_EXPORT), eq("SYSTEM"), isNull(),
-                                eq("Xuất CSV 0 dòng | từ 2026-10-01, đến 2026-10-30"));
+                                eq("Xuất CSV 0 dòng | từ 01/10/2026, đến 30/10/2026"));
         }
 
         @Test
