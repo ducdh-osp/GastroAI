@@ -41,9 +41,9 @@ import { AuditAnomalyRulesTab } from '../../components/cms/AuditAnomalyRulesTab'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
 import { CMS_ROLE_LABEL } from '../../components/cms/cmsNav'
 import { AuditDetail, type AuditCodeLabels } from '../../components/cms/AuditDetail'
-import { formatIp, isServerTask } from '../../lib/auditDetail'
+import { isServerTask } from '../../lib/auditDetail'
 import { IpLocationText } from '../../components/cms/IpLocation'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, formatIp } from '../../lib/format'
 
 const { Title, Text } = Typography
 const { RangePicker } = DatePicker

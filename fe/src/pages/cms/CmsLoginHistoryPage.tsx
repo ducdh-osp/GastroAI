@@ -5,6 +5,7 @@ import { getCmsLoginHistory } from '../../api/cmsAuth'
 import type { LoginHistoryItem } from '../../api/auth'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
 import { IpLocationText } from '../../components/cms/IpLocation'
+import { formatIp } from '../../lib/format'
 import { KeyOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 const { Title, Text } = Typography
@@ -67,7 +68,9 @@ const columns: ColumnsType<LoginHistoryItem> = [
     width: 160,
     render: (_, record) => (
       <>
-        <Text code>{record.ipAddress ?? '—'}</Text>
+        <Tooltip title={record.ipAddress} placement="topLeft">
+          <Text code>{record.ipAddress ? formatIp(record.ipAddress) : '—'}</Text>
+        </Tooltip>
         <IpLocationText location={record.ipLocation} />
       </>
     ),

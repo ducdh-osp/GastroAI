@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import vn.gastroai.be.application.document.DocumentContentSearchService;
+import vn.gastroai.be.application.document.DocumentInfoChange;
 import vn.gastroai.be.application.document.DocumentReviewService;
 import vn.gastroai.be.application.document.DocumentStatusService;
 import vn.gastroai.be.application.document.DocumentUploadService;
@@ -151,10 +152,26 @@ public class DocumentUploadController {
     public ResponseEntity<Void> updateInfo(
             @PathVariable Long documentId,
             @RequestBody UpdateDocumentInfoRequest request) {
-        documentStatusService.updateInfo(documentId, request.title(), request.sourceUrl());
-        auditLogService.record(AuditAction.DOCUMENT_UPDATE_INFO, "DOCUMENT", documentId,
-                "Tên: " + request.title() + " | URL: " + request.sourceUrl());
+        DocumentInfoChange change = documentStatusService.updateInfo(documentId, request.getTitle(),
+                request.getSourceUrl(), request.sourceUrlProvided());
+        auditLogService.record(AuditAction.DOCUMENT_UPDATE_INFO, "DOCUMENT", documentId, describeInfoChange(change));
         return ResponseEntity.noContent().build();
+    }
+
+    /** Nhật ký ghi giá trị cũ → mới đã chuẩn hoá, chỉ những trường thực sự đổi; URL rỗng ghi "(trống)". */
+    static String describeInfoChange(DocumentInfoChange change) {
+        List<String> parts = new java.util.ArrayList<>();
+        if (!java.util.Objects.equals(change.oldTitle(), change.newTitle())) {
+            parts.add("Tên: «" + change.oldTitle() + "» → «" + change.newTitle() + "»");
+        }
+        if (!java.util.Objects.equals(change.oldSourceUrl(), change.newSourceUrl())) {
+            parts.add("URL: " + urlText(change.oldSourceUrl()) + " → " + urlText(change.newSourceUrl()));
+        }
+        return parts.isEmpty() ? "Không thay đổi" : String.join("; ", parts);
+    }
+
+    private static String urlText(String url) {
+        return url == null ? "(trống)" : url;
     }
 
    @DeleteMapping("/{documentId}")

@@ -21,8 +21,8 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
               AND (:targetType IS NULL OR a.targetType = :targetType)
               AND (:actorId IS NULL OR (a.actorType = :actorType AND a.actorId = :actorId))
               AND (:keyword IS NULL
-                   OR LOWER(a.actorEmail) LIKE :keyword
-                   OR LOWER(a.detail) LIKE :keyword
+                   OR LOWER(a.actorEmail) LIKE :keyword ESCAPE '!'
+                   OR LOWER(a.detail) LIKE :keyword ESCAPE '!'
                    OR a.targetId = :rawKeyword)
             """)
     Page<AuditLog> search(@Param("fromTime") Instant fromTime,

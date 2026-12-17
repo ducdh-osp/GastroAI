@@ -177,6 +177,8 @@ public class AuditLogExportService {
         return switch (value) {
             case "ADMIN" -> "Admin";
             case "CONTENT_EDITOR" -> "Biên tập";
+            case "CONTENT_AUTHOR" -> "Cộng tác viên nội dung";
+            case "OPERATIONS" -> "Giám sát vận hành";
             case "SYSTEM" -> "Hệ thống";
             default -> value;
         };

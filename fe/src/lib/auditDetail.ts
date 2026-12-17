@@ -137,8 +137,3 @@ export function parseAuditDetail(detail: string): AuditDetailPart[] {
 export function isServerTask(log: { actorType: string; ipAddress: string | null }): boolean {
   return log.actorType === 'SYSTEM' && (!log.ipAddress || log.ipAddress === 'unknown')
 }
-
-/** "0:0:0:0:0:0:0:1" (Java ghi IPv6 loopback dạng đầy đủ) -> "::1" cho gọn. */
-export function formatIp(ip: string): string {
-  return ip === '0:0:0:0:0:0:0:1' ? '::1' : ip
-}
