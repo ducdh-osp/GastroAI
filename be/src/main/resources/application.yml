@@ -57,11 +57,11 @@ app:
       # Mặc định localhost:5432/gastroai cho dev local — máy nào cài Postgres ở cổng khác (vd
       # 5433) thì set POSTGRES_PORT; deploy lên host ngoài (vd Supabase) thì set thêm
       # POSTGRES_HOST/POSTGRES_DB, không sửa file này.
-      # sslmode/sslnegotiation mặc định giữ nguyên hành vi cũ (không SSL) cho local; deploy lên
-      # Supabase cần set POSTGRES_SSLMODE=require và POSTGRES_SSL_NEGOTIATION=direct — pooler của
-      # Supabase (Supavisor) ngắt kết nối giữa chừng nếu dùng kiểu bắt tay SSL "postgres" mặc định
-      # của pgJDBC (lỗi "SSL error: Remote host terminated the handshake").
-      url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:gastroai}?sslmode=${POSTGRES_SSLMODE:disable}&sslnegotiation=${POSTGRES_SSL_NEGOTIATION:postgres}
+      # sslmode mặc định giữ nguyên hành vi cũ (không SSL) cho local; deploy lên Supabase cần set
+      # POSTGRES_SSLMODE=require. sslnegotiation GIỮ "postgres" (kiểu cổ điển) — "direct" (tính
+      # năng mới của Postgres 17) khiến Supavisor (pooler của Supabase) đóng kết nối giữa chừng
+      # ("SSL error: Broken pipe"), chưa được hỗ trợ.
+      url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:gastroai}?sslmode=${POSTGRES_SSLMODE:disable}
       username: ${POSTGRES_USERNAME:gastroai}
       password: ${POSTGRES_PASSWORD:gastroai}
       driver-class-name: org.postgresql.Driver

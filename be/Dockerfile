@@ -15,4 +15,7 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# -Djdk.tls.client.protocols=TLSv1.2: khắc phục lỗi "SSL error: Broken pipe" / handshake bị ngắt
+# giữa chừng khi kết nối Postgres qua Supavisor (pooler của Supabase, chạy sau hạ tầng AWS) — JVM
+# mặc định ưu tiên TLS 1.3 nhưng một số proxy TLS-termination của AWS xử lý chưa đúng, ép về 1.2.
+ENTRYPOINT ["java", "-Djdk.tls.client.protocols=TLSv1.2", "-jar", "app.jar"]
