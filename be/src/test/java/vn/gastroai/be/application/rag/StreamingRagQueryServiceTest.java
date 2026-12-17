@@ -102,6 +102,49 @@ class StreamingRagQueryServiceTest {
         verify(streamingChatClient).generateStream(anyString(), eq("Day la vet gi tren da?"), eq(images), any());
     }
 
+    @Test
+    void cancellationAfterMainStreamSkipsRelatedQuestionsAndSourceRewriting() {
+        GeminiEmbeddingClient embedding = mock(GeminiEmbeddingClient.class);
+        EmbeddingStore store = mock(EmbeddingStore.class);
+        GeminiStreamingChatClient stream = mock(GeminiStreamingChatClient.class);
+        GeminiChatClient chat = mock(GeminiChatClient.class);
+        TriageService triage = mock(TriageService.class);
+        when(triage.check(anyString())).thenReturn(TriageResult.safe());
+        when(embedding.embed(anyString())).thenReturn(new float[]{1});
+        when(store.findTopK(any(), eq(5))).thenReturn(List.of());
+        var cancellation = new vn.gastroai.be.application.chat.GenerationCancellation();
+        doAnswer(call -> { cancellation.cancel(); return null; })
+                .when(stream).generateStream(anyString(), anyString(), any(), any());
+        var service = serviceWithTopK(embedding, store, stream, chat, triage, 5);
+        try (cancellation) {
+            cancellation.bind();
+            org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.CancellationException.class,
+                    () -> service.streamAnswer("question", token -> {}, checked -> {}));
+        }
+        org.mockito.Mockito.verifyNoInteractions(chat);
+    }
+
+    @Test
+    void eachNewQuestionRetrievesItsOwnDocuments() {
+        GeminiEmbeddingClient embedding = mock(GeminiEmbeddingClient.class);
+        EmbeddingStore store = mock(EmbeddingStore.class);
+        GeminiStreamingChatClient stream = mock(GeminiStreamingChatClient.class);
+        GeminiChatClient chat = mock(GeminiChatClient.class);
+        TriageService triage = mock(TriageService.class);
+        when(triage.check(anyString())).thenReturn(TriageResult.safe());
+        float[] a = {1};
+        float[] b = {2};
+        when(embedding.embed("A")).thenReturn(a);
+        when(embedding.embed("B")).thenReturn(b);
+        when(store.findTopK(any(), eq(5))).thenReturn(List.of());
+        var service = serviceWithTopK(embedding, store, stream, chat, triage, 5);
+        service.streamAnswer("A", token -> {}, checked -> {});
+        service.streamAnswer("B", token -> {}, checked -> {});
+        verify(store).findTopK(a, 5);
+        verify(store).findTopK(b, 5);
+        verify(stream).generateStream(anyString(), eq("B"), any(), any());
+    }
+
     /** UC0059 - topK gio doc tu AppRuntimeConfigService thay vi hardcode - mock san 1 config co
      * dinh (threshold=null) cho cac test logic streaming o tren, vi chung khong nham kiem tra
      * UC0059. */

@@ -9,8 +9,11 @@ import vn.gastroai.be.infrastructure.persistence.postgres.projection.DailyChatSt
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
+
+    Optional<ChatMessage> findBySessionIdAndClientRequestIdAndSender(Long sessionId, String clientRequestId, String sender);
 
     /** Toàn bộ tin nhắn trong 1 phiên, sắp xếp theo thứ tự thời gian. */
     List<ChatMessage> findBySessionIdOrderByCreatedAtAsc(Long sessionId);

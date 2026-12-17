@@ -1,5 +1,7 @@
 package vn.gastroai.be.application.rag;
 
+import vn.gastroai.be.application.chat.GenerationCancellation;
+
 import org.springframework.stereotype.Service;
 import vn.gastroai.be.application.config.AppRuntimeConfigService;
 import vn.gastroai.be.application.config.AppRuntimeConfigSnapshot;
@@ -180,6 +182,7 @@ public class RagQueryService {
             // dien lai so lieu/lieu luong khi "lam muot" cau chu (xem DosageRedactor javadoc).
             return rewritten.stream().map(DosageRedactor::redact).toList();
         } catch (RuntimeException exception) {
+            GenerationCancellation.checkpoint();
             return redactedOriginals;
         }
     }
@@ -228,6 +231,7 @@ public class RagQueryService {
                     .limit(3)
                     .toList();
         } catch (RuntimeException exception) {
+            GenerationCancellation.checkpoint();
             return List.of();
         }
     }

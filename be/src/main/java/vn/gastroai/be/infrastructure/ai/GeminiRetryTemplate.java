@@ -1,5 +1,7 @@
 package vn.gastroai.be.infrastructure.ai;
 
+import vn.gastroai.be.application.chat.GenerationCancellation;
+
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -20,7 +22,10 @@ class GeminiRetryTemplate {
     <T> T withRetry(Supplier<T> call) {
         for (int attempt = 0; ; attempt++) {
             try {
-                return call.get();
+                GenerationCancellation.checkpoint();
+                T result = call.get();
+                GenerationCancellation.checkpoint();
+                return result;
             } catch (RestClientResponseException exception) {
                 if (exception.getStatusCode().value() != 503 || attempt >= BACKOFF_MS.length) {
                     throw exception;

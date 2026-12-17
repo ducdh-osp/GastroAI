@@ -136,12 +136,13 @@ export function MessageBubble({ message, onRetry, onSuggestionClick, suggestions
 
         <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-white">
           <time dateTime={message.createdAt}>{formatTimestamp(message.createdAt)}</time>
+          {message.status === 'stopped' && <span>· Đã dừng do gửi câu hỏi mới</span>}
           {message.status === 'sending' && <span>· Đang gửi</span>}
           {message.status === 'sent' && isPatient && <><CheckCircleOutlined className="text-teal-600" /><span>Đã gửi</span></>}
-          {isFailed && <><CloseCircleOutlined className="text-red-600" /><span className="text-red-600">Gửi lỗi</span></>}
+          {isFailed && <><CloseCircleOutlined className="text-red-600" /><span className="text-red-600">{isPatient ? 'Gửi lỗi' : 'Trả lời chưa hoàn tất'}</span></>}
 
           {/* Rating buttons — chỉ hiện dưới câu trả lời AI đã lưu DB */}
-          {!isPatient && message.dbMessageId && (
+          {!isPatient && message.status === 'sent' && message.dbMessageId && (
             <span className="ml-auto flex items-center gap-0.5">
               <Tooltip title={message.rating === 'HELPFUL' ? 'Bạn đã đánh giá hữu ích' : 'Hữu ích'}>
                 <button
@@ -175,7 +176,7 @@ export function MessageBubble({ message, onRetry, onSuggestionClick, suggestions
           )}
         </div>
 
-        {isFailed && (
+        {isFailed && isPatient && (
           <Button type="link" danger size="small" icon={<ReloadOutlined />} className="h-auto px-0 py-1" onClick={() => onRetry(message)}>
             Gửi lại
           </Button>
