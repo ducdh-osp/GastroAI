@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử Patient — 17/12/2026
 
+**Cập nhật sau yêu cầu chuyển nhánh:** đã đồng bộ `fix/patient-chat-interruption` với dev mới và chuyển migration chat sang V73. Phạm vi kiểm tra lại và lưu ý database local nằm trong [POST_SYNC.md](POST_SYNC.md). Các số liệu đầy đủ bên dưới thuộc snapshot QA trước đồng bộ.
+
 **Kết luận: chưa đề nghị nghiệm thu bản đang kiểm thử.** Có 9 vấn đề được xác nhận, gồm **2 S2, 5 S3 và 2 S4**. Hai vấn đề ưu tiên là WebSocket tiếp tục nhận thông báo sau khi đăng xuất và cân nặng bị cắt mất phần thập phân khi lưu.
 
 Đây là kiểm thử phân hệ Patient trên `dev` tại `84bec227fe81df0d2819c97747a6e9a0c5619101`, bao gồm thay đổi local về ngắt câu trả lời chat. Không có nhánh Git tên `Patient` trong danh sách local/remote đã kiểm tra. Phạm vi được hiểu là các chức năng dành cho bệnh nhân; không phải nghiệm thu toàn bộ CMS. Thư mục mang ngày bắt đầu kế hoạch 16/12; các kết quả tích hợp được thực thi ngày 17/12 theo giờ Việt Nam.

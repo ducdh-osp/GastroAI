@@ -1,5 +1,7 @@
 # Chạy lại bộ kiểm thử Patient
 
+**Sau đồng bộ dev:** đọc [POST_SYNC.md](POST_SYNC.md) trước khi chạy backend. Các đường dẫn/schema bên dưới ghi lại môi trường QA ban đầu; JAR mới dùng V73 phải chạy với schema mới. Trên máy này đã có cấu hình phù hợp tại `be/target/patient-qa-sync/qa.properties`, schema `qa_patient_20261217_sync`. Khởi động JAR từ thư mục đó thay cho `be/target/patient-qa`. Không dùng lại schema public hoặc schema QA cũ đã áp dụng V71 chat.
+
 Bộ này là kiểm thử thăm dò có thể chạy lại trên môi trường QA local; có các ca chủ động tạo dữ liệu không hợp lệ, thu hồi token và khóa tài khoản QA. Chạy các suite mutation **tuần tự**, realtime/lockout cuối cùng. Kết quả JSON là nguồn đánh giá PASS/FAIL; không chỉ nhìn exit code của bản script thăm dò.
 
 ## Môi trường đã dùng

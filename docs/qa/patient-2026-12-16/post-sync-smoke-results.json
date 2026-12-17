@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-17T02:46:30.962Z",
+  "results": [
+    {
+      "id": "SYNC register",
+      "result": "PASS",
+      "details": {
+        "message": "Da dang ky. Vui long kiem tra email de xac thuc."
+      }
+    },
+    {
+      "id": "SYNC verify captured email",
+      "result": "PASS"
+    },
+    {
+      "id": "SYNC login",
+      "result": "PASS"
+    },
+    {
+      "id": "SYNC GET /patient/medical-profile",
+      "result": "PASS"
+    },
+    {
+      "id": "SYNC GET /patient/notifications",
+      "result": "PASS"
+    },
+    {
+      "id": "SYNC GET /articles",
+      "result": "PASS"
+    },
+    {
+      "id": "SYNC GET /faqs",
+      "result": "PASS"
+    },
+    {
+      "id": "SYNC idempotent session bootstrap",
+      "result": "PASS"
+    },
+    {
+      "id": "SYNC SSE response and history",
+      "result": "PASS"
+    },
+    {
+      "id": "SYNC UI interruption persisted after reload",
+      "result": "PASS"
+    },
+    {
+      "id": "SYNC UI no uncaught errors",
+      "result": "PASS"
+    },
+    {
+      "id": "SYNC logout revokes API token",
+      "result": "PASS"
+    }
+  ]
+}
