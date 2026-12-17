@@ -51,24 +51,24 @@ class FoodSymptomCorrelationServiceTest {
     }
 
     @Test
-    void ranksKeywordsByCorrelationAndExcludesRareOnes() {
+    void ranksWholeDishesWithoutMergingSharedWordsOrCountingDuplicates() {
         List<FoodDiaryEntry> meals = new ArrayList<>();
         List<BristolLog> bristolLogs = new ArrayList<>();
 
-        // "sua" (milk): 4 bua, 3 co trieu chung -> 75%.
+        // Yogurt: four meals, three symptomatic. Case, accents and duplicate tags must not inflate counts.
         Instant milkMeal1 = now.minus(10, ChronoUnit.DAYS);
-        meals.add(meal("Sua chua", milkMeal1, "dau bung")); // tu bao cao trieu chung
+        meals.add(meal("Sữa chua, SUA CHUA", milkMeal1, "dau bung"));
         Instant milkMeal2 = now.minus(9, ChronoUnit.DAYS);
-        meals.add(meal("Sua tuoi", milkMeal2, null)); // trieu chung qua Bristol bat thuong
+        meals.add(meal("sữa   chua", milkMeal2, null)); // trieu chung qua Bristol bat thuong
         bristolLogs.add(bristolLog(milkMeal2.plus(10, ChronoUnit.HOURS), 7));
-        meals.add(meal("Sua dau nanh", now.minus(8, ChronoUnit.DAYS), "day hoi")); // tu bao cao
+        meals.add(meal("Sua chua", now.minus(8, ChronoUnit.DAYS), "day hoi")); // tu bao cao
         meals.add(meal("Sua chua", now.minus(7, ChronoUnit.DAYS), null)); // khong trieu chung
 
-        // "com"/"ga" (rice/chicken): 10 bua, 2 co trieu chung -> 20%.
+        // Ten meals with chicken rice, three of which also contain soy milk.
         for (int i = 0; i < 10; i++) {
             String symptoms = i < 2 ? "kho tieu" : null;
             Instant eatenAt = now.minus(6, ChronoUnit.DAYS).minus(i * 3L, ChronoUnit.HOURS);
-            meals.add(meal("Com ga", eatenAt, symptoms));
+            meals.add(meal(i >= 7 ? "Cơm gà; Sữa đậu nành" : "Cơm gà", eatenAt, symptoms));
         }
 
         // "trung" (egg): chi 2 bua, duoi nguong MIN_OCCURRENCES=3 -> phai bi loai khoi ket qua.
@@ -87,21 +87,25 @@ class FoodSymptomCorrelationServiceTest {
         // 3 (sua) + 2 (com ga) = 5 trong 16 bua co trieu chung.
         assertEquals(31.25, result.baselineSymptomRatePercent(), 0.01);
 
-        assertTrue(result.topCorrelations().stream().noneMatch(i -> i.foodKeyword().equals("trung")),
-                "trung chi xuat hien 2 lan, duoi MIN_OCCURRENCES nen khong duoc vao ket qua");
+        assertEquals(3, result.topCorrelations().size());
+        assertTrue(result.topCorrelations().stream().noneMatch(i -> i.foodKeyword().startsWith("Trung")));
 
         FoodCorrelationItem top = result.topCorrelations().get(0);
-        assertEquals("sua", top.foodKeyword());
+        assertEquals("Sữa chua", top.foodKeyword());
         assertEquals(4, top.timesEaten());
         assertEquals(3, top.timesWithSymptom());
         assertEquals(75.0, top.correlationPercent(), 0.01);
 
         Optional<FoodCorrelationItem> com = result.topCorrelations().stream()
-                .filter(i -> i.foodKeyword().equals("com")).findFirst();
+                .filter(i -> i.foodKeyword().equals("Cơm gà")).findFirst();
         assertTrue(com.isPresent());
         assertEquals(10, com.get().timesEaten());
         assertEquals(2, com.get().timesWithSymptom());
         assertEquals(20.0, com.get().correlationPercent(), 0.01);
+        FoodCorrelationItem soyMilk = result.topCorrelations().stream()
+                .filter(i -> i.foodKeyword().equals("Sữa đậu nành")).findFirst().orElseThrow();
+        assertEquals(3, soyMilk.timesEaten());
+        assertEquals(0, soyMilk.timesWithSymptom());
     }
 
     @Test
