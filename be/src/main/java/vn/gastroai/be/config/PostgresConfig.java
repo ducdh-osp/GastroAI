@@ -2,6 +2,7 @@ package vn.gastroai.be.config;
 
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.jpa.EntityManagerFactoryBuilder;
@@ -13,6 +14,7 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.PlatformTransactionManager;
+import com.zaxxer.hikari.HikariDataSource;
 
 import javax.sql.DataSource;
 import java.util.HashMap;
@@ -41,11 +43,20 @@ public class PostgresConfig {
         return new DataSourceProperties();
     }
 
+    // Mặc định 10 (giống Hikari mặc định cũ) cho local; Supabase Session pooler (dùng khi deploy)
+    // cũng giới hạn số connection theo gói — deploy nên set POSTGRES_MAX_POOL_SIZE nhỏ (vd 5).
+    @Value("${app.datasource.postgres.max-pool-size:10}")
+    private int postgresMaxPoolSize;
+
     @Primary
     @Bean(name = "postgresDataSource")
     public DataSource postgresDataSource(
             @Qualifier("postgresDataSourceProperties") DataSourceProperties properties) {
-        return properties.initializeDataSourceBuilder().build();
+        HikariDataSource dataSource = properties.initializeDataSourceBuilder()
+                .type(HikariDataSource.class)
+                .build();
+        dataSource.setMaximumPoolSize(postgresMaxPoolSize);
+        return dataSource;
     }
 
     @Primary
