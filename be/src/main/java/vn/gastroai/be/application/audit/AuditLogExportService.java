@@ -98,10 +98,19 @@ public class AuditLogExportService {
                 nullToEmpty(log.targetType()),
                 nullToEmpty(log.targetId()),
                 nullToEmpty(log.detail()),
-                nullToEmpty(log.ipAddress()),
+                isServerTask(log) ? SERVER_TASK_SOURCE : nullToEmpty(log.ipAddress()),
                 nullToEmpty(log.ipLocation()),
-                nullToEmpty(log.userAgent())
+                isServerTask(log) ? "" : nullToEmpty(log.userAgent())
         };
+    }
+
+    // Tác vụ nền (sao lưu tự động...) không có request HTTP nên lúc ghi IP/thiết bị là "unknown".
+    // Chỉ đổi cách hiện trong file xuất, dữ liệu gốc trong DB giữ nguyên.
+    static final String SERVER_TASK_SOURCE = "Máy chủ (tác vụ tự động)";
+
+    private static boolean isServerTask(AuditLogResponse log) {
+        return "SYSTEM".equals(log.actorType())
+                && (log.ipAddress() == null || "unknown".equals(log.ipAddress()));
     }
 
     static String actionLabel(AuditAction action) {

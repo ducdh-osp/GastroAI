@@ -75,6 +75,8 @@ class AuditLogExportServiceTest {
         assertEquals("", row[7]);
         assertEquals("", row[9]);
         assertEquals("", row[11]);
+        assertEquals(AuditLogExportService.SERVER_TASK_SOURCE, row[10]);
+        assertEquals("", row[12]);
     }
 
     @Test

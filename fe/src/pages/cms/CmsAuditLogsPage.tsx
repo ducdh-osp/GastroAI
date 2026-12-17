@@ -39,6 +39,7 @@ import {
 import { listCmsAccounts } from '../../api/cmsRbac'
 import { AuditAnomalyRulesTab } from '../../components/cms/AuditAnomalyRulesTab'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
+import { AuditDetail, formatIp, isServerTask } from '../../components/cms/AuditDetail'
 import { IpLocationText } from '../../components/cms/IpLocation'
 import { formatDateTime } from '../../lib/format'
 
@@ -297,20 +298,22 @@ export default function CmsAuditLogsPage() {
       title: 'Chi tiết',
       dataIndex: 'detail',
       key: 'detail',
-      ellipsis: { showTitle: false },
-      render: (detail: string | null) => detail
-        ? <Tooltip title={detail} placement="topLeft">{detail}</Tooltip>
-        : '—',
+      render: (detail: string | null) => <AuditDetail detail={detail} compact />,
     },
     {
       title: 'IP',
       dataIndex: 'ipAddress',
       key: 'ipAddress',
       width: 140,
-      render: (ip: string, log) => (
+      render: (ip: string, log) => isServerTask(log) ? (
         <>
-          <Tooltip title={log.userAgent} placement="topLeft">
-            <span>{ip}</span>
+          <span>Máy chủ</span>
+          <Text type="secondary" className="block text-xs">Tác vụ tự động</Text>
+        </>
+      ) : (
+        <>
+          <Tooltip title={<><div>{ip}</div><div>{log.userAgent}</div></>} placement="topLeft">
+            <span>{formatIp(ip)}</span>
           </Tooltip>
           <IpLocationText location={log.ipLocation} />
         </>
@@ -462,14 +465,24 @@ export default function CmsAuditLogsPage() {
           </Descriptions.Item>
           <Descriptions.Item label="Đối tượng">{targetText(selected)}</Descriptions.Item>
           <Descriptions.Item label="Chi tiết">
-            <div className="whitespace-pre-wrap break-words">{selected.detail ?? '—'}</div>
+            <AuditDetail detail={selected.detail} />
           </Descriptions.Item>
           <Descriptions.Item label="Địa chỉ IP">
-            <span>{selected.ipAddress}</span>
-            <IpLocationText location={selected.ipLocation} />
+            {isServerTask(selected) ? (
+              <Text type="secondary">Không có - tác vụ tự động chạy trên máy chủ</Text>
+            ) : (
+              <>
+                <span>{formatIp(selected.ipAddress)}</span>
+                <IpLocationText location={selected.ipLocation} />
+              </>
+            )}
           </Descriptions.Item>
           <Descriptions.Item label="Thiết bị">
-            <div className="break-words text-xs">{selected.userAgent}</div>
+            {isServerTask(selected) ? (
+              <Text type="secondary">Máy chủ GastroAI (tác vụ nền)</Text>
+            ) : (
+              <div className="break-words text-xs">{selected.userAgent}</div>
+            )}
           </Descriptions.Item>
         </Descriptions>
       )}
