@@ -80,6 +80,10 @@ public class MysqlConfig {
         return Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/migration/mysql")
+                // Xem ghi chú ở postgresFlyway (PostgresConfig) — hạ tầng free-tier đôi lúc
+                // chập chờn lúc mở kết nối, tự thử lại trước khi báo lỗi.
+                .connectRetries(5)
+                .connectRetriesInterval(5)
                 .load();
     }
 }
