@@ -5,8 +5,9 @@ import { parseAuditDetail } from '../../lib/auditDetail'
 
 const { Text } = Typography
 
-// Trong 1 câu: kết quả "postgresOk=true" (vd trong ngoặc của cảnh báo khôi phục), email, tên file.
-const INLINE_TOKEN = /(\b(?:postgresOk|mysqlOk)=(?:true|false)\b|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w.-]+\.(?:sql|pdf|docx|csv|xlsx)\b)/g
+// Trong 1 câu: kết quả "postgresOk=true" (vd trong ngoặc của cảnh báo khôi phục) và tên file sao lưu.
+// Email, URL, tên tài liệu hiện chữ thường: đóng khung làm chữ nhỏ và cắt đôi URL có đuôi .pdf.
+const INLINE_TOKEN = /(\b(?:postgresOk|mysqlOk)=(?:true|false)\b|\b(?:postgres|mysql)_\d{8}_\d{6}\.sql\b)/g
 const DB_NAME: Record<string, string> = { postgresOk: 'PostgreSQL', mysqlOk: 'MySQL' }
 // Mã enum kiểu DOCUMENT_UPLOAD (có dấu gạch dưới) - log "Xuất nhật ký" cũ ghi mã thay vì nhãn.
 const ENUM_CODE = /đối tượng ([A-Z][A-Z_]+)\b|\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/g
@@ -44,7 +45,7 @@ function renderTokens(rawText: string, labels?: AuditCodeLabels): ReactNode {
     if (index % 2 === 0) return <Fragment key={index}>{piece}</Fragment>
     const result = /^(postgresOk|mysqlOk)=(true|false)$/.exec(piece)
     if (result) return <Fragment key={index}>{resultTag(result[2] === 'true', `${DB_NAME[result[1]]}: `)}</Fragment>
-    return <Text key={index} code className="!text-xs">{piece}</Text>
+    return <span key={index} className="font-medium">{piece}</span>
   })
 }
 
