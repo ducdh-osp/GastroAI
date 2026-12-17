@@ -21,4 +21,9 @@ EXPOSE 8080
 # không ổn định), khiến TCP "tưởng" kết nối được nhưng gói tin TLS bị rớt giữa chừng.
 # -Djdk.tls.client.protocols=TLSv1.2: thử trước đó, không phải nguyên nhân (đã xác nhận qua log),
 # vẫn giữ lại vì vô hại.
-ENTRYPOINT ["java", "-Djava.net.preferIPv4Stack=true", "-Djdk.tls.client.protocols=TLSv1.2", "-jar", "app.jar"]
+# -Xmx300m -XX:MaxMetaspaceSize=128m: Render free chỉ có 512MB RAM — JVM mặc định tự tính heap
+# theo % RAM container, quá nhỏ cho app có 2 EntityManagerFactory + Flyway + Hibernate + Tomcat
+# (lỗi "Java heap space" lúc chạy Flyway). Chỉ định rõ để heap đủ lớn mà vẫn chừa chỗ cho
+# non-heap/OS trong 512MB. -XX:+UseSerialGC: GC tốn ít bộ nhớ/CPU hơn, phù hợp container nhỏ
+# (Render free chỉ có 0.1 CPU).
+ENTRYPOINT ["java", "-Xmx300m", "-XX:MaxMetaspaceSize=128m", "-XX:+UseSerialGC", "-Djava.net.preferIPv4Stack=true", "-Djdk.tls.client.protocols=TLSv1.2", "-jar", "app.jar"]
