@@ -1,0 +1,7 @@
+target/
+logs/
+storage/
+.git/
+.idea/
+.vscode/
+application-local.yml
