@@ -1,76 +1,43 @@
 import { ArrowRightOutlined } from '@ant-design/icons'
 import { Tag, Tooltip, Typography } from 'antd'
 import { Fragment, type ReactNode } from 'react'
+import { parseAuditDetail } from '../../lib/auditDetail'
 
 const { Text } = Typography
 
-/**
- * Cột "Chi tiết" của nhật ký là 1 chuỗi BE ghép sẵn, vd:
- *   "email=admin02@gastroai.vn; lý do: sai email hoặc mật khẩu"
- *   "Đã sao lưu postgres_20261217_020000.sql và mysql_20261217_020000.sql"
- *   "postgresOk=true, mysqlOk=false"
- *   "Vai trò mới: CONTENT_EDITOR · Tạo tài khoản mới"
- * Tách thành từng ý (nhãn - giá trị) để đọc nhanh. Chỉ đổi cách HIỂN THỊ, dữ liệu gốc giữ nguyên
- * (xuất file vẫn là chuỗi gốc). Chuỗi không đúng mẫu thì hiện nguyên văn như cũ.
- */
+// Trong 1 câu: kết quả "postgresOk=true" (vd trong ngoặc của cảnh báo khôi phục), email, tên file.
+const INLINE_TOKEN = /(\b(?:postgresOk|mysqlOk)=(?:true|false)\b|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w.-]+\.(?:sql|pdf|docx|csv|xlsx)\b)/g
+const DB_NAME: Record<string, string> = { postgresOk: 'PostgreSQL', mysqlOk: 'MySQL' }
 
-interface DetailPart {
-  label: string | null
-  value: string
-}
-
-// Ngăn cách giữa các ý: "; " , " · " , " | " , hoặc ", " khi ngay sau là "khoá=".
-const PART_SEPARATOR = /\s*;\s+|\s+·\s+|\s+\|\s+|,\s+(?=[A-Za-z]\w*=)/
-// "khoá=giá trị" hoặc "Nhãn: giá trị" (nhãn ngắn, không chứa = hay :).
-const LABELLED_PART = /^([^=:]{1,30}?)\s*(?:=|:\s)\s*(.+)$/
-// Email và tên file đáng chú ý -> hiện kiểu mã cho dễ nhận ra.
-const CODE_TOKEN = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w.-]+\.(?:sql|pdf|docx|csv|xlsx))/g
-
-const LABEL_TEXT: Record<string, string> = {
-  email: 'Email',
-  'lý do': 'Lý do',
-  postgresOk: 'PostgreSQL',
-  mysqlOk: 'MySQL',
-  id: 'Mã',
-}
-
-export function parseAuditDetail(detail: string): DetailPart[] {
-  return detail
-    .split(PART_SEPARATOR)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0)
-    .map((part) => {
-      const match = LABELLED_PART.exec(part)
-      if (!match) return { label: null, value: part }
-      const rawLabel = match[1].trim()
-      return { label: LABEL_TEXT[rawLabel] ?? rawLabel, value: match[2].trim() }
-    })
+function resultTag(ok: boolean, prefix = ''): ReactNode {
+  return ok
+    ? <Tag color="success" className="!m-0">{prefix}Thành công</Tag>
+    : <Tag color="error" className="!m-0">{prefix}Thất bại</Tag>
 }
 
 function renderTokens(text: string): ReactNode {
-  return text.split(CODE_TOKEN).map((piece, index) =>
-    // split với nhóm bắt: phần tử lẻ là email/tên file.
-    index % 2 === 1
-      ? <Text key={index} code className="!text-xs">{piece}</Text>
-      : <Fragment key={index}>{piece}</Fragment>,
-  )
+  // split với nhóm bắt: phần tử lẻ là token cần làm nổi bật.
+  return text.split(INLINE_TOKEN).map((piece, index) => {
+    if (index % 2 === 0) return <Fragment key={index}>{piece}</Fragment>
+    const result = /^(postgresOk|mysqlOk)=(true|false)$/.exec(piece)
+    if (result) return <Fragment key={index}>{resultTag(result[2] === 'true', `${DB_NAME[result[1]]}: `)}</Fragment>
+    return <Text key={index} code className="!text-xs">{piece}</Text>
+  })
 }
 
 function renderValue(label: string | null, value: string): ReactNode {
-  // Kết quả sao lưu: "true"/"false" -> nhãn màu dễ đọc.
   if ((label === 'PostgreSQL' || label === 'MySQL') && (value === 'true' || value === 'false')) {
-    return value === 'true'
-      ? <Tag color="success" className="!m-0">Thành công</Tag>
-      : <Tag color="error" className="!m-0">Thất bại</Tag>
+    return resultTag(value === 'true')
   }
-  // "giá trị cũ → giá trị mới"
   const arrow = value.split(/\s+→\s+/)
   if (arrow.length === 2) {
+    // Có nhãn ("Tên: «A» → «B»", "Thứ tự: 1 → 2") = giá trị cũ → mới: gạch giá trị cũ.
+    // Không nhãn ("không phản hồi sau 3 phút → Cần can thiệp") = diễn biến: giữ nguyên chữ, chỉ thêm mũi tên.
     return (
       <span className="inline-flex flex-wrap items-center gap-1">
-        <Text delete type="secondary">{renderTokens(arrow[0])}</Text>
+        {label ? <Text delete type="secondary">{renderTokens(arrow[0])}</Text> : <span>{renderTokens(arrow[0])}</span>}
         <ArrowRightOutlined className="text-[10px] text-slate-400" />
-        <Text strong>{renderTokens(arrow[1])}</Text>
+        {label ? <Text strong>{renderTokens(arrow[1])}</Text> : <span>{renderTokens(arrow[1])}</span>}
       </span>
     )
   }
@@ -78,8 +45,8 @@ function renderValue(label: string | null, value: string): ReactNode {
 }
 
 /**
- * compact = ô trong bảng: các ý nối trên 1-2 dòng, rê chuột xem đủ.
- * Không compact = ngăn kéo "Chi tiết hoạt động": mỗi ý 1 dòng, nhãn bên trái.
+ * Cột "Chi tiết" của nhật ký hoạt động, tách từng ý bằng parseAuditDetail.
+ * compact = ô trong bảng (1-2 dòng, rê chuột xem nguyên văn); không compact = ngăn kéo chi tiết.
  */
 export function AuditDetail({ detail, compact = false }: { detail: string | null; compact?: boolean }) {
   if (!detail) return <Text type="secondary">—</Text>
@@ -113,14 +80,4 @@ export function AuditDetail({ detail, compact = false }: { detail: string | null
       ))}
     </dl>
   )
-}
-
-/** Tác vụ nền của máy chủ (sao lưu tự động...) không có request nên BE ghi IP = "unknown". */
-export function isServerTask(log: { actorType: string; ipAddress: string | null }): boolean {
-  return log.actorType === 'SYSTEM' && (!log.ipAddress || log.ipAddress === 'unknown')
-}
-
-/** "0:0:0:0:0:0:0:1" (Java ghi IPv6 loopback dạng đầy đủ) -> "::1" cho gọn. */
-export function formatIp(ip: string): string {
-  return ip === '0:0:0:0:0:0:0:1' ? '::1' : ip
 }

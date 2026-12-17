@@ -39,7 +39,8 @@ import {
 import { listCmsAccounts } from '../../api/cmsRbac'
 import { AuditAnomalyRulesTab } from '../../components/cms/AuditAnomalyRulesTab'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
-import { AuditDetail, formatIp, isServerTask } from '../../components/cms/AuditDetail'
+import { AuditDetail } from '../../components/cms/AuditDetail'
+import { formatIp, isServerTask } from '../../lib/auditDetail'
 import { IpLocationText } from '../../components/cms/IpLocation'
 import { formatDateTime } from '../../lib/format'
 
