@@ -293,12 +293,30 @@ public class DocumentStatusService {
     }
 
     @Transactional
-    public void updateInfo(Long documentId, String rawTitle, String rawSourceUrl) {
+    public DocumentInfoChange updateInfo(Long documentId, String rawTitle, String rawSourceUrl) {
+        return updateInfo(documentId, rawTitle, rawSourceUrl, true);
+    }
+
+    /**
+     * Đổi tên / URL nguồn cho cả nhóm (bản đang dùng + bản thay thế đang chờ).
+     * rawTitle null -> giữ tên cũ; sourceUrlProvided = false (client không gửi trường này) -> giữ URL cũ.
+     * Trả giá trị trước/sau đã chuẩn hoá để nhật ký ghi đúng cái được lưu, không phải cái người dùng gõ.
+     */
+    public DocumentInfoChange updateInfo(Long documentId, String rawTitle, String rawSourceUrl,
+            boolean sourceUrlProvided) {
         Document document = documentRepository.findById(documentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài liệu: " + documentId));
-        String title = DocumentTitle.normalize(rawTitle);
-        String sourceUrl = DocumentUploadService.normalizeSourceUrl(rawSourceUrl);
-        documentRepository.updateGroupInfo(document.groupId(), title, sourceUrl, Instant.now());
+        // Tên và URL luôn giống nhau trong cả nhóm (updateGroupInfo ghi cùng lúc) nên lấy giá trị cũ từ dòng này.
+        String oldTitle = document.getTitle();
+        String oldSourceUrl = document.getSourceUrl();
+        String title = rawTitle == null ? oldTitle : DocumentTitle.normalize(rawTitle);
+        String sourceUrl = sourceUrlProvided ? DocumentUploadService.normalizeSourceUrl(rawSourceUrl) : oldSourceUrl;
+        DocumentInfoChange change = new DocumentInfoChange(oldTitle, title, oldSourceUrl, sourceUrl);
+        // Không đổi gì thì không ghi DB (giữ nguyên updated_at, không làm tài liệu nhảy lên đầu danh sách).
+        if (change.changed()) {
+            documentRepository.updateGroupInfo(document.groupId(), title, sourceUrl, Instant.now());
+        }
+        return change;
     }
 
     /** Dong chinh cua tai lieu chua dong nay (chinh no neu no la dong chinh). */

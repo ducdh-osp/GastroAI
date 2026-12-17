@@ -33,3 +33,8 @@ const SYMPTOM_LABELS_VI: Record<string, string> = {
 export function formatSymptomLabel(nameOrCode: string): string {
   return SYMPTOM_LABELS_VI[nameOrCode] ?? nameOrCode
 }
+
+/** "0:0:0:0:0:0:0:1" (Java ghi IPv6 loopback dạng đầy đủ) -> "::1" cho gọn. */
+export function formatIp(ip: string): string {
+  return ip === '0:0:0:0:0:0:0:1' ? '::1' : ip
+}

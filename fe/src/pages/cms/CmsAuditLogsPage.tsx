@@ -39,8 +39,11 @@ import {
 import { listCmsAccounts } from '../../api/cmsRbac'
 import { AuditAnomalyRulesTab } from '../../components/cms/AuditAnomalyRulesTab'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
+import { CMS_ROLE_LABEL } from '../../components/cms/cmsNav'
+import { AuditDetail, type AuditCodeLabels } from '../../components/cms/AuditDetail'
+import { isServerTask } from '../../lib/auditDetail'
 import { IpLocationText } from '../../components/cms/IpLocation'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, formatIp } from '../../lib/format'
 
 const { Title, Text } = Typography
 const { RangePicker } = DatePicker
@@ -90,6 +93,14 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   TRIAGE_ALERT_RELEASE: 'Trả lại cảnh báo cấp cứu',
   TRIAGE_ALERT_FALSE_ALARM: 'Đánh dấu báo nhầm/spam',
   TRIAGE_ALERT_MESSAGE: 'Nhắn tin cho bệnh nhân',
+  // Cùng chữ với file xuất (AuditLogExportService.actionLabel) để màn hình và file khớp nhau.
+  TRIAGE_ALERT_ESCALATE: 'Chuyển cảnh báo sang Cần can thiệp',
+  TRIAGE_ALERT_FAILSAFE: 'Failsafe cảnh báo khẩn cấp',
+  TRIAGE_ALERT_CONTACT: 'Ghi kết quả liên hệ khẩn cấp',
+  TRIAGE_ALERT_PATIENT_RESPONSE: 'Bệnh nhân trả lời hỏi thăm',
+  CMS_ACCOUNT_CREATE: 'Tạo tài khoản CMS',
+  CMS_ACCOUNT_LOCK: 'Khoá tài khoản CMS',
+  CMS_ACCOUNT_UNLOCK: 'Mở khoá tài khoản CMS',
 }
 
 const ACTION_COLOR: Partial<Record<AuditAction, string>> = {
@@ -116,6 +127,11 @@ const ACTION_COLOR: Partial<Record<AuditAction, string>> = {
   CONTENT_DELETE: 'red',
   CONTENT_UNPUBLISH: 'orange',
   TRIAGE_ALERT_RELEASE: 'gold',
+  TRIAGE_ALERT_ESCALATE: 'red',
+  TRIAGE_ALERT_FAILSAFE: 'volcano',
+  CMS_ACCOUNT_CREATE: 'blue',
+  CMS_ACCOUNT_LOCK: 'orange',
+  CMS_ACCOUNT_UNLOCK: 'green',
   TRIAGE_ALERT_FALSE_ALARM: 'volcano',
   TRIAGE_ALERT_MESSAGE: 'blue',
 }
@@ -124,7 +140,6 @@ const TARGET_LABEL: Record<AuditTargetType, string> = {
   DOCUMENT: 'Tài liệu',
   PATIENT: 'Bệnh nhân',
   ADMIN: 'Tài khoản Admin',
-  DOCTOR: 'Tài khoản bác sĩ', // chỉ cho log cũ - vai trò DOCTOR đã xoá
   SYSTEM: 'Hệ thống',
   RULE: 'Quy tắc cảnh báo',
   CONFIG: 'Cấu hình hệ thống',
@@ -142,8 +157,14 @@ const ACTOR_LABEL: Record<string, string> = {
   CONTENT_EDITOR: 'Biên tập',
   CONTENT_AUTHOR: 'Cộng tác viên nội dung',
   OPERATIONS: 'Giám sát vận hành',
-  DOCTOR: 'Bác sĩ', // chỉ cho log cũ - vai trò DOCTOR đã xoá
   SYSTEM: 'Hệ thống',
+}
+
+// Nhãn cho mã xuất hiện trong cột Chi tiết. Vai trò dùng tên đầy đủ như trang Phân quyền nhân sự.
+const CODE_LABELS: AuditCodeLabels = {
+  actions: ACTION_LABEL,
+  targets: TARGET_LABEL,
+  roles: { ...CMS_ROLE_LABEL },
 }
 
 function actorLabel(log: { actorRole: string | null; actorType: string }) {
@@ -297,20 +318,22 @@ export default function CmsAuditLogsPage() {
       title: 'Chi tiết',
       dataIndex: 'detail',
       key: 'detail',
-      ellipsis: { showTitle: false },
-      render: (detail: string | null) => detail
-        ? <Tooltip title={detail} placement="topLeft">{detail}</Tooltip>
-        : '—',
+      render: (detail: string | null) => <AuditDetail detail={detail} compact labels={CODE_LABELS} />,
     },
     {
       title: 'IP',
       dataIndex: 'ipAddress',
       key: 'ipAddress',
       width: 140,
-      render: (ip: string, log) => (
+      render: (ip: string, log) => isServerTask(log) ? (
         <>
-          <Tooltip title={log.userAgent} placement="topLeft">
-            <span>{ip}</span>
+          <span>Máy chủ</span>
+          <Text type="secondary" className="block text-xs">Tác vụ tự động</Text>
+        </>
+      ) : (
+        <>
+          <Tooltip title={<><div>{ip}</div><div>{log.userAgent}</div></>} placement="topLeft">
+            <span>{formatIp(ip)}</span>
           </Tooltip>
           <IpLocationText location={log.ipLocation} />
         </>
@@ -462,14 +485,24 @@ export default function CmsAuditLogsPage() {
           </Descriptions.Item>
           <Descriptions.Item label="Đối tượng">{targetText(selected)}</Descriptions.Item>
           <Descriptions.Item label="Chi tiết">
-            <div className="whitespace-pre-wrap break-words">{selected.detail ?? '—'}</div>
+            <AuditDetail detail={selected.detail} labels={CODE_LABELS} />
           </Descriptions.Item>
           <Descriptions.Item label="Địa chỉ IP">
-            <span>{selected.ipAddress}</span>
-            <IpLocationText location={selected.ipLocation} />
+            {isServerTask(selected) ? (
+              <Text type="secondary">Không có - tác vụ tự động chạy trên máy chủ</Text>
+            ) : (
+              <>
+                <span>{formatIp(selected.ipAddress)}</span>
+                <IpLocationText location={selected.ipLocation} />
+              </>
+            )}
           </Descriptions.Item>
           <Descriptions.Item label="Thiết bị">
-            <div className="break-words text-xs">{selected.userAgent}</div>
+            {isServerTask(selected) ? (
+              <Text type="secondary">Máy chủ GastroAI (tác vụ nền)</Text>
+            ) : (
+              <div className="break-words text-xs">{selected.userAgent}</div>
+            )}
           </Descriptions.Item>
         </Descriptions>
       )}

@@ -587,6 +587,36 @@ class DocumentStatusServiceTest {
         verify(documentRepository).updateGroupInfo(eq(1L), eq("Tên mới"), isNull(), any());
     }
 
+    // Khong gui sourceUrl (PATCH) -> giu URL cu; tra ve gia tri truoc/sau da chuan hoa.
+    @Test
+    void updateInfoKeepsSourceUrlWhenNotProvided() {
+        Document doc = new Document();
+        doc.setId(1L);
+        doc.setTitle("Tên cũ");
+        doc.setSourceUrl("https://moh.gov.vn/gerd");
+        when(documentRepository.findById(1L)).thenReturn(Optional.of(doc));
+
+        DocumentInfoChange change = documentStatusService.updateInfo(1L, "  Tên   mới ", null, false);
+
+        verify(documentRepository).updateGroupInfo(eq(1L), eq("Tên mới"), eq("https://moh.gov.vn/gerd"), any());
+        assertEquals(new DocumentInfoChange("Tên cũ", "Tên mới", "https://moh.gov.vn/gerd",
+                "https://moh.gov.vn/gerd"), change);
+    }
+
+    // Gui lai dung gia tri cu -> khong ghi DB.
+    @Test
+    void updateInfoSkipsDatabaseWhenNothingChanged() {
+        Document doc = new Document();
+        doc.setId(1L);
+        doc.setTitle("Tên");
+        when(documentRepository.findById(1L)).thenReturn(Optional.of(doc));
+
+        DocumentInfoChange change = documentStatusService.updateInfo(1L, " Tên ", "  ", true);
+
+        assertEquals(false, change.changed());
+        verify(documentRepository, never()).updateGroupInfo(any(), any(), any(), any());
+    }
+
     // URL khong phai http/https -> 400, khong ghi gi xuong DB.
     @Test
     void updateInfoRejectsInvalidSourceUrl() {

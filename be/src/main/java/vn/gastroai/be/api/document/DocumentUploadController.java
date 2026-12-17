@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import vn.gastroai.be.application.document.DocumentContentSearchService;
+import vn.gastroai.be.application.document.DocumentInfoChange;
 import vn.gastroai.be.application.document.DocumentReviewService;
 import vn.gastroai.be.application.document.DocumentStatusService;
 import vn.gastroai.be.application.document.DocumentUploadService;
@@ -151,10 +152,43 @@ public class DocumentUploadController {
     public ResponseEntity<Void> updateInfo(
             @PathVariable Long documentId,
             @RequestBody UpdateDocumentInfoRequest request) {
-        documentStatusService.updateInfo(documentId, request.title(), request.sourceUrl());
-        auditLogService.record(AuditAction.DOCUMENT_UPDATE_INFO, "DOCUMENT", documentId,
-                "Tên: " + request.title() + " | URL: " + request.sourceUrl());
+        DocumentInfoChange change = documentStatusService.updateInfo(documentId, request.getTitle(),
+                request.getSourceUrl(), request.sourceUrlProvided());
+        // Không đổi gì (chỉ xảy ra khi gọi API trực tiếp - giao diện đã chặn) thì không ghi nhật ký.
+        if (change.changed()) {
+            auditLogService.record(AuditAction.DOCUMENT_UPDATE_INFO, "DOCUMENT", documentId,
+                    describeInfoChange(change));
+        }
         return ResponseEntity.noContent().build();
+    }
+
+    /** Nhật ký ghi giá trị cũ → mới đã chuẩn hoá, chỉ những trường thực sự đổi; URL rỗng ghi "(trống)". */
+    static String describeInfoChange(DocumentInfoChange change) {
+        List<String> parts = new java.util.ArrayList<>();
+        if (!java.util.Objects.equals(change.oldTitle(), change.newTitle())) {
+            parts.add("Tên: «" + change.oldTitle() + "» → «" + change.newTitle() + "»");
+        }
+        if (!java.util.Objects.equals(change.oldSourceUrl(), change.newSourceUrl())) {
+            parts.add("URL: " + urlText(change.oldSourceUrl()) + " → " + urlText(change.newSourceUrl()));
+        }
+        return String.join("; ", parts);
+    }
+
+    // Nhật ký cắt chi tiết ở 1.000 ký tự; URL tối đa 2.000. URL dài quá ngưỡng thì giữ phần đầu (tên miền,
+    // thư mục) và phần cuối (tên file), ở giữa là "…", để câu "cũ → mới" luôn còn đủ cả hai phía.
+    // Hai tên (tối đa 255) + hai URL rút gọn vẫn dưới 1.000. URL đầy đủ vẫn lưu trong tài liệu.
+    static final int MAX_URL_IN_LOG = 200;
+    private static final int URL_TAIL_IN_LOG = 60;
+
+    static String urlText(String url) {
+        if (url == null) {
+            return "(trống)";
+        }
+        if (url.length() <= MAX_URL_IN_LOG) {
+            return url;
+        }
+        int head = MAX_URL_IN_LOG - URL_TAIL_IN_LOG - 1;
+        return url.substring(0, head) + "…" + url.substring(url.length() - URL_TAIL_IN_LOG);
     }
 
    @DeleteMapping("/{documentId}")
