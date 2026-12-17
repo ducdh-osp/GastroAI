@@ -603,6 +603,20 @@ class DocumentStatusServiceTest {
                 "https://moh.gov.vn/gerd"), change);
     }
 
+    // Gui lai dung gia tri cu -> khong ghi DB.
+    @Test
+    void updateInfoSkipsDatabaseWhenNothingChanged() {
+        Document doc = new Document();
+        doc.setId(1L);
+        doc.setTitle("Tên");
+        when(documentRepository.findById(1L)).thenReturn(Optional.of(doc));
+
+        DocumentInfoChange change = documentStatusService.updateInfo(1L, " Tên ", "  ", true);
+
+        assertEquals(false, change.changed());
+        verify(documentRepository, never()).updateGroupInfo(any(), any(), any(), any());
+    }
+
     // URL khong phai http/https -> 400, khong ghi gi xuong DB.
     @Test
     void updateInfoRejectsInvalidSourceUrl() {

@@ -337,6 +337,19 @@ class DocumentUploadControllerTest {
                                 "Tên: «Tên cũ» → «Tên mới»");
         }
 
+        // Gửi lại đúng giá trị cũ -> 204 nhưng không ghi nhật ký.
+        @Test
+        @WithMockUser(roles = "ADMIN")
+        void updateInfoWithoutChangesWritesNoAuditLog() throws Exception {
+                when(documentStatusService.updateInfo(42L, "Tên", null, true))
+                                .thenReturn(new DocumentInfoChange("Tên", "Tên", null, null));
+                mockMvc.perform(patch("/api/v1/documents/42")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"Tên\",\"sourceUrl\":null}"))
+                                .andExpect(status().isNoContent());
+                verify(auditLogService, never()).record(any(), any(), any(), any());
+        }
+
         @Test
         @WithMockUser(roles = "PATIENT")
         void updateInfoForbiddenForPatient() throws Exception {

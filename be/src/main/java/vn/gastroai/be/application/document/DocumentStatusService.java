@@ -311,8 +311,12 @@ public class DocumentStatusService {
         String oldSourceUrl = document.getSourceUrl();
         String title = rawTitle == null ? oldTitle : DocumentTitle.normalize(rawTitle);
         String sourceUrl = sourceUrlProvided ? DocumentUploadService.normalizeSourceUrl(rawSourceUrl) : oldSourceUrl;
-        documentRepository.updateGroupInfo(document.groupId(), title, sourceUrl, Instant.now());
-        return new DocumentInfoChange(oldTitle, title, oldSourceUrl, sourceUrl);
+        DocumentInfoChange change = new DocumentInfoChange(oldTitle, title, oldSourceUrl, sourceUrl);
+        // Không đổi gì thì không ghi DB (giữ nguyên updated_at, không làm tài liệu nhảy lên đầu danh sách).
+        if (change.changed()) {
+            documentRepository.updateGroupInfo(document.groupId(), title, sourceUrl, Instant.now());
+        }
+        return change;
     }
 
     /** Dong chinh cua tai lieu chua dong nay (chinh no neu no la dong chinh). */
