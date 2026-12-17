@@ -44,8 +44,9 @@ spring:
 
 server:
   # 1 cổng HTTP duy nhất phục vụ cả API Bệnh nhân (JWT, api/v1/auth/**, api/v1/patient/**) lẫn
-  # API CMS (session, api/v1/cms/**) — không phải 2 server riêng.
-  port: 8080
+  # API CMS (session, api/v1/cms/**) — không phải 2 server riêng. ${PORT:8080} để tương thích
+  # PaaS cấp cổng động qua biến PORT (Render...); local/VPS không set PORT nên vẫn mặc định 8080.
+  port: ${PORT:8080}
 
 app:
   # Kiến trúc đa cơ sở dữ liệu (mục 6 đề cương): Postgres cho Bệnh nhân/chat/RAG, MySQL cho
@@ -53,14 +54,15 @@ app:
   # đúng prefix "app.datasource.postgres" / "app.datasource.mysql" bên dưới.
   datasource:
     postgres:
-      # Cổng 5432 chỉ là default — máy nào cài Postgres ở cổng khác (vd 5433) thì set
-      # POSTGRES_PORT trước khi chạy, không sửa file này.
-      url: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/gastroai
+      # Mặc định localhost:5432/gastroai cho dev local — máy nào cài Postgres ở cổng khác (vd
+      # 5433) thì set POSTGRES_PORT; deploy lên host ngoài (vd Supabase) thì set thêm
+      # POSTGRES_HOST/POSTGRES_DB, không sửa file này.
+      url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:gastroai}
       username: ${POSTGRES_USERNAME:gastroai}
       password: ${POSTGRES_PASSWORD:gastroai}
       driver-class-name: org.postgresql.Driver
     mysql:
-      url: jdbc:mysql://localhost:${MYSQL_PORT:3306}/gastroai_admin?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:gastroai_admin}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       username: ${MYSQL_USERNAME:gastroai}
       password: ${MYSQL_PASSWORD:gastroai}
       driver-class-name: com.mysql.cj.jdbc.Driver
