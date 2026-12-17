@@ -47,6 +47,11 @@ server:
   # API CMS (session, api/v1/cms/**) — không phải 2 server riêng. ${PORT:8080} để tương thích
   # PaaS cấp cổng động qua biến PORT (Render...); local/VPS không set PORT nên vẫn mặc định 8080.
   port: ${PORT:8080}
+  tomcat:
+    threads:
+      # Mặc định 200 (giống Spring Boot mặc định) cho local; Render free 512MB RAM nên set
+      # TOMCAT_MAX_THREADS nhỏ (vd 20) để đỡ tốn bộ nhớ stack (mỗi thread chiếm ~1MB) khi deploy.
+      max: ${TOMCAT_MAX_THREADS:200}
 
 app:
   # Kiến trúc đa cơ sở dữ liệu (mục 6 đề cương): Postgres cho Bệnh nhân/chat/RAG, MySQL cho
