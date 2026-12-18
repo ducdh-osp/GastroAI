@@ -50,6 +50,7 @@ class PatientWebSocketHandshakeInterceptorTest {
         when(claims.getSubject()).thenReturn("7");
         when(claims.get("version", Number.class)).thenReturn(3);
         when(claims.getId()).thenReturn("jti-1");
+        when(claims.getExpiration()).thenReturn(java.util.Date.from(Instant.now().plusSeconds(3600)));
         Patient patient = new Patient();
         patient.setId(7L);
         patient.setTokenVersion(3);

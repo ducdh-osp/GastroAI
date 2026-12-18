@@ -98,7 +98,6 @@ export function BristolJournalTab({
     items,
     loading,
     error,
-    setError,
     page,
     setPage,
     pageSize,
@@ -147,7 +146,7 @@ export function BristolJournalTab({
           ),
         })
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Không thể xoá ghi nhận Bristol.')
+        message.error(err instanceof Error ? err.message : 'Không thể xoá ghi nhận Bristol.')
       }
     })
   }
@@ -192,14 +191,14 @@ export function BristolJournalTab({
         <>
           {date && (
             <Alert
-              className="mb-6"
+              className="mb-4"
               type="info"
               showIcon
               message={`Đang hiển thị các ghi nhận ngày ${formatFilterDate(date)}`}
               action={<Button size="small" onClick={onClearFilter}>Bỏ lọc</Button>}
             />
           )}
-          {error && <Alert type="error" message={error} showIcon className="mb-6" />}
+          {error && <Alert type="error" message={error} showIcon className="mb-4" />}
 
           <Spin spinning={loading}>
             {!loading && groups.length === 0 ? (

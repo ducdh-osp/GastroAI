@@ -125,7 +125,6 @@ export function FoodDiaryJournalTab({
     items,
     loading,
     error,
-    setError,
     page,
     setPage,
     pageSize,
@@ -179,7 +178,7 @@ export function FoodDiaryJournalTab({
           ),
         })
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Không thể xoá nhật ký ăn uống.')
+        message.error(err instanceof Error ? err.message : 'Không thể xoá nhật ký ăn uống.')
       }
     })
   }

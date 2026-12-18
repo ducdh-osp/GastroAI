@@ -11,6 +11,7 @@ import vn.gastroai.be.infrastructure.persistence.postgres.MedicalProfileReposito
 import vn.gastroai.be.infrastructure.persistence.postgres.PatientRepository;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,7 +35,7 @@ class MedicalProfileServiceTest {
     private static MedicalProfileRequest sampleRequest(String medicalHistory, Long version) {
         return new MedicalProfileRequest(
                 version,
-                LocalDate.of(1995, 5, 20), "MALE", 172, 65,
+                LocalDate.of(1995, 5, 20), "MALE", new BigDecimal("172.25"), new BigDecimal("67.5"),
                 medicalHistory,
                 List.of("Penicillin"), List.of("Viem dai trang man"), List.of("Cat ruot thua 2020"),
                 List.of("Omeprazole 20mg"), List.of("Khong dung nap lactose"),
@@ -67,8 +68,12 @@ class MedicalProfileServiceTest {
         assertTrue(response.exists());
         assertEquals(LocalDate.of(1995, 5, 20), response.dateOfBirth());
         assertEquals("MALE", response.gender());
-        assertEquals(172, response.heightCm());
-        assertEquals(65, response.weightKg());
+        assertEquals(new BigDecimal("172.25"), response.heightCm());
+        assertEquals(new BigDecimal("67.5"), response.weightKg());
+        var captor = org.mockito.ArgumentCaptor.forClass(MedicalProfile.class);
+        verify(medicalProfileRepository).saveAndFlush(captor.capture());
+        when(medicalProfileRepository.findByPatientId(1L)).thenReturn(Optional.of(captor.getValue()));
+        assertEquals(new BigDecimal("67.5"), service.getProfile(1L).weightKg());
         assertEquals(List.of("Viem dai trang man"), response.chronicConditions());
         assertEquals(List.of("Cat ruot thua 2020"), response.pastSurgeries());
         assertEquals(List.of("Omeprazole 20mg"), response.currentMedications());

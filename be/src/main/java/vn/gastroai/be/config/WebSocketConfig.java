@@ -12,6 +12,7 @@ import vn.gastroai.be.infrastructure.security.AdminWebSocketHandlerDecoratorFact
 import vn.gastroai.be.infrastructure.security.AdminWebSocketHandshakeInterceptor;
 import vn.gastroai.be.infrastructure.security.StompClientSendBlockingInterceptor;
 import vn.gastroai.be.infrastructure.security.PatientWebSocketHandshakeInterceptor;
+import vn.gastroai.be.infrastructure.security.PatientWebSocketAuthorizationInterceptor;
 
 @Configuration
 @EnableWebSocketMessageBroker
@@ -24,16 +25,19 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final AdminWebSocketHandlerDecoratorFactory adminWebSocketHandlerDecoratorFactory;
     private final StompClientSendBlockingInterceptor stompClientSendBlockingInterceptor;
     private final PatientWebSocketHandshakeInterceptor patientWebSocketHandshakeInterceptor;
+    private final PatientWebSocketAuthorizationInterceptor patientAuthorization;
 
     public WebSocketConfig(
             AdminWebSocketHandshakeInterceptor adminWebSocketHandshakeInterceptor,
             AdminWebSocketHandlerDecoratorFactory adminWebSocketHandlerDecoratorFactory,
             StompClientSendBlockingInterceptor stompClientSendBlockingInterceptor,
-            PatientWebSocketHandshakeInterceptor patientWebSocketHandshakeInterceptor) {
+            PatientWebSocketHandshakeInterceptor patientWebSocketHandshakeInterceptor,
+            PatientWebSocketAuthorizationInterceptor patientAuthorization) {
         this.adminWebSocketHandshakeInterceptor = adminWebSocketHandshakeInterceptor;
         this.adminWebSocketHandlerDecoratorFactory = adminWebSocketHandlerDecoratorFactory;
         this.stompClientSendBlockingInterceptor = stompClientSendBlockingInterceptor;
         this.patientWebSocketHandshakeInterceptor = patientWebSocketHandshakeInterceptor;
+        this.patientAuthorization = patientAuthorization;
     }
 
     @Override
@@ -62,6 +66,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(stompClientSendBlockingInterceptor);
+        registration.interceptors(patientAuthorization, stompClientSendBlockingInterceptor);
+    }
+
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(patientAuthorization);
     }
 }
