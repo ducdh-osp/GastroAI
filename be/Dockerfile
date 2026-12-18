@@ -29,4 +29,15 @@ EXPOSE 8080
 # Metaspace để cân lại, cộng -Xss256k (mặc định ~512k-1m/thread) để mỗi thread Tomcat tốn ít
 # stack hơn, chừa chỗ cho non-heap/OS trong ngân sách 512MB eo hẹp. -XX:+UseSerialGC: GC tốn ít
 # bộ nhớ/CPU hơn, phù hợp container nhỏ (Render free chỉ có 0.1 CPU).
-ENTRYPOINT ["java", "-Xmx220m", "-XX:MaxMetaspaceSize=180m", "-Xss256k", "-XX:+UseSerialGC", "-Djava.net.preferIPv4Stack=true", "-Djdk.tls.client.protocols=TLSv1.2", "-jar", "app.jar"]
+# -Xmx/-XX:MaxMetaspaceSize ở trên vẫn không đủ — Render báo "exceeded its memory limit" và
+# tự restart cả container (OOM-kill tầng hệ điều hành, không phải exception JVM như trước), tức
+# tổng RAM thực tế (RSS) vượt 512MB dù heap+metaspace đã được giới hạn. Phần vượt ra ngoài
+# heap/metaspace: JIT compiler bậc cao (C2) tự học biên dịch các hàm chạy nhiều lần, giữ cả code
+# đã biên dịch (code cache) lẫn chính các luồng biên dịch trong bộ nhớ native — có thể tốn thêm
+# hàng chục-hàng trăm MB mà không flag nào ở trên khống chế được.
+# -XX:TieredStopAtLevel=1: chỉ dùng interpreter + JIT bậc thấp (C1), bỏ hẳn C2 — giảm mạnh bộ nhớ
+# native cho JIT, đổi lại tốc độ throughput khi chạy lâu/tải cao sẽ chậm hơn một chút. Chấp nhận
+# được vì Render free vốn chỉ có 0.1 CPU, không đủ "nóng máy" để C2 phát huy tác dụng.
+# -XX:ReservedCodeCacheSize=64m: C2 tắt nên code cache cần rất ít, giới hạn hẳn để không giữ dư
+# vùng nhớ ảo/reserved không cần thiết.
+ENTRYPOINT ["java", "-Xmx220m", "-XX:MaxMetaspaceSize=180m", "-Xss256k", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=64m", "-Djava.net.preferIPv4Stack=true", "-Djdk.tls.client.protocols=TLSv1.2", "-jar", "app.jar"]
