@@ -18,7 +18,14 @@ public interface AdminRepository extends JpaRepository<Admin, Long> {
 
     Optional<Admin> findByEmail(String email);
 
-    long countByRoleAndAdminLockedAtIsNull(CmsRole role);
+    /**
+     * Lock the shared set before locking a target account. A locking read sees the latest
+     * committed roles/locks even under MySQL REPEATABLE READ; a separate COUNT snapshot
+     * could let concurrent changes both remove the last remaining administrators.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Admin a where a.role = :role and a.adminLockedAt is null order by a.id")
+    List<Admin> findActiveAdminsForUpdate(@Param("role") CmsRole role);
 
     /** Danh sach id moi Admin - dung de danh dau da doc thong bao broadcast cho tung nguoi. */
     @Query("select a.id from Admin a")

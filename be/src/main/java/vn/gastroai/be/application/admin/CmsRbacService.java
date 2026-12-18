@@ -46,13 +46,15 @@ public class CmsRbacService {
 
     @Transactional("mysqlTransactionManager")
     public CmsAccountResponse assignRole(Long accountId, CmsRole role, Long actorAccountId) {
+        // Always take the shared locks first, in the same order as lock().
+        int activeAdminCount = admins.findActiveAdminsForUpdate(CmsRole.ADMIN).size();
         Admin admin = admins.findByIdForUpdate(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay tai khoan CMS"));
         if (actorAccountId != null && actorAccountId.equals(accountId) && role != admin.getRole()) {
             throw new IllegalArgumentException("Khong the tu thay doi vai tro cua chinh minh");
         }
         if (admin.getRole() == CmsRole.ADMIN && role != CmsRole.ADMIN && !admin.isAdminLocked()
-                && admins.countByRoleAndAdminLockedAtIsNull(CmsRole.ADMIN) <= 1) {
+                && activeAdminCount <= 1) {
             throw new IllegalArgumentException("Phai giu lai it nhat 1 tai khoan ADMIN dang hoat dong");
         }
         admin.setRole(role);
@@ -85,6 +87,7 @@ public class CmsRbacService {
 
     @Transactional("mysqlTransactionManager")
     public CmsAccountResponse lock(Long accountId, Long actorAccountId) {
+        int activeAdminCount = admins.findActiveAdminsForUpdate(CmsRole.ADMIN).size();
         Admin admin = admins.findByIdForUpdate(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay tai khoan CMS"));
         if (actorAccountId != null && actorAccountId.equals(accountId)) {
@@ -92,7 +95,7 @@ public class CmsRbacService {
         }
         if (!admin.isAdminLocked()) {
             if (admin.getRole() == CmsRole.ADMIN
-                    && admins.countByRoleAndAdminLockedAtIsNull(CmsRole.ADMIN) <= 1) {
+                    && activeAdminCount <= 1) {
                 throw new IllegalArgumentException("Khong the khoa tai khoan ADMIN hoat dong cuoi cung");
             }
             admin.setAdminLockedAt(Instant.now());

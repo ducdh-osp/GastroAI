@@ -1,12 +1,15 @@
 package vn.gastroai.be.application.chat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
 import vn.gastroai.be.application.document.DocumentExtractionService;
 import vn.gastroai.be.application.document.ExtractionException;
 import vn.gastroai.be.infrastructure.filestorage.ChatAttachmentStorage;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.io.IOException;
 import java.util.Base64;
 import java.util.List;
 
@@ -100,5 +103,54 @@ class ChatAttachmentProcessorTest {
 
         verify(storage, times(1)).delete("uuid1.jpg");
         verify(storage, times(1)).delete("uuid2.pdf");
+    }
+
+    @Test
+    void invalidLaterFileRemovesOnlyFilesFromFailedRequest(@TempDir Path directory) throws IOException {
+        ChatAttachmentStorage realStorage = new ChatAttachmentStorage(directory.toString());
+        ChatAttachmentProcessor realProcessor = new ChatAttachmentProcessor(realStorage, extractionService);
+        byte[] png = {(byte) 0x89, 0x50, 0x4e, 0x47, 1, 2, 3};
+        var existing = realStorage.store(png, "image/png");
+        var valid = new MockMultipartFile("files", "valid.png", "image/png", png);
+        var invalid = new MockMultipartFile("files", "fake.png", "image/png", new byte[]{1, 2, 3});
+
+        assertThrows(IllegalArgumentException.class, () -> realProcessor.process(List.of(valid, valid, invalid)));
+
+        try (var storedFiles = Files.list(directory.resolve("chat-attachments"))) {
+            assertEquals(List.of(existing.path()), storedFiles.toList());
+        }
+        assertTrue(Files.exists(existing.path()));
+    }
+
+    @Test
+    void readFailureOfLaterFileCleansUpEarlierFiles() throws IOException {
+        byte[] bytes = {1, 2, 3};
+        var valid = new MockMultipartFile("files", "valid.png", "image/png", bytes);
+        var unreadable = new MockMultipartFile("files", "broken.png", "image/png", bytes) {
+            @Override
+            public byte[] getBytes() throws IOException {
+                throw new IOException("Cannot read request body");
+            }
+        };
+        when(storage.store(bytes, "image/png"))
+                .thenReturn(new ChatAttachmentStorage.StoredFile("saved.png", Path.of("saved.png"), "image/png"));
+
+        assertThrows(IllegalStateException.class, () -> processor.process(List.of(valid, unreadable)));
+
+        verify(storage).delete("saved.png");
+    }
+
+    @Test
+    void unexpectedExtractionFailureCleansUpStoredDocument() {
+        byte[] bytes = {1, 2, 3};
+        var file = new MockMultipartFile("files", "document.pdf", "application/pdf", bytes);
+        var path = Path.of("saved.pdf");
+        when(storage.store(bytes, "application/pdf"))
+                .thenReturn(new ChatAttachmentStorage.StoredFile("saved.pdf", path, "application/pdf"));
+        when(extractionService.extract(path)).thenThrow(new IllegalStateException("Unexpected extraction failure"));
+
+        assertThrows(IllegalStateException.class, () -> processor.process(List.of(file)));
+
+        verify(storage).delete("saved.pdf");
     }
 }
