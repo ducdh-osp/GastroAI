@@ -8,6 +8,8 @@ import java.util.Optional;
 
 public interface ChatAttachmentRepository extends JpaRepository<ChatAttachment, Long> {
 
+    List<ChatAttachment> findByMessageSessionId(Long sessionId);
+
     /** Lấy đính kèm của nhiều tin nhắn 1 lượt - dùng khi liệt kê cả phiên để tránh N+1 query. */
     List<ChatAttachment> findByMessageIdIn(List<Long> messageIds);
 

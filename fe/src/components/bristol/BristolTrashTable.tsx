@@ -60,6 +60,7 @@ export function BristolTrashTable({ onRestored }: BristolTrashTableProps) {
         await restoreBristolLog(id)
         reload()
         onRestored?.()
+        message.success('Đã khôi phục ghi nhận Bristol.')
       } catch (err) {
         // UC0020 - 409 (qua han 30 ngay) hien thi thang message.error, roi tai lai thung rac
         // de dong qua han bien mat (da bi job don dep xoa hoac se som bi xoa).

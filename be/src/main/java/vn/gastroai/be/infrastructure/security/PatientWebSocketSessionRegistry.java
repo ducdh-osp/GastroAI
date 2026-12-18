@@ -43,4 +43,8 @@ public class PatientWebSocketSessionRegistry {
         }
         return true;
     }
+
+    public java.util.List<WebSocketSession> sessions() {
+        return sessionsByPatient.values().stream().flatMap(Set::stream).toList();
+    }
 }

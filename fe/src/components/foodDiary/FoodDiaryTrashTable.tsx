@@ -58,6 +58,7 @@ export function FoodDiaryTrashTable({ onRestored }: FoodDiaryTrashTableProps) {
         await restoreFoodDiaryEntry(id)
         reload()
         onRestored?.()
+        message.success('Đã khôi phục bữa ăn.')
       } catch (err) {
         // UC0020 - 409 (qua han 30 ngay) hien thi thang message.error, roi tai lai thung rac
         // de dong qua han bien mat (da bi job don dep xoa hoac se som bi xoa).

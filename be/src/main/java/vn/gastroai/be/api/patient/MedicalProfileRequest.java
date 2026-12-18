@@ -1,12 +1,14 @@
 package vn.gastroai.be.api.patient;
 
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.List;
 
 /** UC0009/UC0010 - body cua PUT /api/v1/patient/medical-profile. Tat ca field duoc phep
@@ -22,10 +24,12 @@ public record MedicalProfileRequest(
         String gender,
         @Min(value = 30, message = "chieu cao toi thieu 30cm")
         @Max(value = 300, message = "chieu cao toi da 300cm")
-        Integer heightCm,
+        @Digits(integer = 3, fraction = 2, message = "Chiều cao tối đa 2 chữ số thập phân")
+        BigDecimal heightCm,
         @Min(value = 1, message = "can nang toi thieu 1kg")
         @Max(value = 500, message = "can nang toi da 500kg")
-        Integer weightKg,
+        @Digits(integer = 3, fraction = 2, message = "Cân nặng tối đa 2 chữ số thập phân")
+        BigDecimal weightKg,
         @Size(max = 5000, message = "ghi chu tien su toi da 5000 ky tu") String medicalHistory,
         List<@Size(max = 200, message = "moi muc toi da 200 ky tu") String> allergies,
         List<@Size(max = 200, message = "moi muc toi da 200 ky tu") String> chronicConditions,

@@ -9,6 +9,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import vn.gastroai.be.infrastructure.filestorage.ChatAttachmentStorage;
 import vn.gastroai.be.application.support.OwnedResourceLoader;
 import vn.gastroai.be.application.support.ResourceNotFoundException;
 import vn.gastroai.be.application.rag.RagAnswer;
@@ -49,19 +52,21 @@ public class ChatHistoryService {
     private final PatientRepository patientRepository;
     private final ChatAttachmentRepository attachmentRepository;
     private final ObjectMapper objectMapper;
+    private final ChatAttachmentStorage attachmentStorage;
 
     public ChatHistoryService(ChatSessionRepository sessionRepository,
             ChatMessageRepository messageRepository,
             MessageRatingRepository ratingRepository,
             PatientRepository patientRepository,
             ChatAttachmentRepository attachmentRepository,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, ChatAttachmentStorage attachmentStorage) {
         this.sessionRepository = sessionRepository;
         this.messageRepository = messageRepository;
         this.ratingRepository = ratingRepository;
         this.patientRepository = patientRepository;
         this.attachmentRepository = attachmentRepository;
         this.objectMapper = objectMapper;
+        this.attachmentStorage = attachmentStorage;
     }
 
     @Transactional("postgresTransactionManager")
@@ -154,7 +159,7 @@ public class ChatHistoryService {
         // Lấy hoặc tạo phiên
         ChatSession session;
         if (sessionId != null) {
-            session = OwnedResourceLoader.loadOwned(sessionRepository.findById(sessionId),
+            session = OwnedResourceLoader.loadOwned(sessionRepository.findForUpdate(sessionId),
                     s -> s.getPatient().getId().equals(patientId),
                     "Khong tim thay phien chat hoac ban khong co quyen truy cap");
         } else {
@@ -190,6 +195,10 @@ public class ChatHistoryService {
             return;
         ChatMessage message = messageRepository.findById(patientMessageId)
                 .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay tin nhan"));
+        // Serialize attachment linking with deletion so a concurrent upload cannot
+        // add a file after deleteSession has collected its cleanup list.
+        sessionRepository.findForUpdate(message.getSession().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay phien chat"));
         for (ChatAttachmentProcessor.AttachmentResult attachment : attachments) {
             attachmentRepository.save(new ChatAttachment(message, attachment.storedName(),
                     attachment.originalFilename(), attachment.contentType(), attachment.sizeBytes()));
@@ -267,12 +276,21 @@ public class ChatHistoryService {
     /** Xóa phiên thuộc bệnh nhân cùng toàn bộ tin nhắn và đánh giá liên quan. */
     @Transactional("postgresTransactionManager")
     public void deleteSession(Long patientId, Long sessionId) {
-        ChatSession session = OwnedResourceLoader.loadOwned(sessionRepository.findById(sessionId),
+        ChatSession session = OwnedResourceLoader.loadOwned(sessionRepository.findForUpdate(sessionId),
                 s -> s.getPatient().getId().equals(patientId),
                 "Khong tim thay phien chat hoac ban khong co quyen truy cap");
         // Các FK chat_messages/session_id và message_ratings/message_id có ON DELETE
         // CASCADE.
+        List<String> storedNames = attachmentRepository.findByMessageSessionId(sessionId).stream()
+                .map(ChatAttachment::getStoredName).toList();
         sessionRepository.delete(session);
+        // A rollback must preserve files along with their database records.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                storedNames.forEach(attachmentStorage::delete);
+            }
+        });
     }
 
     // ─────────────────────────────── Rating ─────────────────────────────────

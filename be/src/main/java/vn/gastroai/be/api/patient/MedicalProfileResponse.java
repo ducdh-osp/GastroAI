@@ -1,6 +1,7 @@
 package vn.gastroai.be.api.patient;
 
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -15,8 +16,8 @@ public record MedicalProfileResponse(
         Long version,
         LocalDate dateOfBirth,
         String gender,
-        Integer heightCm,
-        Integer weightKg,
+        BigDecimal heightCm,
+        BigDecimal weightKg,
         String medicalHistory,
         List<String> allergies,
         List<String> chronicConditions,

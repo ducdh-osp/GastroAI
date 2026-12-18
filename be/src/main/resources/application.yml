@@ -3,6 +3,9 @@
 # nhau, dùng SMTP khác nhau... mà không cần sửa file này, chỉ cần set env var trước khi chạy.
 
 spring:
+  jackson:
+    deserialization:
+      accept-float-as-int: false
   application:
     name: be
   # File riêng từng máy, KHÔNG commit (xem be/.gitignore) - dùng để mỗi thành viên tự lưu

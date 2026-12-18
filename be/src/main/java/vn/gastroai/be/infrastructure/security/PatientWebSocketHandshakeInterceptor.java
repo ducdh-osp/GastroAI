@@ -18,6 +18,9 @@ import java.util.Map;
 public class PatientWebSocketHandshakeInterceptor implements HandshakeInterceptor {
 
     public static final String PATIENT_ID_ATTRIBUTE = "PATIENT_ID";
+    public static final String TOKEN_ID_ATTRIBUTE = "PATIENT_TOKEN_ID";
+    public static final String TOKEN_VERSION_ATTRIBUTE = "PATIENT_TOKEN_VERSION";
+    public static final String TOKEN_EXPIRY_ATTRIBUTE = "PATIENT_TOKEN_EXPIRY";
 
     private final JwtService jwtService;
     private final PatientRepository patientRepository;
@@ -52,6 +55,9 @@ public class PatientWebSocketHandshakeInterceptor implements HandshakeIntercepto
                 return false;
             }
             attributes.put(PATIENT_ID_ATTRIBUTE, patientId);
+            attributes.put(TOKEN_ID_ATTRIBUTE, claims.getId());
+            attributes.put(TOKEN_VERSION_ATTRIBUTE, version.intValue());
+            attributes.put(TOKEN_EXPIRY_ATTRIBUTE, claims.getExpiration().toInstant());
             return true;
         } catch (JwtException | IllegalArgumentException exception) {
             response.setStatusCode(HttpStatus.FORBIDDEN);

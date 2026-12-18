@@ -7,6 +7,7 @@ import lombok.Setter;
 import vn.gastroai.be.domain.auth.Patient;
 
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
@@ -47,11 +48,11 @@ public class MedicalProfile {
     @Column(length = 10)
     private String gender;
 
-    @Column(name = "height_cm")
-    private Integer heightCm;
+    @Column(name = "height_cm", precision = 5, scale = 2)
+    private BigDecimal heightCm;
 
-    @Column(name = "weight_kg")
-    private Integer weightKg;
+    @Column(name = "weight_kg", precision = 5, scale = 2)
+    private BigDecimal weightKg;
 
     @Column(name = "medical_history", columnDefinition = "TEXT")
     private String medicalHistory;

@@ -42,7 +42,7 @@ export function BristolLogModal({ open, log, saving, onCancel, onSubmit }: Brist
         bristolType: values.bristolType,
         notes: values.notes?.trim() || null,
       })
-    })
+    }).catch(() => { /* Form displays validation errors next to the relevant fields. */ })
   }
 
   return (
