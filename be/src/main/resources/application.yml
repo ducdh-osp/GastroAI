@@ -111,6 +111,13 @@ app:
   # query string ở trang VerifyEmailPage/ResetPasswordPage.
   mail:
     from: ${MAIL_FROM:no-reply@gastroai.vn}
+    # Doc boi EmailTransportConfig. Render chan outbound SMTP (port 465/587) tren Free Web Service
+    # nen SMTP that su chi dung duoc o local hoac goi tra phi. Set BREVO_API_KEY (tai khoan mien phi
+    # tren brevo.com, khong can the) de chuyen sang goi REST API cua Brevo qua HTTPS — khong bi chan.
+    # Khong set thi mac dinh dung SMTP nhu truoc gio, khong anh huong setup local cua ai.
+    brevo:
+      api-key: ${BREVO_API_KEY:}
+      sender-name: ${BREVO_SENDER_NAME:GastroAI}
     verification-base-url: ${VERIFICATION_BASE_URL:http://localhost:5173/verify-email}
     reset-password-base-url: ${RESET_PASSWORD_BASE_URL:http://localhost:5173/reset-password}
     application-base-url: ${APPLICATION_BASE_URL:http://localhost:5173}
