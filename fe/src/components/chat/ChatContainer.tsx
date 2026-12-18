@@ -13,7 +13,7 @@ import {
   WarningFilled,
 } from '@ant-design/icons'
 import { Alert, App, Button, Drawer, Input, Spin, Tooltip, Typography } from 'antd'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChatRequestCoordinator } from '../../lib/chatRequestCoordinator'
 import { ChatInput } from './ChatInput'
@@ -34,6 +34,19 @@ import { formatChatSessionTitle } from '../../lib/format'
 import type { Attachment, ChatSessionSummary, Message, RatingValue, SendMessageRequest } from '../../api/chat'
 
 const { Text } = Typography
+
+// Match Tailwind's lg breakpoint for the sidebar / drawer layout.
+const DESKTOP_HISTORY_QUERY = '(min-width: 64rem)'
+
+function subscribeDesktopHistory(onChange: () => void) {
+  const media = window.matchMedia(DESKTOP_HISTORY_QUERY)
+  media.addEventListener('change', onChange)
+  return () => media.removeEventListener('change', onChange)
+}
+
+function getDesktopHistorySnapshot() {
+  return window.matchMedia(DESKTOP_HISTORY_QUERY).matches
+}
 
 function getSessionTimeGroup(isoString: string): 'Hôm nay' | '7 ngày qua' | 'Trước đó' {
   const target = new Date(isoString)
@@ -63,6 +76,9 @@ export function ChatContainer() {
   const [exportingSessionId, setExportingSessionId] = useState<number | null>(null)
   const [historyCollapsed, setHistoryCollapsed] = useState(false)
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
+  const isDesktop = useSyncExternalStore(subscribeDesktopHistory, getDesktopHistorySnapshot)
+  const historyOpen = isDesktop ? !historyCollapsed : mobileHistoryOpen
+  const historyToggleLabel = historyOpen ? 'Thu gọn thanh lịch sử' : 'Mở thanh lịch sử'
 
   // ── Phiên chat hiện tại ──
   const [currentSessionId, setCurrentSessionId] = useState<number | null>(resumeSessionId)
@@ -365,7 +381,7 @@ export function ChatContainer() {
     return Array.from(groups.entries())
   }, [sessions])
 
-  function renderHistoryContent(showCollapseButton: boolean) {
+  function renderHistoryContent() {
     return (
       <div className="flex h-full min-h-0 flex-col bg-white dark:bg-neutral-900">
         <div className="shrink-0 space-y-2.5 border-b border-slate-100 p-3.5 dark:border-white/10">
@@ -378,16 +394,6 @@ export function ChatContainer() {
             >
               Cuộc trò chuyện mới
             </Button>
-            {showCollapseButton && (
-              <Tooltip title="Thu gọn thanh lịch sử">
-                <Button
-                  type="text"
-                  icon={<MenuFoldOutlined />}
-                  aria-label="Thu gọn thanh lịch sử"
-                  onClick={() => setHistoryCollapsed(true)}
-                />
-              </Tooltip>
-            )}
           </div>
 
           <Input
@@ -457,12 +463,12 @@ export function ChatContainer() {
   return (
     <div className="flex h-full min-h-0 w-full overflow-hidden">
       {/* Thanh lịch sử phiên chat bên trái (Desktop) */}
-      {!historyCollapsed && (
+      {isDesktop && !historyCollapsed && (
         <aside
           aria-label="Lịch sử phiên trò chuyện"
           className="hidden h-full w-72 shrink-0 flex-col border-r border-slate-200 lg:flex xl:w-80 dark:border-white/10"
         >
-          {renderHistoryContent(true)}
+          {renderHistoryContent()}
         </aside>
       )}
 
@@ -470,39 +476,31 @@ export function ChatContainer() {
       <Drawer
         placement="left"
         title="Lịch sử trò chuyện"
-        open={mobileHistoryOpen}
+        open={!isDesktop && mobileHistoryOpen}
         onClose={() => setMobileHistoryOpen(false)}
         size={320}
         styles={{ body: { padding: 0 } }}
         className="lg:hidden"
       >
-        {renderHistoryContent(false)}
+        {renderHistoryContent()}
       </Drawer>
 
       {/* Vùng tư vấn AI chính bên phải */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f7faf9] dark:bg-[#0a0a0a]">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 dark:border-white/10 dark:bg-neutral-900">
           <div className="flex min-w-0 items-center gap-3">
-            <Tooltip title="Mở thanh lịch sử">
+            <Tooltip title={historyToggleLabel}>
               <Button
                 type="text"
-                icon={<MenuUnfoldOutlined />}
-                aria-label="Mở thanh lịch sử"
-                className="lg:hidden"
-                onClick={() => setMobileHistoryOpen(true)}
+                icon={historyOpen ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
+                aria-label={historyToggleLabel}
+                aria-expanded={historyOpen}
+                onClick={() => {
+                  if (isDesktop) setHistoryCollapsed((collapsed) => !collapsed)
+                  else setMobileHistoryOpen((open) => !open)
+                }}
               />
             </Tooltip>
-            {historyCollapsed && (
-              <Tooltip title="Mở thanh lịch sử">
-                <Button
-                  type="text"
-                  icon={<MenuUnfoldOutlined />}
-                  aria-label="Mở thanh lịch sử"
-                  className="hidden lg:inline-flex"
-                  onClick={() => setHistoryCollapsed(false)}
-                />
-              </Tooltip>
-            )}
             <span
               className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-teal-700 text-base text-white shadow-sm shadow-teal-700/20"
               aria-hidden="true"

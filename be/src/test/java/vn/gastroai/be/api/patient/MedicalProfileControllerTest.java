@@ -38,6 +38,26 @@ class MedicalProfileControllerTest {
 
     @Test
     @WithMockUser(username = "1", roles = "PATIENT")
+    void preservesDecimalMeasurements() throws Exception {
+        mockMvc.perform(put("/api/v1/patient/medical-profile").with(csrf())
+                        .contentType("application/json")
+                        .content("{\"heightCm\":172.25,\"weightKg\":67.5}"))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(medicalProfileService).upsertProfile(org.mockito.ArgumentMatchers.eq(1L),
+                org.mockito.ArgumentMatchers.argThat(r -> r.heightCm().compareTo(new java.math.BigDecimal("172.25")) == 0
+                        && r.weightKg().compareTo(new java.math.BigDecimal("67.5")) == 0));
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
+    void rejectsPrecisionThatWouldBeRoundedInDatabase() throws Exception {
+        mockMvc.perform(put("/api/v1/patient/medical-profile").with(csrf())
+                        .contentType("application/json").content("{\"weightKg\":67.555}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "PATIENT")
     void rejectsHeightOutOfRange() throws Exception {
         mockMvc.perform(put("/api/v1/patient/medical-profile")
                         .with(csrf())

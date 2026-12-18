@@ -22,7 +22,8 @@ class ChatHistoryStreamingTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final ChatAttachmentRepository attachments = mock(ChatAttachmentRepository.class);
     private final ChatHistoryService history = new ChatHistoryService(sessions, messages,
-            mock(MessageRatingRepository.class), mock(PatientRepository.class), attachments, new ObjectMapper());
+            mock(MessageRatingRepository.class), mock(PatientRepository.class), attachments, new ObjectMapper(),
+            mock(vn.gastroai.be.infrastructure.filestorage.ChatAttachmentStorage.class));
     private ChatSession session;
 
     @BeforeEach void setup() {

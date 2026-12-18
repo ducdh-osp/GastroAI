@@ -212,11 +212,17 @@ export default function MedicalProfilePage() {
                   <Form.Item label="Giới tính" name="gender">
                     <Select allowClear placeholder="Chọn giới tính" options={GENDER_OPTIONS} />
                   </Form.Item>
-                  <Form.Item label="Chiều cao (cm)" name="heightCm">
-                    <InputNumber className="w-full" min={30} max={300} placeholder="Vd: 170" />
+                  <Form.Item label="Chiều cao (cm)" name="heightCm" rules={[{
+                    validator: (_, value) => value == null || /^\d+(\.\d{1,2})?$/.test(String(value))
+                      ? Promise.resolve() : Promise.reject(new Error('Chiều cao tối đa 2 chữ số thập phân')),
+                  }]}>
+                    <InputNumber className="w-full" min={30} max={300} step={0.1} placeholder="Vd: 170.5" />
                   </Form.Item>
-                  <Form.Item label="Cân nặng (kg)" name="weightKg">
-                    <InputNumber className="w-full" min={1} max={500} placeholder="Vd: 65" />
+                  <Form.Item label="Cân nặng (kg)" name="weightKg" rules={[{
+                    validator: (_, value) => value == null || /^\d+(\.\d{1,2})?$/.test(String(value))
+                      ? Promise.resolve() : Promise.reject(new Error('Cân nặng tối đa 2 chữ số thập phân')),
+                  }]}>
+                    <InputNumber className="w-full" min={1} max={500} step={0.1} placeholder="Vd: 67.5" />
                   </Form.Item>
                 </div>
 

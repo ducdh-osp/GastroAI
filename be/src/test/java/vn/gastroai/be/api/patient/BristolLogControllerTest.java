@@ -46,6 +46,16 @@ class BristolLogControllerTest {
 
         @Test
         @WithMockUser(username = "1", roles = "PATIENT")
+        void rejectsFractionalBristolType() throws Exception {
+                mockMvc.perform(post("/api/v1/patient/bristol-logs").with(csrf())
+                                .contentType("application/json")
+                                .content("{\"loggedAt\":\"2026-01-01T08:00:00Z\",\"bristolType\":3.9}"))
+                                .andExpect(status().isBadRequest());
+                org.mockito.Mockito.verifyNoInteractions(bristolLogService);
+        }
+
+        @Test
+        @WithMockUser(username = "1", roles = "PATIENT")
         void createRejectsBristolTypeOutOfRange() throws Exception {
                 mockMvc.perform(post("/api/v1/patient/bristol-logs")
                                 .with(csrf())
