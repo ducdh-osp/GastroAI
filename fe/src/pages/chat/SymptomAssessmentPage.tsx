@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined, CheckCircleOutlined, ExclamationCircleOutlined, HeartOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, CheckCircleOutlined, ExclamationCircleOutlined, HeartOutlined, PhoneOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Checkbox, Input, Result, Steps, Tag, Typography } from 'antd'
 import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -139,6 +139,77 @@ const patientGroupNotice: Partial<Record<PatientGroup, { title: string; descript
       'Hệ thống vẫn đánh giá mức độ dựa trên triệu chứng, sinh hoạt và diễn tiến bạn cung cấp, đồng thời khuyến nghị tham khảo thêm nhân viên y tế.',
   },
 }
+
+const emergencyGeneralSteps: { title: string; detail: string }[] = [
+  {
+    title: 'Gọi 115 hoặc nhờ người thân đưa đến phòng cấp cứu ngay',
+    detail: 'Tuyệt đối không tự lái xe khi đang có dấu hiệu cảnh báo khẩn cấp.',
+  },
+  {
+    title: 'Giữ tư thế an toàn và theo dõi hô hấp',
+    detail: 'Nghỉ yên tại chỗ; nếu đang buồn nôn, nôn hoặc lơ mơ, hãy nằm nghiêng sang một bên để tránh sặc đường thở.',
+  },
+  {
+    title: 'Nhịn ăn uống và không tự ý dùng thuốc',
+    detail: 'Không ăn, không uống nước/sữa và không uống thuốc giảm đau, thuốc kháng acid hay thuốc cầm máu vì có thể cần nội soi hoặc xử trí ngoại khoa khẩn.',
+  },
+  {
+    title: 'Chuẩn bị thông tin cho nhân viên y tế',
+    detail: 'Ghi nhớ thời điểm khởi phát triệu chứng, bệnh nền, tiền sử dị ứng và mang theo vỏ/danh sách thuốc đang dùng (đặc biệt aspirin, NSAIDs, thuốc chống đông).',
+  },
+]
+
+interface SignSpecificGuidance {
+  key: string
+  title: string
+  detail: string
+  signs: WarningSign[]
+}
+
+const emergencySpecificGuidance: SignSpecificGuidance[] = [
+  {
+    key: 'GI_BLEEDING',
+    title: 'Lưu ý với dấu hiệu xuất huyết tiêu hóa',
+    detail: 'Không cố ép nôn thêm; nếu có thể hãy chụp nhanh ảnh chất nôn hoặc phân để bác sĩ ước lượng lượng máu mất. Báo ngay nếu thấy hoa mắt, vã mồ hôi lạnh hoặc da xanh tái.',
+    signs: ['BLOOD_IN_VOMIT', 'BLACK_OR_BLOODY_STOOL'],
+  },
+  {
+    key: 'ACUTE_ABDOMEN',
+    title: 'Lưu ý với đau bụng cấp / nghi tắc ruột',
+    detail: 'Tuyệt đối không chườm nóng, không xoa bóp hay ấn mạnh lên vùng bụng và không uống thuốc giảm đau vì có thể làm che lấp triệu chứng ngoại khoa.',
+    signs: ['SUDDEN_SEVERE_ABDOMINAL_PAIN', 'RIGID_OR_TENDER_ABDOMEN', 'UNABLE_TO_PASS_STOOL_OR_GAS', 'PAIN_RADIATING_TO_BACK_OR_SHOULDER'],
+  },
+  {
+    key: 'CARDIOPULMONARY',
+    title: 'Lưu ý với khó thở / đau tức ngực',
+    detail: 'Nới lỏng quần áo vùng cổ và ngực, giữ tư thế ngồi tựa lưng hoặc nửa nằm nửa ngồi nếu còn tỉnh táo, tránh đi lại gắng sức.',
+    signs: ['BREATHING_DIFFICULTY_OR_CHEST_PAIN'],
+  },
+  {
+    key: 'SHOCK_DEHYDRATION',
+    title: 'Lưu ý với ngất / lú lẫn / mất nước nặng',
+    detail: 'Đặt người bệnh nằm phẳng (hoặc nằm nghiêng nếu buồn nôn/nôn), giữ ấm cơ thể và không đổ nước hay thức ăn vào miệng khi đang lơ mơ.',
+    signs: ['FAINTING_OR_CONFUSION', 'SEVERE_DEHYDRATION'],
+  },
+  {
+    key: 'INFECTION_BILIARY',
+    title: 'Lưu ý với sốt cao / vàng da kèm đau bụng',
+    detail: 'Theo dõi thân nhiệt và mức độ tỉnh táo; không tự ý dùng kháng sinh hoặc thuốc giảm đau liều cao trước khi được bác sĩ thăm khám.',
+    signs: ['HIGH_FEVER_WITH_ABDOMINAL_PAIN', 'JAUNDICE_WITH_ABDOMINAL_PAIN'],
+  },
+  {
+    key: 'URINARY_RETENTION',
+    title: 'Lưu ý với bí tiểu cấp',
+    detail: 'Không cố rặn mạnh và không uống dồn thêm nhiều nước; cần đến cơ sở y tế sớm để được xử trí giải áp bàng quang an toàn.',
+    signs: ['UNABLE_TO_URINATE'],
+  },
+  {
+    key: 'DIABETES_VOMITING',
+    title: 'Lưu ý với người tiểu đường kèm nôn',
+    detail: 'Nếu có máy đo đường huyết tại nhà, đo nhanh 1 lần và báo chỉ số cùng loại insulin/thuốc tiểu đường đang dùng cho nhân viên y tế 115.',
+    signs: ['DIABETES_WITH_VOMITING'],
+  },
+]
 
 function getCareAdvice(careRecommendation?: CareRecommendation) {
   if (careRecommendation === 'EMERGENCY_CARE') {
@@ -293,6 +364,9 @@ export default function SymptomAssessmentPage() {
   const warningSet = new Set(answers.warningSigns ?? [])
   const emergencySelected = emergencyWarningOptions.some((option) => warningSet.has(option.value))
   const isEmergencyShortcut = result?.id === 0
+  const matchedSpecificGuidance = emergencySpecificGuidance.filter((guide) =>
+    guide.signs.some((sign) => warningSet.has(sign)),
+  )
   const careAdvice = result
     ? (getCareAdvice(result.careRecommendation) ?? {
       type: 'info' as const,
@@ -352,18 +426,61 @@ export default function SymptomAssessmentPage() {
                 title={careAdvice.title}
                 description={
                   result.emergency ? (
-                    <span>
-                      Nếu dấu hiệu đang xảy ra, hãy gọi{' '}
-                      <a href="tel:115" className="font-bold underline">115</a>{' '}
-                      hoặc đến cơ sở y tế gần nhất ngay; đừng chờ chatbot đánh giá thêm.
-                      {result.careRecommendation !== 'EMERGENCY_CARE' && ` ${careAdvice.description}`}
-                    </span>
+                    <div className="flex flex-col gap-2.5">
+                      <div>
+                        Nếu dấu hiệu đang xảy ra, hãy gọi{' '}
+                        <strong className="font-bold text-red-700 dark:text-red-300">115</strong>{' '}
+                        hoặc đến cơ sở y tế gần nhất ngay; đừng chờ chatbot đánh giá thêm.
+                        {result.careRecommendation !== 'EMERGENCY_CARE' && ` ${careAdvice.description}`}
+                      </div>
+                      <div className="inline-flex w-fit flex-wrap items-center gap-2 rounded-lg border border-red-300 bg-white/90 px-3 py-1.5 text-xs font-semibold text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200">
+                        <PhoneOutlined />
+                        <span>Khuyến nghị khẩn cấp: Gọi ngay 115 hoặc nhờ người thân đưa đến khoa Cấp cứu gần nhất.</span>
+                      </div>
+                    </div>
                   ) : (
                     careAdvice.description
                   )
                 }
               />
             </Card>
+
+            {result.emergency && (
+              <Card
+                title={
+                  <span className="flex items-center gap-2 text-red-700 dark:text-red-300">
+                    <SafetyCertificateOutlined />
+                    <span>Hướng dẫn xử trí an toàn trong lúc chờ cấp cứu</span>
+                  </span>
+                }
+                className="rounded-2xl border-red-200/80 shadow-sm dark:border-red-900/60! dark:bg-neutral-800!"
+              >
+                <div className="flex flex-col gap-5">
+                  <ol className="m-0 list-decimal space-y-2.5 pl-5 text-sm text-slate-800 dark:text-slate-100">
+                    {emergencyGeneralSteps.map((item) => (
+                      <li key={item.title} className="leading-relaxed">
+                        <Text strong>{item.title}:</Text> {item.detail}
+                      </li>
+                    ))}
+                  </ol>
+
+                  {matchedSpecificGuidance.length > 0 && (
+                    <div className="rounded-xl border border-red-200 bg-red-50/70 p-4 dark:border-red-900/60 dark:bg-red-950/35">
+                      <Text strong className="text-red-800 dark:text-red-200">
+                        Lưu ý riêng theo dấu hiệu bạn đã chọn
+                      </Text>
+                      <ul className="m-0 mt-2.5 list-disc space-y-2 pl-5 text-sm text-red-900 dark:text-red-100">
+                        {matchedSpecificGuidance.map((guide) => (
+                          <li key={guide.key} className="leading-relaxed">
+                            <span className="font-semibold">{guide.title}:</span> {guide.detail}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            )}
 
             <Card title="Tóm tắt câu trả lời" className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
               <dl className="grid gap-4 sm:grid-cols-2">
@@ -414,7 +531,7 @@ export default function SymptomAssessmentPage() {
               <Button size="middle" className="!h-10 !rounded-lg !px-5 font-medium" onClick={goBack}>Quay lại</Button>
               <Button size="middle" className="!h-10 !rounded-lg !px-5 font-medium" icon={<HeartOutlined />} onClick={restart}>Đánh giá mới</Button>
               <Button
-                type="primary"
+                type={result.emergency ? 'default' : 'primary'}
                 size="middle"
                 className="!h-10 !rounded-lg !px-6 font-medium shadow-xs"
                 onClick={() => {
@@ -448,7 +565,7 @@ export default function SymptomAssessmentPage() {
                       <div className="space-y-2">
                         <div>
                           Hãy ưu tiên gọi{' '}
-                          <a href="tel:115" className="font-bold underline">115</a>{' '}
+                          <strong className="font-bold text-red-700 dark:text-red-300">115</strong>{' '}
                           hoặc đến cơ sở y tế gần nhất ngay lập tức — không cần chờ hoàn thành hết 5 bước.
                         </div>
                         <Button type="primary" danger size="small" onClick={triggerImmediateEmergencyWarning}>
