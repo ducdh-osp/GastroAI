@@ -1085,14 +1085,34 @@ export default function CmsCatalogsPage() {
           }}
           okText={editingItem ? 'Lưu thay đổi' : 'Thêm mới'}
           cancelText="Hủy bỏ"
+          centered
           destroyOnHidden
           width={600}
+          styles={{
+            header: {
+              paddingBottom: 12,
+              marginBottom: 0,
+              borderBottom: '1px solid rgba(148, 163, 184, 0.25)',
+            },
+            body: {
+              maxHeight: '66vh',
+              overflowY: 'auto',
+              paddingTop: 16,
+              paddingBottom: 8,
+              paddingRight: 8,
+            },
+            footer: {
+              paddingTop: 12,
+              marginTop: 0,
+              borderTop: '1px solid rgba(148, 163, 184, 0.25)',
+            },
+          }}
         >
           {modalError && (
             <Alert title="Không thể lưu danh mục" description={modalError} type="error" showIcon className="mb-4!" />
           )}
 
-          <Form form={form} layout="vertical" className="mt-4" initialValues={{ sortOrder: 10, active: true }}>
+          <Form form={form} layout="vertical" initialValues={{ sortOrder: 10, active: true }}>
             <Form.Item
               name="type"
               label="Loại danh mục chuẩn hóa"
@@ -1415,7 +1435,25 @@ export default function CmsCatalogsPage() {
           centered
           destroyOnHidden
           width={680}
-          styles={{ body: { maxHeight: '74vh', overflowY: 'auto', paddingRight: 4 } }}
+          styles={{
+            header: {
+              paddingBottom: 12,
+              marginBottom: 0,
+              borderBottom: '1px solid rgba(148, 163, 184, 0.25)',
+            },
+            body: {
+              maxHeight: '66vh',
+              overflowY: 'auto',
+              paddingTop: 16,
+              paddingBottom: 8,
+              paddingRight: 8,
+            },
+            footer: {
+              paddingTop: 12,
+              marginTop: 0,
+              borderTop: '1px solid rgba(148, 163, 184, 0.25)',
+            },
+          }}
         >
           <div className="mb-4 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60 p-3 rounded-lg border border-slate-200 dark:border-slate-800">
             💡 <strong>Mã chuẩn hóa mới</strong> sau khi thêm sẽ có đầy đủ huy hiệu (Tag chuẩn), mô tả ý nghĩa y khoa và phạm vi phục vụ màn hình, xuất hiện trực tiếp trong danh sách chọn của Bác sĩ và bảng quản trị.
