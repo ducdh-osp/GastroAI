@@ -12,14 +12,14 @@ import java.util.Properties;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-class EmailTransportTest {
+class SmtpEmailTransportTest {
 
     @Test
     void createsUtf8MultipartAlternativeMessage() throws Exception {
         JavaMailSender sender = mock(JavaMailSender.class);
         MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
         when(sender.createMimeMessage()).thenReturn(message);
-        EmailTransport transport = new EmailTransport(sender, "no-reply@gastroai.vn");
+        SmtpEmailTransport transport = new SmtpEmailTransport(sender, "no-reply@gastroai.vn");
 
         transport.send("user@example.com", new RenderedEmail(
                 "Nhắc uống thuốc", "<p>Đã đến giờ uống thuốc</p>", "Đã đến giờ uống thuốc"));
