@@ -57,6 +57,28 @@ class TriageServiceTest {
     }
 
     @Test
+    void doesNotFlagWhenPatientExplicitlyDeniesTheSymptom() {
+        TriageResult result = triageService.check("Tôi ăn bánh mì không bị đau bụng dữ dội");
+        assertFalse(result.emergency());
+        assertEquals(0, result.matchedGroups().size());
+    }
+
+    @Test
+    void doesNotFlagNegationWithChuaOrHet() {
+        assertEquals(0, triageService.check("Chưa bị đau bụng dữ dội, chỉ hơi khó chịu thôi").matchedGroups().size());
+        assertEquals(0, triageService.check("Giờ đã hết đau bụng dữ dội rồi").matchedGroups().size());
+    }
+
+    @Test
+    void stillFlagsEmergencyWhenNegationWordIsFarFromTheKeyword() {
+        // Gioi han da biet: phu dinh o qua xa cum tu khoa (ngoai pham vi vai tu truoc) van
+        // khong duoc phat hien - day la danh doi co chu dich de giu recall cao.
+        TriageResult result = triageService.check(
+                "Tôi không có triệu chứng gì bất thường ngoài việc đột nhiên bị đau bụng dữ dội");
+        assertTrue(result.emergency());
+    }
+
+    @Test
     void alarmFeatureGroupMatchesButDoesNotFlagEmergency() {
         TriageResult result = triageService.check("Gần đây tôi tự nhiên sụt cân không rõ nguyên nhân");
         assertFalse(result.emergency());
