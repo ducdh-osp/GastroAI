@@ -100,11 +100,11 @@ export default function LoginPage() {
           message={error}
           description={lockedUntil ? `Tài khoản tạm khoá để bảo vệ bạn, thử lại sau ${formatLockedUntil(lockedUntil)}.` : undefined}
           showIcon
-          className="mb-4"
+          className="mb-4!"
         />
       )}
       {unverifiedEmail && (
-        <div className="mb-4 space-y-3">
+        <div className="mb-4 flex flex-col gap-3">
           <Button block loading={resending} onClick={() => void onResendVerification()}>
             Gửi lại email xác thực
           </Button>
