@@ -70,11 +70,18 @@ app:
       username: ${POSTGRES_USERNAME:gastroai}
       password: ${POSTGRES_PASSWORD:gastroai}
       driver-class-name: org.postgresql.Driver
+      # Đọc bởi PostgresConfig#postgresMaxPoolSize. Mặc định 10 (giống Hikari mặc định cũ) cho
+      # local; deploy lên host free-tier giới hạn connection (vd Supabase pooler) thì set
+      # POSTGRES_MAX_POOL_SIZE thấp hơn.
+      max-pool-size: ${POSTGRES_MAX_POOL_SIZE:10}
     mysql:
       url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:gastroai_admin}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       username: ${MYSQL_USERNAME:gastroai}
       password: ${MYSQL_PASSWORD:gastroai}
       driver-class-name: com.mysql.cj.jdbc.Driver
+      # Đọc bởi MysqlConfig#mysqlMaxPoolSize. Gói MySQL free của Clever Cloud (dùng khi deploy)
+      # chỉ cho tối đa 5 connection toàn user, nên deploy cần set MYSQL_MAX_POOL_SIZE=2.
+      max-pool-size: ${MYSQL_MAX_POOL_SIZE:10}
   # Đọc bởi JwtService (@Value trong constructor) — ký/giải mã JWT cho Bệnh nhân.
   jwt:
     # CHỈ dùng cho dev — bắt buộc override bằng JWT_SECRET thật (>= 32 ký tự ngẫu nhiên) khi
