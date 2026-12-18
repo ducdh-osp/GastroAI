@@ -93,7 +93,7 @@ public class TriageService {
         List<String> matchedGroups = new ArrayList<>();
 
         for (Map.Entry<String, List<String>> group : keywordSource.keywordsByGroup().entrySet()) {
-            boolean matched = group.getValue().stream().anyMatch(normalized::contains);
+            boolean matched = group.getValue().stream().anyMatch(keyword -> matchesWithoutNegation(normalized, keyword));
             if (matched) {
                 matchedGroups.add(group.getKey());
             }
@@ -227,5 +227,37 @@ public class TriageService {
     private static String normalize(String text) {
         String lower = text.toLowerCase(Locale.ROOT).replace('đ', 'd');
         return Normalizer.normalize(lower, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+    }
+
+    private static final Set<String> NEGATION_WORDS = Set.of("khong", "chua", "het");
+    private static final int NEGATION_LOOKBACK_WORDS = 4;
+
+    /**
+     * Khop chuoi con nhu truoc day, nhung bo qua neu ngay truoc cum tu khoa (trong pham vi vai
+     * tu) co tu phu dinh (khong/chua/het) - vd "khong bi dau bung du doi" se KHONG tinh la khop,
+     * tranh bao nham khi benh nhan tu khai la KHONG co trieu chung. Van uu tien recall cao nhu
+     * thiet ke ban dau: chi loai tru khi phu dinh nam rat gan tu khoa, con phu dinh o xa van
+     * khong duoc phat hien (gioi han da biet, khong co NLP that su).
+     */
+    private static boolean matchesWithoutNegation(String normalized, String keyword) {
+        int index = normalized.indexOf(keyword);
+        while (index >= 0) {
+            if (!isNegatedBefore(normalized, index)) {
+                return true;
+            }
+            index = normalized.indexOf(keyword, index + 1);
+        }
+        return false;
+    }
+
+    private static boolean isNegatedBefore(String normalized, int matchIndex) {
+        String[] precedingWords = normalized.substring(0, matchIndex).trim().split("\\s+");
+        int start = Math.max(0, precedingWords.length - NEGATION_LOOKBACK_WORDS);
+        for (int i = start; i < precedingWords.length; i++) {
+            if (NEGATION_WORDS.contains(precedingWords[i])) {
+                return true;
+            }
+        }
+        return false;
     }
 }
