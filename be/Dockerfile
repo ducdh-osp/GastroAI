@@ -21,9 +21,12 @@ EXPOSE 8080
 # không ổn định), khiến TCP "tưởng" kết nối được nhưng gói tin TLS bị rớt giữa chừng.
 # -Djdk.tls.client.protocols=TLSv1.2: thử trước đó, không phải nguyên nhân (đã xác nhận qua log),
 # vẫn giữ lại vì vô hại.
-# -Xmx300m -XX:MaxMetaspaceSize=128m: Render free chỉ có 512MB RAM — JVM mặc định tự tính heap
-# theo % RAM container, quá nhỏ cho app có 2 EntityManagerFactory + Flyway + Hibernate + Tomcat
-# (lỗi "Java heap space" lúc chạy Flyway). Chỉ định rõ để heap đủ lớn mà vẫn chừa chỗ cho
-# non-heap/OS trong 512MB. -XX:+UseSerialGC: GC tốn ít bộ nhớ/CPU hơn, phù hợp container nhỏ
-# (Render free chỉ có 0.1 CPU).
-ENTRYPOINT ["java", "-Xmx300m", "-XX:MaxMetaspaceSize=128m", "-XX:+UseSerialGC", "-Djava.net.preferIPv4Stack=true", "-Djdk.tls.client.protocols=TLSv1.2", "-jar", "app.jar"]
+# -Xmx220m -XX:MaxMetaspaceSize=180m: Render free chỉ có 512MB RAM. Lần đầu set 300m/128m để
+# tránh "Java heap space" lúc Flyway chạy, nhưng 128m Metaspace lại quá nhỏ cho app có 2
+# EntityManagerFactory + Hibernate (sinh nhiều proxy class) + Tomcat + Flyway — tràn
+# "OutOfMemoryError: Metaspace" một khi có request thật chạm tới code path chưa load lúc boot
+# (vd CMS login đụng tới entity/bean phía MySQL mà patient login không đụng tới). Hạ heap, tăng
+# Metaspace để cân lại, cộng -Xss256k (mặc định ~512k-1m/thread) để mỗi thread Tomcat tốn ít
+# stack hơn, chừa chỗ cho non-heap/OS trong ngân sách 512MB eo hẹp. -XX:+UseSerialGC: GC tốn ít
+# bộ nhớ/CPU hơn, phù hợp container nhỏ (Render free chỉ có 0.1 CPU).
+ENTRYPOINT ["java", "-Xmx220m", "-XX:MaxMetaspaceSize=180m", "-Xss256k", "-XX:+UseSerialGC", "-Djava.net.preferIPv4Stack=true", "-Djdk.tls.client.protocols=TLSv1.2", "-jar", "app.jar"]
