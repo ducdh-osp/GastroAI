@@ -47,6 +47,21 @@ server:
   # API CMS (session, api/v1/cms/**) — không phải 2 server riêng. ${PORT:8080} để tương thích
   # PaaS cấp cổng động qua biến PORT (Render...); local/VPS không set PORT nên vẫn mặc định 8080.
   port: ${PORT:8080}
+  # Render (và hầu hết PaaS) tất toán TLS ở edge rồi forward HTTP thuần vào container — thiếu dòng
+  # này, Spring không biết request gốc là HTTPS, nên cookie secure=true không bao giờ thực sự áp
+  # dụng dù đang chạy sau HTTPS thật. Không ảnh hưởng local (không có proxy nên không có header
+  # X-Forwarded-* để đọc).
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        # FE (Vercel) và BE (Render) khác domain — cookie phiên CMS là cross-site, cần
+        # SameSite=None (trình duyệt không gửi cookie SameSite=Lax/Strict cho request
+        # cross-origin) và SameSite=None bắt buộc đi kèm Secure. Local vẫn chạy http://localhost
+        # nên giữ mặc định lax/không-secure để không phải cấu hình gì thêm; deploy lên Render thì
+        # set SESSION_COOKIE_SAME_SITE=none và SESSION_COOKIE_SECURE=true.
+        same-site: ${SESSION_COOKIE_SAME_SITE:lax}
+        secure: ${SESSION_COOKIE_SECURE:false}
   tomcat:
     threads:
       # Mặc định 200 (giống Spring Boot mặc định) cho local; Render free 512MB RAM nên set
