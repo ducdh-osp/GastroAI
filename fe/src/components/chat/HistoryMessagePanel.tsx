@@ -194,7 +194,7 @@ export function HistoryMessagePanel({
                       <WarningFilled className="shrink-0 text-red-600 mt-0.5 dark:text-red-400" />
                       <span>
                         <strong className="block">Phát hiện dấu hiệu cần cấp cứu!</strong>
-                        Vui lòng gọi <PhoneOutlined /> <a href="tel:115" className="font-bold text-red-900 underline">115</a>.
+                        Vui lòng gọi <PhoneOutlined /> <strong className="font-bold text-red-900 dark:text-red-100">115</strong>.
                         {matchedGroupsText && (
                           <span className="mt-1 block text-red-800">Dấu hiệu phát hiện: {matchedGroupsText}</span>
                         )}
