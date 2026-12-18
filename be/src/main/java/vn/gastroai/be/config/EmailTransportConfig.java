@@ -23,10 +23,11 @@ public class EmailTransportConfig {
             @Value("${app.mail.brevo.api-key}") String brevoApiKey,
             @Value("${app.mail.from}") String fromEmail,
             @Value("${app.mail.brevo.sender-name}") String fromName,
-            JavaMailSender mailSender,
-            RestClient.Builder restClientBuilder) {
+            JavaMailSender mailSender) {
         if (brevoApiKey != null && !brevoApiKey.isBlank()) {
-            return new BrevoEmailTransport(restClientBuilder, brevoApiKey, fromEmail, fromName);
+            // RestClient.Builder khong duoc auto-config san trong app nay (giong cach GeminiConfig
+            // phai tu goi RestClient.builder() tinh thay vi inject Builder) nen tao truc tiep o day.
+            return new BrevoEmailTransport(RestClient.builder(), brevoApiKey, fromEmail, fromName);
         }
         return new SmtpEmailTransport(mailSender, fromEmail);
     }
