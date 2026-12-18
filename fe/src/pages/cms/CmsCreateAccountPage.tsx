@@ -43,6 +43,8 @@ interface FormValues {
 export default function CmsCreateAccountPage() {
   const navigate = useNavigate()
   const [form] = Form.useForm<FormValues>()
+  const passwordValue = Form.useWatch('password', form) ?? ''
+  const [passwordHasErrors, setPasswordHasErrors] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<{ fullName: string; password: string } | null>(null)
@@ -101,13 +103,22 @@ export default function CmsCreateAccountPage() {
         <Text type="secondary">Chỉ Admin mới có quyền tạo tài khoản nhân sự nội bộ.</Text>
         {error && <Alert type="error" title={error} showIcon className="mt-4" closable onClose={() => setError(null)} />}
         <Card className="mt-4 rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
-          <Form<FormValues> form={form} layout="vertical" onFinish={onFinish} disabled={submitting}>
+          <Form<FormValues>
+            form={form}
+            layout="vertical"
+            onFinish={onFinish}
+            onFieldsChange={() => setPasswordHasErrors(form.getFieldError('password').length > 0)}
+            disabled={submitting}
+          >
             <Form.Item
               label="Họ và tên"
               name="fullName"
-              rules={[{ required: true, whitespace: true, message: 'Nhập họ và tên' }]}
+              rules={[
+                { required: true, whitespace: true, message: 'Nhập họ và tên' },
+                { max: 255, message: 'Họ và tên tối đa 255 ký tự' },
+              ]}
             >
-              <Input placeholder="Vd: Lê Văn E" />
+              <Input placeholder="Vd: Lê Văn E" maxLength={255} />
             </Form.Item>
             <Form.Item
               label="Email"
@@ -122,7 +133,8 @@ export default function CmsCreateAccountPage() {
             <Form.Item
               label="Mật khẩu ban đầu"
               name="password"
-              extra={PASSWORD_REQUIREMENTS_MESSAGE}
+              extra={!passwordValue && !passwordHasErrors ? PASSWORD_REQUIREMENTS_MESSAGE : undefined}
+              validateFirst
               rules={[
                 { required: true, message: 'Nhập mật khẩu ban đầu' },
                 { max: 72, message: 'Mật khẩu tối đa 72 ký tự' },

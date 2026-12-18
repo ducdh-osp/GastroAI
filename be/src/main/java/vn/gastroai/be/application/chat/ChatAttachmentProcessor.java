@@ -43,32 +43,39 @@ public class ChatAttachmentProcessor {
         List<ImagePart> images = new ArrayList<>();
         StringBuilder documentText = new StringBuilder();
 
-        for (MultipartFile file : files) {
-            if (file == null || file.isEmpty()) continue;
+        try {
+            for (MultipartFile file : files) {
+                if (file == null || file.isEmpty()) continue;
 
-            byte[] content;
-            try {
-                content = file.getBytes();
-            } catch (IOException e) {
-                throw new IllegalStateException("Khong doc duoc file dinh kem", e);
-            }
-
-            ChatAttachmentStorage.StoredFile stored = storage.store(content, file.getContentType());
-            String originalFilename = truncate(file.getOriginalFilename());
-            results.add(new AttachmentResult(stored.storedName(), originalFilename, stored.contentType(), content.length));
-
-            if (stored.contentType().startsWith("image/")) {
-                images.add(new ImagePart(stored.contentType(), Base64.getEncoder().encodeToString(content)));
-            } else {
+                byte[] content;
                 try {
-                    String text = extractionService.extract(stored.path());
-                    documentText.append("[Tai lieu dinh kem \"").append(originalFilename).append("\"]:\n")
-                            .append(text).append("\n\n");
-                } catch (ExtractionException e) {
-                    documentText.append("[Khong doc duoc noi dung tep \"").append(originalFilename)
-                            .append("\" - co the la file scan/anh khong co text]\n\n");
+                    content = file.getBytes();
+                } catch (IOException e) {
+                    throw new IllegalStateException("Khong doc duoc file dinh kem", e);
+                }
+
+                ChatAttachmentStorage.StoredFile stored = storage.store(content, file.getContentType());
+                String originalFilename = truncate(file.getOriginalFilename());
+                results.add(new AttachmentResult(stored.storedName(), originalFilename, stored.contentType(), content.length));
+
+                if (stored.contentType().startsWith("image/")) {
+                    images.add(new ImagePart(stored.contentType(), Base64.getEncoder().encodeToString(content)));
+                } else {
+                    try {
+                        String text = extractionService.extract(stored.path());
+                        documentText.append("[Tai lieu dinh kem \"").append(originalFilename).append("\"]:\n")
+                                .append(text).append("\n\n");
+                    } catch (ExtractionException e) {
+                        documentText.append("[Khong doc duoc noi dung tep \"").append(originalFilename)
+                                .append("\" - co the la file scan/anh khong co text]\n\n");
+                    }
                 }
             }
+        } catch (RuntimeException exception) {
+            // No ProcessedAttachments reaches the caller on failure, so it cannot clean up
+            // files already saved by earlier iterations (or before a fatal extraction error).
+            discard(results);
+            throw exception;
         }
 
         return new ProcessedAttachments(results, images, documentText.toString());
