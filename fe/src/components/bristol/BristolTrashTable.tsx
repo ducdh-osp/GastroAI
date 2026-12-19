@@ -1,5 +1,6 @@
 import { UndoOutlined } from '@ant-design/icons'
-import { Alert, Button, Spin, Table, Typography, message } from 'antd'
+import { Alert, Button, Spin, Table, Typography } from 'antd'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import type { ColumnsType } from 'antd/es/table'
 import { useEffect, useState } from 'react'
 import { listBristolTrash, restoreBristolLog } from '../../api/bristol'
@@ -23,6 +24,7 @@ interface BristolTrashTableProps {
 }
 
 export function BristolTrashTable({ onRestored }: BristolTrashTableProps) {
+  const message = usePatientFeedback()
   const [items, setItems] = useState<BristolTrashItem[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(0)

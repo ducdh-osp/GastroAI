@@ -1,5 +1,6 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { CopyOutlined, ReloadOutlined, UserAddOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Form, Input, message, Select, Typography } from 'antd'
+import { Alert, Button, Card, Form, Input, Select, Typography } from 'antd'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { createCmsAccount, type CmsPermissionRole } from '../../api/cmsRbac'
@@ -41,31 +42,34 @@ interface FormValues {
 }
 
 export default function CmsCreateAccountPage() {
+  const message = useAppFeedback()
   const navigate = useNavigate()
   const [form] = Form.useForm<FormValues>()
   const passwordValue = Form.useWatch('password', form) ?? ''
   const [passwordHasErrors, setPasswordHasErrors] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<{ fullName: string; password: string } | null>(null)
 
   async function onFinish(values: FormValues) {
     setSubmitting(true)
-    setError(null)
     try {
       await createCmsAccount(values)
       setCreated({ fullName: values.fullName, password: values.password })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tạo tài khoản.')
+      message.error(err instanceof Error ? err.message : 'Không thể tạo tài khoản.')
     } finally {
       setSubmitting(false)
     }
   }
 
-  function copyPassword() {
+  async function copyPassword() {
     if (!created) return
-    void navigator.clipboard.writeText(created.password)
-    message.success('Đã sao chép mật khẩu.')
+    try {
+      await navigator.clipboard.writeText(created.password)
+      message.success('Đã sao chép mật khẩu.')
+    } catch {
+      message.error('Không thể sao chép mật khẩu. Vui lòng chọn và sao chép thủ công.')
+    }
   }
 
   if (created) {
@@ -101,7 +105,6 @@ export default function CmsCreateAccountPage() {
         <Link to="/cms/rbac" className="mb-3 inline-block text-sm">‹ Quay lại Phân quyền nhân sự</Link>
         <Title level={3} className="mb-1! mt-1!"><UserAddOutlined className="mr-2" />Tạo tài khoản nhân sự CMS</Title>
         <Text type="secondary">Chỉ Admin mới có quyền tạo tài khoản nhân sự nội bộ.</Text>
-        {error && <Alert type="error" title={error} showIcon className="mt-4" closable onClose={() => setError(null)} />}
         <Card className="mt-4 rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
           <Form<FormValues>
             form={form}

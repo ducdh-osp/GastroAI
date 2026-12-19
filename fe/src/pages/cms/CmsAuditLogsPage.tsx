@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import {
   AuditOutlined,
   DownloadOutlined,
@@ -22,7 +23,6 @@ import {
   Tag,
   Tooltip,
   Typography,
-  message,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import type { Dayjs } from 'dayjs'
@@ -194,6 +194,7 @@ function targetText(log: AuditLog) {
 }
 
 export default function CmsAuditLogsPage() {
+  const message = useAppFeedback()
   const [data, setData] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -206,9 +207,12 @@ export default function CmsAuditLogsPage() {
   const [exporting, setExporting] = useState(false)
   // SCR-AD-06 §2 - bộ lọc "Người dùng": chọn 1 nhân sự CMS (tài khoản bảng admins).
   const [actorOptions, setActorOptions] = useState<{ value: number; label: string }[]>([])
+  const [actorError, setActorError] = useState<string | null>(null)
+  const [actorRetryCount, setActorRetryCount] = useState(0)
 
   useEffect(() => {
     let active = true
+    setActorError(null)
     listCmsAccounts({ size: 100 })
       .then((result) => {
         if (!active) return
@@ -219,12 +223,12 @@ export default function CmsAuditLogsPage() {
           })))
       })
       .catch((err: Error) => {
-        if (active) message.error(err.message)
+        if (active) setActorError(err.message || 'Không thể tải danh sách nhân sự cho bộ lọc.')
       })
     return () => {
       active = false
     }
-  }, [])
+  }, [actorRetryCount])
 
   useEffect(() => {
     let cancelled = false
@@ -269,12 +273,11 @@ export default function CmsAuditLogsPage() {
 
   async function handleExport(format: AuditExportFormat) {
     setExporting(true)
-    setError(null)
     try {
       await exportAuditLogs(filter, format)
       message.success(`Đã xuất ${total} bản ghi ra file ${format === 'CSV' ? 'CSV' : 'Excel'}`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể xuất nhật ký hoạt động.')
+      message.error(err instanceof Error ? err.message : 'Không thể xuất nhật ký hoạt động.')
     } finally {
       setExporting(false)
     }
@@ -365,7 +368,10 @@ export default function CmsAuditLogsPage() {
       <Title level={2} className="mb-1! mt-1!"><AuditOutlined className="mr-2" />Nhật ký hoạt động</Title>
     </div>
 
-    {error && <Alert type="error" title={error} showIcon className="mb-4" closable onClose={() => setError(null)} />}
+    {actorError && <Alert type="error" title={actorError} showIcon className="mb-4"
+      action={<Button onClick={() => setActorRetryCount((count) => count + 1)}>Thử lại</Button>} />}
+    {error && <Alert type="error" title={error} showIcon className="mb-4"
+      action={<Button loading={loading} onClick={() => setFilter((current) => ({ ...current }))}>Thử lại</Button>} />}
 
     <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
       <Tabs

@@ -165,6 +165,10 @@ app:
     # gemini-2.5-flash đã bị Google ngừng cấp cho API key mới tạo (xác nhận qua lỗi 404 thật
     # lúc test) — dùng bản hiện tại theo đúng gợi ý trong message lỗi của Google.
     chat-model: gemini-3.6-flash
+    # Lop xac nhan phu dinh qua Gemini cho Triage (chi goi khi da khop tu khoa KHAN CAP, xem
+    # GeminiNegationConfirmationClient) - cong tac khan cap de tat nhanh neu Gemini khong on
+    # dinh trong luc dang bao ve/demo, khong anh huong lop so khop tu khoa cuc bo.
+    negation-confirmation-enabled: ${TRIAGE_NEGATION_CONFIRMATION_ENABLED:true}
   journal:
     trash-retention-days: ${JOURNAL_TRASH_RETENTION_DAYS:30}
     trash-purge-cron: ${JOURNAL_TRASH_PURGE_CRON:0 45 3 * * *}

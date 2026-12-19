@@ -3,6 +3,7 @@ import { Alert, DatePicker, Modal, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useState } from 'react'
 import { downloadHealthReport } from '../../api/healthReport'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 
 const { RangePicker } = DatePicker
 const { Text } = Typography
@@ -21,6 +22,7 @@ interface HealthReportModalProps {
 
 /** UC0019 - xuat nhat ky suc khoe (ho so benh ly + an uong + Bristol + thuoc) ra PDF de mang di kham. */
 export function HealthReportModal({ open, onClose }: HealthReportModalProps) {
+  const feedback = usePatientFeedback()
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>([vnToday().subtract(29, 'day'), vnToday()])
   const [error, setError] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)
@@ -51,9 +53,10 @@ export function HealthReportModal({ open, onClose }: HealthReportModalProps) {
     setDownloading(true)
     try {
       await downloadHealthReport(from.format('YYYY-MM-DD'), to.format('YYYY-MM-DD'))
+      feedback.success('Đã xuất báo cáo sức khỏe.')
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tải nhật ký sức khỏe. Vui lòng thử lại.')
+      feedback.error(err instanceof Error ? err.message : 'Không thể tải nhật ký sức khỏe. Vui lòng thử lại.')
     } finally {
       setDownloading(false)
     }

@@ -8,7 +8,7 @@ import {
   LogoutOutlined,
   MedicineBoxOutlined,
 } from '@ant-design/icons'
-import { App, Button, Dropdown, Switch } from 'antd'
+import { Button, Dropdown, Switch } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../stores/authStore'
@@ -20,6 +20,7 @@ import { getUnreadNotificationCount, markNotificationRead } from '../../api/noti
 import { checkDueMedications, confirmMedicationDose } from '../../api/medication'
 import { answerTriageCheckIn, TRIAGE_ANSWERED_EVENT } from '../../api/patientTriageAlerts'
 import { useNotificationSocket } from '../../hooks/useNotificationSocket'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 
 // So khớp "đường dẫn hiện tại thuộc mục nav nào" — phải so bằng hoặc có dấu "/" ngay sau, vì
 // startsWith đơn thuần sẽ nhận nhầm "/food-diary-history" thuộc về mục "/food-diary".
@@ -33,7 +34,8 @@ function isActivePath(pathname: string, to: string): boolean {
  * (bấm về Trang chủ), thông báo và tài khoản. */
 export function AppHeader() {
   const { email, fullName, logout, token } = useAuth()
-  const { message, notification } = App.useApp()
+  const message = usePatientFeedback()
+  const notification = message
   const { mode, toggle: toggleTheme } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
@@ -137,7 +139,8 @@ export function AppHeader() {
 
         // Cùng key -> antd cập nhật đúng popup đang mở (đang gửi / báo lỗi) thay vì mở popup mới.
         const showCheckIn = (sending: boolean, error: string | null) => {
-          notification.warning({
+          notification.open({
+            type: 'warning',
             key: notifKey,
             title: <span className="font-semibold">{item.title}</span>,
             description: (
@@ -178,7 +181,8 @@ export function AppHeader() {
                 return
               }
               // Thay popup câu hỏi bằng xác nhận đỏ, giữ tới khi bệnh nhân tự đóng.
-              notification.error({
+              notification.open({
+                type: 'error',
                 key: notifKey,
                 title: <span className="font-semibold">Đã báo nhân sự GastroAI</span>,
                 description: (
@@ -199,7 +203,7 @@ export function AppHeader() {
 
         showCheckIn(false, null)
       } else {
-        notification.info({ title: item.title, description: item.message, placement: 'topRight' })
+        notification.open({ type: 'info', title: item.title, description: item.message, duration: 6 })
       }
     }, [message, navigate, notification]),
   })

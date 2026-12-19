@@ -1,5 +1,6 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { DownOutlined, FileSearchOutlined, FileTextOutlined, RightOutlined, UpOutlined } from '@ant-design/icons'
-import { Button, Card, Empty, Input, Tag, Typography, message } from 'antd'
+import { Button, Card, Empty, Form, Input, Tag, Typography } from 'antd'
 import { useState, type ReactNode } from 'react'
 import {
   searchCmsDocumentChunks,
@@ -87,7 +88,9 @@ function MatchingChunkList({ chunks, query, onOpenChunk }: MatchingChunkListProp
  * đầu), bấm mới tải các đoạn khớp. Giúp Biên tập dò tài liệu nào còn nói khác phác đồ mới (SCR-AD-04 §3.1b).
  */
 export function DocumentContentSearch({ modeSwitch, onOpenDocument }: DocumentContentSearchProps) {
+  const message = useAppFeedback()
   const [query, setQuery] = useState('')
+  const [queryError, setQueryError] = useState<string | null>(null)
   const [searchedQuery, setSearchedQuery] = useState('')
   const [result, setResult] = useState<CmsDocumentSearchResult | null>(null)
   const [searching, setSearching] = useState(false)
@@ -98,9 +101,10 @@ export function DocumentContentSearch({ modeSwitch, onOpenDocument }: DocumentCo
   async function handleSearch(value: string) {
     const q = value.trim()
     if (q.length < 2) {
-      message.warning('Nhập ít nhất 2 ký tự để tìm trong nội dung')
+      setQueryError('Nhập ít nhất 2 ký tự để tìm trong nội dung')
       return
     }
+    setQueryError(null)
     setSearching(true)
     try {
       const data = await searchCmsDocumentContent(q)
@@ -140,10 +144,12 @@ export function DocumentContentSearch({ modeSwitch, onOpenDocument }: DocumentCo
       <Card styles={{ body: { padding: 16 } }}>
         <div className="flex flex-wrap items-center gap-3">
           {modeSwitch}
+          <Form.Item validateStatus={queryError ? 'error' : undefined} help={queryError}
+            className="mb-0!" style={{ flex: 1, minWidth: 240 }}>
           <Input.Search
             placeholder="VD: da day, phác đồ 4 thuốc"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setQueryError(null) }}
             onSearch={handleSearch}
             loading={searching}
             enterButton="Tìm"
@@ -151,6 +157,7 @@ export function DocumentContentSearch({ modeSwitch, onOpenDocument }: DocumentCo
             maxLength={200}
             style={{ flex: 1, minWidth: 240 }}
           />
+          </Form.Item>
         </div>
       </Card>
 

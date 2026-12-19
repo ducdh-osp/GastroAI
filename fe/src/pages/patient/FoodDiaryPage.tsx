@@ -1,4 +1,5 @@
-import { Alert, Typography } from 'antd'
+import { Typography } from 'antd'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import { useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { createFoodDiaryEntry, updateFoodDiaryEntry } from '../../api/foodDiary'
@@ -15,6 +16,7 @@ function parseOption<T extends number>(value: string | null, options: readonly T
 }
 
 export default function FoodDiaryPage() {
+  const feedback = usePatientFeedback()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const journalView = searchParams.get('view') === 'trash' ? 'trash' : 'list'
@@ -26,7 +28,6 @@ export default function FoodDiaryPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingEntry, setEditingEntry] = useState<FoodDiaryEntry | null>(null)
   const [saving, setSaving] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
   const [reloadVersion, setReloadVersion] = useState(0)
 
   function updateSearch(changes: Record<string, string | number | null>, replace = true) {
@@ -41,13 +42,11 @@ export default function FoodDiaryPage() {
   }
 
   function openCreate() {
-    setActionError(null)
     setEditingEntry(null)
     setModalOpen(true)
   }
 
   function openEdit(entry: FoodDiaryEntry) {
-    setActionError(null)
     setEditingEntry(entry)
     setModalOpen(true)
   }
@@ -55,10 +54,11 @@ export default function FoodDiaryPage() {
   async function handleSubmit(payload: FoodDiaryEntryRequest) {
     const isEditing = editingEntry !== null
     setSaving(true)
-    setActionError(null)
     try {
       if (editingEntry) await updateFoodDiaryEntry(editingEntry.id, payload)
       else await createFoodDiaryEntry(payload)
+
+      feedback.success(isEditing ? 'Đã cập nhật bữa ăn.' : 'Đã thêm bữa ăn.')
 
       setModalOpen(false)
       setEditingEntry(null)
@@ -69,7 +69,7 @@ export default function FoodDiaryPage() {
         ...(isEditing ? {} : { date: null, keyword: null, keywordDays: null, exactFood: null }),
       })
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Không thể lưu nhật ký ăn uống.')
+      feedback.error(err instanceof Error ? err.message : 'Không thể lưu nhật ký ăn uống.')
     } finally {
       setSaving(false)
     }
@@ -98,17 +98,6 @@ export default function FoodDiaryPage() {
           </div>
           <JournalActions createLabel="Thêm bữa ăn" onCreate={openCreate} />
         </div>
-
-        {actionError && (
-          <Alert
-            type="error"
-            message={actionError}
-            showIcon
-            closable
-            className="mb-4"
-            onClose={() => setActionError(null)}
-          />
-        )}
 
         <FoodDiaryJournalTab
           view={journalView}

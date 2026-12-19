@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import {
   CheckCircleOutlined,
   ClockCircleOutlined,
@@ -28,6 +29,7 @@ import {
   DatePicker,
   Dropdown,
   Empty,
+  Form,
   Input,
   Modal,
   Row,
@@ -38,7 +40,6 @@ import {
   Tag,
   Typography,
   Upload,
-  message,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import type { UploadFile } from 'antd/es/upload/interface'
@@ -98,6 +99,7 @@ function fileIconOf(source: string | null) {
 }
 
 export default function CmsDocumentsPage() {
+  const message = useAppFeedback()
   const { user } = useCmsAuth()
   // SCR-AD-04 §3.1b - chỉ Biên tập chuyên môn y khoa được xác nhận nội dung cho AI dùng.
   const canApproveContent = user?.userType === 'CONTENT_EDITOR'
@@ -105,6 +107,7 @@ export default function CmsDocumentsPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   // Filters
   const [search, setSearch] = useState('')
@@ -124,11 +127,13 @@ export default function CmsDocumentsPage() {
   const [uploadFileList, setUploadFileList] = useState<UploadFile[]>([])
   const [sourceUrlInput, setSourceUrlInput] = useState('')
   const [titleInput, setTitleInput] = useState('')
+  const [uploadErrors, setUploadErrors] = useState<{ file?: string; title?: string }>({})
   const [uploading, setUploading] = useState(false)
 
   // Doi ten tai lieu
   const [renameTarget, setRenameTarget] = useState<CmsDocumentItem | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [renameError, setRenameError] = useState<string | null>(null)
   const [renameUrl, setRenameUrl] = useState('')
   // Modal xem lỗi chi tiết
   const [errorModalItem, setErrorModalItem] = useState<CmsDocumentItem | null>(null)
@@ -168,8 +173,9 @@ export default function CmsDocumentsPage() {
       setItems(res.items)
       setTotal(res.total)
       setStats(res.stats ?? EMPTY_STATS)
+      setLoadError(null)
     } catch {
-      if (!silent) message.error('Không thể tải danh sách tài liệu y khoa')
+      setLoadError('Không thể tải danh sách tài liệu y khoa. Dữ liệu đang hiển thị có thể chưa được cập nhật.')
     } finally {
       if (!silent) setLoading(false)
     }
@@ -217,6 +223,7 @@ export default function CmsDocumentsPage() {
   }
 
   function openUploadNew() {
+    setUploadErrors({})
     setVersionTarget(null)
     setUploadFileList([])
     setSourceUrlInput('')
@@ -225,6 +232,7 @@ export default function CmsDocumentsPage() {
   }
 
   function openUploadVersion(item: CmsDocumentItem) {
+    setUploadErrors({})
     setVersionTarget(item)
     setUploadFileList([])
     setSourceUrlInput(item.sourceUrl ?? '')
@@ -239,20 +247,21 @@ export default function CmsDocumentsPage() {
 
   async function handleUpload() {
     if (uploadFileList.length === 0) {
-      message.warning('Vui lòng chọn hoặc kéo thả ít nhất 1 tệp tài liệu')
+      setUploadErrors({ file: 'Vui lòng chọn hoặc kéo thả ít nhất 1 tệp tài liệu' })
       return
     }
 
     const file = uploadFileList[0].originFileObj
     if (!file) {
-      message.warning('Không đọc được tệp đã chọn, vui lòng chọn lại')
+      setUploadErrors({ file: 'Không đọc được tệp đã chọn, vui lòng chọn lại' })
       return
     }
     if (!versionTarget && !titleInput.trim()) {
-      message.warning('Vui lòng nhập tên tài liệu')
+      setUploadErrors({ title: 'Vui lòng nhập tên tài liệu' })
       return
     }
 
+    setUploadErrors({})
     setUploading(true)
     try {
       if (versionTarget) {
@@ -316,6 +325,7 @@ export default function CmsDocumentsPage() {
   }
 
   function openRename(item: CmsDocumentItem) {
+    setRenameError(null)
     setRenameTarget(item)
     setRenameValue(item.title)
     setRenameUrl(item.sourceUrl ?? '')
@@ -327,7 +337,7 @@ export default function CmsDocumentsPage() {
     const title = renameValue.trim()
     const sourceUrl = renameUrl.trim() || null
     if (!title) {
-      message.warning('Tên tài liệu không được để trống')
+      setRenameError('Tên tài liệu không được để trống')
       return Promise.resolve()
     }
     if (title === target.title && sourceUrl === (target.sourceUrl ?? null)) {
@@ -656,6 +666,8 @@ export default function CmsDocumentsPage() {
               </Card>
 
               {/* Table */}
+              {loadError && <Alert type="error" title={loadError} showIcon
+                action={<Button loading={loading} onClick={() => void loadData()}>Thử lại</Button>} />}
               <Card styles={{ body: { padding: 0 } }}>
                 <Table
                   rowKey="id"
@@ -770,11 +782,12 @@ export default function CmsDocumentsPage() {
                 <Alert type="info" showIcon message={replacementNotice(versionTarget)} />
               </div>
             )}
-            <div>
+            <Form.Item validateStatus={uploadErrors.file ? 'error' : undefined} help={uploadErrors.file}>
               <Dragger
                 accept=".pdf,.docx"
                 fileList={uploadFileList}
                 beforeUpload={(file) => {
+                  setUploadErrors({})
                   setUploadFileList([{
                     uid: file.uid,
                     name: file.name,
@@ -798,18 +811,18 @@ export default function CmsDocumentsPage() {
                 <p className="ant-upload-text text-sm">Kéo thả hoặc bấm để chọn file</p>
                 <p className="ant-upload-hint text-xs text-slate-400 dark:text-white">PDF, DOCX · tối đa 20MB</p>
               </Dragger>
-            </div>
+            </Form.Item>
 
             {!versionTarget && (
-              <div>
+              <Form.Item validateStatus={uploadErrors.title ? 'error' : undefined} help={uploadErrors.title}>
                 <Text className="text-sm text-slate-600 dark:text-white block mb-1">Tên tài liệu</Text>
                 <Input
                   placeholder="Tự lấy theo tên file"
                   value={titleInput}
-                  onChange={(e) => setTitleInput(e.target.value)}
+                  onChange={(e) => { setTitleInput(e.target.value); setUploadErrors((errors) => ({ ...errors, title: undefined })) }}
                   maxLength={255}
                 />
-              </div>
+              </Form.Item>
             )}
 
             {!versionTarget && (
@@ -837,16 +850,16 @@ export default function CmsDocumentsPage() {
           destroyOnHidden
         >
           <div className="space-y-4 py-2">
-            <div>
+            <Form.Item validateStatus={renameError ? 'error' : undefined} help={renameError}>
               <Text className="text-sm text-slate-600 dark:text-white block mb-1">Tên tài liệu</Text>
               <Input
                 value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
+                onChange={(e) => { setRenameValue(e.target.value); setRenameError(null) }}
                 onPressEnter={handleRename}
                 maxLength={255}
                 autoFocus
               />
-            </div>
+            </Form.Item>
             <div>
               <Text className="text-sm text-slate-600 dark:text-white block mb-1">URL nguồn</Text>
               <Input

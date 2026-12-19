@@ -12,7 +12,8 @@ import {
   SearchOutlined,
   WarningFilled,
 } from '@ant-design/icons'
-import { Alert, App, Button, Drawer, Input, Spin, Tooltip, Typography } from 'antd'
+import { Alert, Button, Drawer, Input, Spin, Tooltip, Typography } from 'antd'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChatRequestCoordinator } from '../../lib/chatRequestCoordinator'
@@ -59,7 +60,7 @@ function getSessionTimeGroup(isoString: string): 'Hôm nay' | '7 ngày qua' | 'T
 }
 
 export function ChatContainer() {
-  const { message } = App.useApp()
+  const message = usePatientFeedback()
   const location = useLocation()
   const navigate = useNavigate()
   const locationState = location.state as { resumeSessionId?: number; sessionTitle?: string; initialQuestion?: string } | null
@@ -246,6 +247,7 @@ export function ChatContainer() {
     if (sessionId === currentSessionId) setExportingPdf(true)
     try {
       await downloadChatSessionPdf(sessionId)
+      message.success('Đã xuất PDF phiên chat.')
     } catch (error) {
       message.error(error instanceof Error ? error.message : 'Không thể xuất PDF phiên chat.')
     } finally {

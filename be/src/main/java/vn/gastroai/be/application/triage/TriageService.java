@@ -1,6 +1,7 @@
 package vn.gastroai.be.application.triage;
 
 import org.springframework.stereotype.Service;
+import vn.gastroai.be.infrastructure.ai.GeminiNegationConfirmationClient;
 import vn.gastroai.be.domain.triage.CareRecommendation;
 import vn.gastroai.be.domain.triage.TriageResult;
 import vn.gastroai.be.domain.triage.StructuredTriageResult;
@@ -27,12 +28,16 @@ import java.util.stream.Collectors;
  * của người dùng, ưu tiên recall cao (thà báo nhầm còn hơn bỏ sót ca thật) nên dùng substring
  * match đơn giản, không dùng NLP/ML - dễ audit, dễ giải thích khi bảo vệ.
  *
- * Chưa nối vào luồng chat thật (UC0017) - đó là bước tích hợp làm sau, khi controller chat đã
- * có. Gọi check() độc lập là dùng/test được ngay.
+ * Khi lớp từ khóa cục bộ đã khớp KHẨN CẤP, có thêm 1 lớp xác nhận ngữ nghĩa qua Gemini
+ * (GeminiNegationConfirmationClient) để bắt các câu phủ định nằm NGOÀI phạm vi 4 từ liền
+ * trước mà matchesWithoutNegation() không bắt được - xem Javadoc của client đó. Lớp này luôn
+ * fail-open nên không đổi hành vi hiện có khi Gemini chậm/lỗi/tắt, chỉ có thể LOẠI bớt báo
+ * động giả, không bao giờ làm mất báo động thật.
  */
 @Service
 public class TriageService {
     private final TriageKeywordSource keywordSource;
+    private final GeminiNegationConfirmationClient negationConfirmationClient;
 
     private static final Map<WarningSign, String> WARNING_GROUPS = Map.ofEntries(
             Map.entry(WarningSign.BLOOD_IN_VOMIT, "XUAT_HUYET_TIEU_HOA"),
@@ -79,14 +84,21 @@ public class TriageService {
             .map(Map.Entry::getValue)
             .collect(Collectors.toUnmodifiableSet());
 
-    public TriageService(TriageKeywordSource keywordSource) {
+    public TriageService(TriageKeywordSource keywordSource,
+            GeminiNegationConfirmationClient negationConfirmationClient) {
         this.keywordSource = keywordSource;
+        this.negationConfirmationClient = negationConfirmationClient;
     }
 
     /**
      * matchedGroups khác rỗng không còn đồng nghĩa với emergency=true: nhóm ALARM (sụt cân,
      * khó nuốt...) vẫn được trả về trong matchedGroups để FE nhắc bệnh nhân nên đi khám, nhưng
      * chỉ nhóm nằm trong EMERGENCY_GROUP_CODES mới set emergency=true (gọi 115/bắn alert CMS).
+     *
+     * Khi đã khớp KHẨN CẤP, gọi thêm GeminiNegationConfirmationClient để xác nhận lại - chỉ
+     * trường hợp hiếm này mới chạm Gemini, các tin nhắn không khớp từ khóa nào vẫn tức thời và
+     * độc lập với Gemini như thiết kế ban đầu. Client đó fail-open (xem Javadoc) nên khi không
+     * xác nhận được là phủ định, nhóm KHẨN CẤP vẫn được giữ nguyên trong matchedGroups.
      */
     public TriageResult check(String message) {
         String normalized = normalize(message);
@@ -103,6 +115,10 @@ public class TriageService {
             return TriageResult.safe();
         }
         boolean emergency = matchedGroups.stream().anyMatch(EMERGENCY_GROUP_CODES::contains);
+        if (emergency && negationConfirmationClient.isConfidentlyNegated(message)) {
+            matchedGroups.removeAll(EMERGENCY_GROUP_CODES);
+            emergency = matchedGroups.stream().anyMatch(EMERGENCY_GROUP_CODES::contains);
+        }
         return new TriageResult(emergency, matchedGroups);
     }
 

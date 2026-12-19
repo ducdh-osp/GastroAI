@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { resetPassword } from '../../api/auth'
 import { AuthShell } from '../../components/auth/AuthShell'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import {
   isAtMostUtf8Bytes,
   meetsPasswordRequirements,
@@ -39,6 +40,7 @@ function PasswordChecklist({ value }: { value: string }) {
 }
 
 export default function ResetPasswordPage() {
+  const feedback = usePatientFeedback()
   const navigate = useNavigate()
   const [form] = Form.useForm<ResetPasswordFormValues>()
   const newPasswordValue = Form.useWatch('newPassword', form) ?? ''
@@ -46,12 +48,12 @@ export default function ResetPasswordPage() {
   const token = searchParams.get('token') ?? ''
   const [error, setError] = useState<string | null>(token ? null : 'Liên kết đặt lại mật khẩu không có token hoặc đã hết hạn.')
   const [tokenInvalid, setTokenInvalid] = useState(!token)
-  const [success, setSuccess] = useState<string | null>(null)
+  const [changed, setChanged] = useState(false)
   const [loading, setLoading] = useState(false)
 
   async function onFinish(values: ResetPasswordFormValues) {
     setError(null)
-    setSuccess(null)
+    if (changed || loading) return
     if (!token) {
       setTokenInvalid(true)
       setError('Liên kết đặt lại mật khẩu không hợp lệ.')
@@ -61,17 +63,18 @@ export default function ResetPasswordPage() {
     setLoading(true)
     try {
       await resetPassword({ token, newPassword: values.newPassword })
-      setSuccess('Đặt lại mật khẩu thành công, hãy đăng nhập bằng mật khẩu mới.')
+      setChanged(true)
+      feedback.success('Đặt lại mật khẩu thành công, hãy đăng nhập bằng mật khẩu mới.')
       setTimeout(() => navigate('/login'), 1500)
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
         'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'
-      setError(msg)
       const lower = msg.toLowerCase()
       if (lower.includes('token') || lower.includes('hết hạn') || lower.includes('het han') || lower.includes('liên kết')) {
         setTokenInvalid(true)
-      }
+        setError(msg)
+      } else feedback.error(msg)
     } finally {
       setLoading(false)
     }
@@ -100,8 +103,7 @@ export default function ResetPasswordPage() {
           className="mb-4!"
         />
       )}
-      {success && <Alert type="success" message={success} showIcon className="mb-4!" />}
-      <Form<ResetPasswordFormValues> form={form} layout="vertical" onFinish={onFinish} disabled={loading || !token}>
+      <Form<ResetPasswordFormValues> form={form} layout="vertical" onFinish={onFinish} disabled={loading || !token || changed}>
         <Form.Item
           label="Mật khẩu mới"
           name="newPassword"

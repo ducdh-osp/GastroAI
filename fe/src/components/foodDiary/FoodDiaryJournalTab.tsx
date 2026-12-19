@@ -17,8 +17,6 @@ import {
   Spin,
   Tag,
   Typography,
-  message,
-  notification,
 } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -31,6 +29,7 @@ import { useInFlightGuard } from '../../hooks/useInFlightGuard'
 import { usePagedList } from '../../hooks/usePagedList'
 import { FoodDiaryTrashTable } from './FoodDiaryTrashTable'
 import { parseFoodNames } from '../../lib/foodNames'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 
 const { Text } = Typography
 const VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh'
@@ -114,6 +113,7 @@ export function FoodDiaryJournalTab({
   onEdit,
   onMutated,
 }: FoodDiaryJournalTabProps) {
+  const message = usePatientFeedback()
   const fetchPage = useCallback(
     (page: number, size: number) => listFoodDiary(page, size, {
       ...(date ? { date } : {}),
@@ -159,17 +159,18 @@ export function FoodDiaryJournalTab({
         await deleteFoodDiaryEntry(id)
         if (items.length === 1 && page > 0) setPage(page - 1)
         onMutated()
-        notification.open({
+        message.open({
           key: `food-diary-undo-${id}`,
-          message: 'Đã chuyển vào thùng rác',
+          type: 'success',
+          title: 'Đã chuyển vào thùng rác',
           description: 'Bạn có thể khôi phục ngay hoặc mở mục Thùng rác.',
-          duration: 6,
+          duration: 8,
           actions: (
             <Button
               size="small"
               type="primary"
               onClick={() => {
-                notification.destroy(`food-diary-undo-${id}`)
+                message.destroy(`food-diary-undo-${id}`)
                 void handleUndo(id)
               }}
             >

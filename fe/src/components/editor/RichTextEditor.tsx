@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import {
   BoldOutlined,
   ClearOutlined,
@@ -7,7 +8,7 @@ import {
   PictureOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons'
-import { Button, Input, Popover, Select, Space, Tooltip, message } from 'antd'
+import { Button, Input, Popover, Select, Space, Tooltip } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { htmlToMarkdown, markdownToHtml } from '../../lib/markdownRichText'
 
@@ -41,6 +42,7 @@ export function RichTextEditor({
   enableImages = false,
   disabled = false,
 }: RichTextEditorProps) {
+  const message = useAppFeedback()
   const editorRef = useRef<HTMLDivElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const lastEmittedRef = useRef<string | null>(null)
@@ -239,6 +241,7 @@ export function RichTextEditor({
       syncFromDom()
       message.success('Đã chèn ảnh vào nội dung.')
     }
+    reader.onerror = () => message.error('Không thể đọc ảnh. Vui lòng chọn lại tệp.')
     reader.readAsDataURL(file)
   }
 

@@ -1,5 +1,6 @@
 import { BellOutlined } from '@ant-design/icons'
-import { Badge, Empty, Popover, Skeleton, Tag } from 'antd'
+import { Alert, Badge, Button, Empty, Popover, Skeleton, Tag } from 'antd'
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -43,17 +44,20 @@ export function NotificationBell({
   allUrl: string
 }) {
   const navigate = useNavigate()
+  const feedback = useAppFeedback(audience)
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [items, setItems] = useState<AppNotification[] | null>(null)
 
   function handleOpenChange(next: boolean) {
     setOpen(next)
     if (next) {
       setLoading(true)
+      setLoadError(null)
       getNotifications(audience, 0, 6)
         .then((res) => setItems(res.items))
-        .catch(() => setItems([]))
+        .catch(() => setLoadError('Không thể tải thông báo.'))
         .finally(() => setLoading(false))
     }
   }
@@ -66,7 +70,7 @@ export function NotificationBell({
         onUnreadChange(Math.max(0, unreadCount - 1))
         window.dispatchEvent(new Event('gastroai:notification-state'))
       } catch {
-        // best-effort — vẫn điều hướng dù đánh dấu đã đọc thất bại
+        feedback.error('Không thể đánh dấu đã đọc thông báo. Vui lòng thử lại tại trung tâm thông báo.')
       }
     }
     navigate(item.actionUrl || allUrl)
@@ -84,6 +88,9 @@ export function NotificationBell({
             <Skeleton active paragraph={{ rows: 1 }} />
             <Skeleton active paragraph={{ rows: 1 }} />
           </div>
+        ) : loadError ? (
+          <Alert type="error" title={loadError} showIcon className="m-3"
+            action={<Button size="small" onClick={() => handleOpenChange(true)}>Thử lại</Button>} />
         ) : items && items.length > 0 ? (
           items.map((item) => (
             <button

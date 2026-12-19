@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { ArrowLeftOutlined, EyeOutlined, FormOutlined, PictureOutlined, SaveOutlined, SendOutlined } from '@ant-design/icons'
 import {
   Alert,
@@ -14,7 +15,6 @@ import {
   Spin,
   Typography,
   Upload,
-  message,
 } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
@@ -46,6 +46,7 @@ interface FormValues {
 }
 
 export default function CmsArticleEditorPage() {
+  const message = useAppFeedback()
   const { id } = useParams<{ id?: string }>()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
@@ -57,6 +58,7 @@ export default function CmsArticleEditorPage() {
   const [saving, setSaving] = useState(false)
   const [submitMode, setSubmitMode] = useState<'draft' | 'review'>('review')
   const [error, setError] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
   const [editorMode, setEditorMode] = useState<'edit' | 'preview'>('edit')
   const watchedContent = Form.useWatch('content', form) || ''
 
@@ -95,7 +97,7 @@ export default function CmsArticleEditorPage() {
         setError(extractArticleError(err, 'Không thể tải thông tin bài viết.'))
       })
       .finally(() => setLoading(false))
-  }, [id, form])
+  }, [id, form, retryCount])
 
   function handleIllustrationUpload(file: File) {
     if (!file.type.startsWith('image/')) {
@@ -116,6 +118,7 @@ export default function CmsArticleEditorPage() {
       form.setFieldsValue({ content: next })
       message.success('Đã chèn ảnh minh họa vào đầu bài viết.')
     }
+    reader.onerror = () => message.error('Không thể đọc ảnh minh họa. Vui lòng chọn lại tệp.')
     reader.readAsDataURL(file)
     return false
   }
@@ -127,7 +130,6 @@ export default function CmsArticleEditorPage() {
 
   async function handleSubmit(values: FormValues) {
     setSaving(true)
-    setError(null)
     try {
       // Theo SCR-AD-11: Lưu nháp hoặc Gửi duyệt đều KHÔNG tự động công khai ngay;
       // Biên tập chuyên môn y khoa phải đối chiếu nguồn và bấm Duyệt riêng ở danh sách.
@@ -160,7 +162,6 @@ export default function CmsArticleEditorPage() {
       navigate('/cms/articles')
     } catch (err: unknown) {
       const msg = extractArticleError(err, 'Không thể lưu bài viết. Vui lòng thử lại.')
-      setError(msg)
       message.error(msg)
     } finally {
       setSaving(false)
@@ -192,7 +193,8 @@ export default function CmsArticleEditorPage() {
           </Title>
         </div>
 
-        {error && <Alert type="error" message={error} showIcon className="mb-5!" />}
+        {error && <Alert type="error" title={error} showIcon className="mb-5!"
+          action={<Button loading={loading} onClick={() => setRetryCount((count) => count + 1)}>Thử lại</Button>} />}
 
         {loading ? (
           <div className="py-24 text-center">

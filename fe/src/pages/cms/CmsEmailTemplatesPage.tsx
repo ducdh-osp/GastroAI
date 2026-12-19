@@ -12,10 +12,12 @@ import {
 } from '../../api/cmsEmailTemplates'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
 import { RichTextEditor } from '../../components/editor/RichTextEditor'
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 
 const { Title, Text, Paragraph } = Typography
 
 export default function CmsEmailTemplatesPage() {
+  const feedback = useAppFeedback()
   const [templates, setTemplates] = useState<EmailTemplate[]>([])
   const [selectedCode, setSelectedCode] = useState<EmailTemplateCode | null>(null)
   const [loading, setLoading] = useState(true)
@@ -23,7 +25,7 @@ export default function CmsEmailTemplatesPage() {
   const [previewing, setPreviewing] = useState(false)
   const [preview, setPreview] = useState<RenderedEmail | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
   const [form] = Form.useForm<EmailTemplateContent>()
 
   const selected = useMemo(
@@ -33,6 +35,8 @@ export default function CmsEmailTemplatesPage() {
 
   useEffect(() => {
     let cancelled = false
+    setLoading(true)
+    setError(null)
     listEmailTemplates()
       .then((items) => {
         if (cancelled) return
@@ -52,7 +56,7 @@ export default function CmsEmailTemplatesPage() {
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [form])
+  }, [form, retryCount])
 
   function handleTemplateChange(code: EmailTemplateCode) {
     const template = templates.find((item) => item.code === code)
@@ -66,20 +70,18 @@ export default function CmsEmailTemplatesPage() {
     }
     setPreview(null)
     setError(null)
-    setSuccess(null)
   }
 
   async function handleSave(values: EmailTemplateContent) {
     if (!selected) return
     setSaving(true)
     setError(null)
-    setSuccess(null)
     try {
       const updated = await updateEmailTemplate(selected.code, values, selected.version)
       setTemplates((current) => current.map((item) => item.code === updated.code ? updated : item))
-      setSuccess('Đã lưu mẫu email. Nội dung mới sẽ áp dụng cho các email được gửi tiếp theo.')
+      feedback.success('Đã lưu mẫu email. Nội dung mới sẽ áp dụng cho các email được gửi tiếp theo.')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không thể lưu mẫu email.')
+      feedback.error(reason instanceof Error ? reason.message : 'Không thể lưu mẫu email.')
     } finally {
       setSaving(false)
     }
@@ -93,7 +95,8 @@ export default function CmsEmailTemplatesPage() {
       const values = await form.validateFields()
       setPreview(await previewEmailTemplate(selected.code, values))
     } catch (reason) {
-      if (reason instanceof Error) setError(reason.message)
+      if (reason && typeof reason === 'object' && 'errorFields' in reason) return
+      feedback.error(reason instanceof Error ? reason.message : 'Không thể xem trước mẫu email.')
     } finally {
       setPreviewing(false)
     }
@@ -114,8 +117,8 @@ export default function CmsEmailTemplatesPage() {
           </Paragraph>
         </div>
 
-        {error && <Alert type="error" message={error} showIcon closable onClose={() => setError(null)} className="mb-4" />}
-        {success && <Alert type="success" message={success} showIcon closable onClose={() => setSuccess(null)} className="mb-4" />}
+        {error && <Alert type="error" title={error} showIcon className="mb-4"
+          action={<Button loading={loading} onClick={() => setRetryCount((count) => count + 1)}>Thử lại</Button>} />}
 
         {loading ? <div className="py-16 text-center"><Spin size="large" /></div> : (
           <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
