@@ -1,5 +1,6 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { SafetyOutlined } from '@ant-design/icons'
-import { Alert, Badge, Button, Card, Segmented, Table, Tag, Typography, message } from 'antd'
+import { Alert, Badge, Button, Card, Segmented, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -43,6 +44,7 @@ interface OpenCounts {
 }
 
 export default function CmsTriageAlertsPage() {
+  const message = useAppFeedback()
   const { isAuthenticated } = useCmsAuth()
   const [view, setView] = useState<TabView>('INTERVENTION')
   const [counts, setCounts] = useState<OpenCounts | null>(null)
@@ -258,7 +260,8 @@ export default function CmsTriageAlertsPage() {
           </div>
         </div>
 
-        {loadError && <Alert type="error" showIcon title={loadError} className="shrink-0" />}
+        {loadError && <Alert type="error" showIcon title={loadError} className="shrink-0"
+          action={<Button loading={loading} onClick={() => loadAlerts()}>Thử lại</Button>} />}
 
         {!loadError && counts !== null && counts.intervention > 0 && (
           <Alert

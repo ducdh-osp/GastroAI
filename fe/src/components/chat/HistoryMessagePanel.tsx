@@ -19,6 +19,7 @@ import { describeMatchedGroups } from '../../api/chat'
 import { formatChatSessionTitle } from '../../lib/format'
 import { MarkdownContent } from './MarkdownContent'
 import { SourceReferences } from './SourceReferences'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 
 const { Text } = Typography
 
@@ -51,6 +52,7 @@ function RatingBadge({ rating }: { rating: string | null }) {
 }
 
 function HistoryAttachment({ attachment }: { attachment: ChatAttachmentDto }) {
+  const feedback = usePatientFeedback()
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -77,8 +79,9 @@ function HistoryAttachment({ attachment }: { attachment: ChatAttachmentDto }) {
     setError(null)
     try {
       await downloadChatAttachment(attachment)
+      feedback.success('Đã tải tệp đính kèm.')
     } catch {
-      setError('Không thể tải tệp đính kèm.')
+      feedback.error('Không thể tải tệp đính kèm.')
     } finally {
       setLoading(false)
     }

@@ -1,4 +1,5 @@
-import { Alert, Button, Card, Form, Input, Typography } from 'antd'
+import { Button, Card, Form, Input, Typography } from 'antd'
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { useState } from 'react'
 import { changeCmsPassword } from '../../api/cmsAuth'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
@@ -29,19 +30,16 @@ const utf8Rule = {
 }
 
 export default function CmsChangePasswordPage() {
+  const feedback = useAppFeedback()
   const [form] = Form.useForm<ChangePasswordFormValues>()
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
   async function onFinish(values: ChangePasswordFormValues) {
-    setError(null)
-    setSuccess(null)
     setLoading(true)
     try {
       await changeCmsPassword({ currentPassword: values.currentPassword, newPassword: values.newPassword })
       // Phien hien tai van dang nhap; chi cac phien o thiet bi khac bi dang xuat.
-      setSuccess('Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.')
+      feedback.success('Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.')
       form.resetFields()
     } catch (err: unknown) {
       const message = errorMessageOf(err)
@@ -49,7 +47,7 @@ export default function CmsChangePasswordPage() {
       if (message === CURRENT_PASSWORD_WRONG) {
         form.setFields([{ name: 'currentPassword', errors: [message] }])
       } else {
-        setError(message)
+        feedback.error(message)
       }
     } finally {
       setLoading(false)
@@ -62,8 +60,6 @@ export default function CmsChangePasswordPage() {
         <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
           <Title level={3} className="mb-1!">Đổi mật khẩu</Title>
           <Text type="secondary">Nhập mật khẩu hiện tại và mật khẩu mới để bảo vệ tài khoản.</Text>
-          {error && <Alert type="error" title={error} showIcon className="my-4!" />}
-          {success && <Alert type="success" title={success} showIcon className="my-4!" />}
           <Form<ChangePasswordFormValues> form={form} layout="vertical" onFinish={onFinish} disabled={loading} className="mt-4!">
             <Form.Item
               label="Mật khẩu hiện tại"

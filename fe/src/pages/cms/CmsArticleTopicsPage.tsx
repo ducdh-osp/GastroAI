@@ -1,5 +1,6 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Table, Tag, Tooltip, Typography, message } from 'antd'
+import { Alert, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Table, Tag, Tooltip, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -21,6 +22,7 @@ interface TopicFormValues {
 
 /** UC0066 - Admin / Biên tập chuyên môn y khoa quản lý chủ đề dùng chung cho bài viết kiến thức và FAQ. */
 export default function CmsArticleTopicsPage() {
+  const message = useAppFeedback()
   const [topics, setTopics] = useState<ArticleTopic[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -281,7 +283,8 @@ export default function CmsArticleTopicsPage() {
           </Button>
         </div>
 
-        {error && <Alert type="error" message={error} showIcon className="mb-4!" />}
+        {error && <Alert type="error" title={error} showIcon className="mb-4!"
+          action={<Button loading={loading} onClick={load}>Thử lại</Button>} />}
 
         <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
           <Table<ArticleTopic>

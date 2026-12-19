@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import {
   AlertOutlined,
   ClockCircleOutlined,
@@ -17,7 +18,6 @@ import {
   Col,
   Dropdown,
   Empty,
-  message,
   Progress,
   Row,
   Select,
@@ -71,6 +71,7 @@ function formatDateVi(isoDate: string): string {
 }
 
 export default function CmsDashboardPage() {
+  const message = useAppFeedback()
   const { user } = useCmsAuth()
   const canManageDocuments = canAccessCmsPath(user?.userType, '/cms/documents')
   const canManageArticles = canAccessCmsPath(user?.userType, '/cms/articles')
@@ -282,7 +283,8 @@ export default function CmsDashboardPage() {
           </Space>
         </div>
 
-        {error && <Alert type="error" title={error} showIcon closable onClose={() => setError(null)} />}
+        {error && <Alert type="error" title={error} showIcon
+          action={<Button loading={loading} onClick={() => void loadData(days)}>Thử lại</Button>} />}
 
         {loading && !data ? (
           <div className="flex h-64 flex-col items-center justify-center gap-3">

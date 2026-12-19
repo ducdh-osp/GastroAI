@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import {
   AlertOutlined,
   CheckCircleOutlined,
@@ -14,7 +15,6 @@ import {
 } from '@ant-design/icons'
 import {
   Alert,
-  App,
   Button,
   Card,
   Col,
@@ -69,7 +69,7 @@ function MetricInfoTip({ text }: { text: string }) {
 }
 
 export default function CmsEvaluationPage() {
-  const { notification } = App.useApp()
+  const notification = useAppFeedback()
   const [activeTab, setActiveTab] = useState<'triage' | 'rag'>('triage')
   const [summary, setSummary] = useState<EvaluationSummary | null>(null)
   const [triageReport, setTriageReport] = useState<TriageEvaluationReport | null>(null)
@@ -78,6 +78,8 @@ export default function CmsEvaluationPage() {
   const [loadingSummary, setLoadingSummary] = useState(false)
   const [loadingTriage, setLoadingTriage] = useState(false)
   const [loadingRag, setLoadingRag] = useState(false)
+  const [triageLoadError, setTriageLoadError] = useState<string | null>(null)
+  const [ragLoadError, setRagLoadError] = useState<string | null>(null)
   const [runningTriage, setRunningTriage] = useState(false)
   const [runningRag, setRunningRag] = useState(false)
   const [lastTriageRunInfo, setLastTriageRunInfo] = useState<{ timestamp: string; summary: string } | null>(null)
@@ -109,14 +111,12 @@ export default function CmsEvaluationPage() {
 
   async function loadTriage() {
     setLoadingTriage(true)
+    setTriageLoadError(null)
     try {
       const data = await getTriageEvaluation()
       setTriageReport(data)
     } catch (err) {
-      notification.error({
-        title: 'Không thể tải báo cáo Triage',
-        description: err instanceof Error ? err.message : 'Vui lòng thử lại sau.',
-      })
+      setTriageLoadError(err instanceof Error ? err.message : 'Không thể tải báo cáo Triage.')
     } finally {
       setLoadingTriage(false)
     }
@@ -124,6 +124,7 @@ export default function CmsEvaluationPage() {
 
   async function loadRag() {
     setLoadingRag(true)
+    setRagLoadError(null)
     try {
       const data = await getRagEvaluation()
       setRagReport(data)
@@ -131,10 +132,7 @@ export default function CmsEvaluationPage() {
         setRagTopK(data.topK)
       }
     } catch (err) {
-      notification.error({
-        title: 'Không thể tải báo cáo RAG',
-        description: err instanceof Error ? err.message : 'Vui lòng thử lại sau.',
-      })
+      setRagLoadError(err instanceof Error ? err.message : 'Không thể tải báo cáo RAG.')
     } finally {
       setLoadingRag(false)
     }
@@ -145,17 +143,18 @@ export default function CmsEvaluationPage() {
     try {
       const res = await runTriageEvaluation()
       setTriageReport(res)
+      setTriageLoadError(null)
       const timestamp = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
       const summaryText = `Bắt đúng ${res.truePositives}/${res.positiveCases} ca cấp cứu (Độ nhạy ${(res.sensitivityRecall * 100).toFixed(1)}%), ${res.falsePositives} báo động giả, F2 = ${res.f2Score.toFixed(3)}.`
       setLastTriageRunInfo({ timestamp, summary: summaryText })
-      notification.success({
+      notification.open({ type: 'success',
         title: 'Chạy đánh giá Triage thành công',
         description: `Hoàn tất lúc ${timestamp}: ${summaryText}`,
         duration: 6,
       })
       void loadSummary()
     } catch (err) {
-      notification.error({
+      notification.open({ type: 'error',
         title: 'Lỗi khi chạy đánh giá Triage',
         description: err instanceof Error ? err.message : 'Không thể thực thi đánh giá Triage.',
       })
@@ -166,11 +165,12 @@ export default function CmsEvaluationPage() {
 
   function handleCasesAdded(updatedReport: TriageEvaluationReport, addedCount: number) {
     setTriageReport(updatedReport)
+    setTriageLoadError(null)
     setAddCasesModalOpen(false)
     const timestamp = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     const summaryText = `Đã thêm ${addedCount} câu hỏi (Tổng ${updatedReport.totalCases} kịch bản): bắt đúng ${updatedReport.truePositives}/${updatedReport.positiveCases} ca cấp cứu (Độ nhạy ${(updatedReport.sensitivityRecall * 100).toFixed(1)}%), ${updatedReport.falsePositives} báo động giả, F2 = ${updatedReport.f2Score.toFixed(3)}.`
     setLastTriageRunInfo({ timestamp, summary: summaryText })
-    notification.success({
+    notification.open({ type: 'success',
       title: `Đã thêm ${addedCount} câu kiểm thử & đánh giá lại Triage`,
       description: summaryText,
       duration: 6,
@@ -180,14 +180,15 @@ export default function CmsEvaluationPage() {
 
   function handleCaseUpdated(updatedReport: TriageEvaluationReport, updatedCode: string) {
     setTriageReport(updatedReport)
+    setTriageLoadError(null)
     setEditingCase(null)
     const timestamp = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     const summaryText = `Đã cập nhật câu ${updatedCode} (Tổng ${updatedReport.totalCases} kịch bản): bắt đúng ${updatedReport.truePositives}/${updatedReport.positiveCases} ca cấp cứu (Độ nhạy ${(updatedReport.sensitivityRecall * 100).toFixed(1)}%), ${updatedReport.falsePositives} báo động giả, F2 = ${updatedReport.f2Score.toFixed(3)}.`
     setLastTriageRunInfo({ timestamp, summary: summaryText })
-    notification.success({
+    notification.open({ type: 'success',
       title: `Đã cập nhật câu kiểm chuẩn ${updatedCode}`,
       description: summaryText,
-      duration: 5,
+      duration: 6,
     })
     void loadSummary()
   }
@@ -197,14 +198,15 @@ export default function CmsEvaluationPage() {
     try {
       const updatedReport = await deleteTriageCase(caseCode)
       setTriageReport(updatedReport)
-      notification.success({
+      setTriageLoadError(null)
+      notification.open({ type: 'success',
         title: `Đã xóa câu kiểm thử ${caseCode}`,
         description: `Bộ kiểm chuẩn hiện còn ${updatedReport.totalCases} kịch bản.`,
       })
       void loadSummary()
     } catch (err) {
       const resolved = extractErrorMessage(err, 'Không thể xóa câu kiểm thử.')
-      notification.error({
+      notification.open({ type: 'error',
         title: 'Xóa câu kiểm thử thất bại',
         description: resolved.message,
       })
@@ -218,20 +220,21 @@ export default function CmsEvaluationPage() {
     try {
       const res = await runRagEvaluation(ragTopK)
       setRagReport(res)
+      setRagLoadError(null)
       if (res.topK > 0) {
         setRagTopK(res.topK)
       }
       const timestamp = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
       const summaryText = `Top-${res.topK}: trúng ${res.hitCountAtK}/${res.totalQueries} truy vấn (${(res.hitRateAtK * 100).toFixed(1)}%), Hit@1 = ${(res.hitRateAt1 * 100).toFixed(1)}%, MRR = ${res.mrr.toFixed(3)}, độ trễ TB ${res.averageLatencyMs.toFixed(0)} ms.`
       setLastRagRunInfo({ timestamp, summary: summaryText })
-      notification.success({
+      notification.open({ type: 'success',
         title: `Chạy đánh giá RAG (Top-${ragTopK}) thành công`,
         description: `Hoàn tất lúc ${timestamp}: ${summaryText}`,
         duration: 6,
       })
       void loadSummary()
     } catch (err) {
-      notification.error({
+      notification.open({ type: 'error',
         title: 'Lỗi khi chạy đánh giá RAG',
         description: err instanceof Error ? err.message : 'Không thể thực thi đánh giá RAG.',
       })
@@ -859,7 +862,10 @@ export default function CmsEvaluationPage() {
                 ),
                 children: (
                   <div>
-                    {loadingTriage && !triageReport ? (
+                    {triageLoadError ? (
+                      <Alert type="error" title={triageLoadError} showIcon
+                        action={<Button loading={loadingTriage} onClick={() => void loadTriage()}>Thử lại</Button>} />
+                    ) : loadingTriage && !triageReport ? (
                       <div className="flex flex-col items-center gap-3 py-10">
                         <Spin size="large" />
                         <Text type="secondary">Đang tải dữ liệu đánh giá Triage...</Text>
@@ -1163,7 +1169,10 @@ export default function CmsEvaluationPage() {
                 ),
                 children: (
                   <div>
-                    {loadingRag && !ragReport ? (
+                    {ragLoadError ? (
+                      <Alert type="error" title={ragLoadError} showIcon
+                        action={<Button loading={loadingRag} onClick={() => void loadRag()}>Thử lại</Button>} />
+                    ) : loadingRag && !ragReport ? (
                       <div className="flex flex-col items-center gap-3 py-10">
                         <Spin size="large" />
                         <Text type="secondary">Đang tải dữ liệu đánh giá RAG...</Text>

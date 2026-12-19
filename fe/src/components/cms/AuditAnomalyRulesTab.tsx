@@ -1,5 +1,6 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { SaveOutlined, UndoOutlined } from '@ant-design/icons'
-import { Alert, Button, InputNumber, Space, Switch, Table, Tag, Tooltip, Typography, message } from 'antd'
+import { Alert, Button, InputNumber, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useEffect, useState } from 'react'
 import {
@@ -35,11 +36,13 @@ function isChanged(rule: AuditAnomalyRule, draft: UpdateAuditAnomalyRulePayload)
 }
 
 export function AuditAnomalyRulesTab({ actionLabel }: AuditAnomalyRulesTabProps) {
+  const message = useAppFeedback()
   const [rules, setRules] = useState<AuditAnomalyRule[]>([])
   const [drafts, setDrafts] = useState<Record<string, UpdateAuditAnomalyRulePayload>>({})
   const [loading, setLoading] = useState(true)
   const [savingCode, setSavingCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -60,7 +63,7 @@ export function AuditAnomalyRulesTab({ actionLabel }: AuditAnomalyRulesTabProps)
     }
     void load()
     return () => { cancelled = true }
-  }, [])
+  }, [retryCount])
 
   function changeDraft(code: string, patch: Partial<UpdateAuditAnomalyRulePayload>) {
     setDrafts((current) => ({ ...current, [code]: { ...current[code], ...patch } }))
@@ -73,14 +76,13 @@ export function AuditAnomalyRulesTab({ actionLabel }: AuditAnomalyRulesTabProps)
   async function save(rule: AuditAnomalyRule) {
     const draft = drafts[rule.code]
     setSavingCode(rule.code)
-    setError(null)
     try {
       const updated = await updateAnomalyRule(rule.code, draft)
       setRules((current) => current.map((item) => item.code === updated.code ? updated : item))
       setDrafts((current) => ({ ...current, [updated.code]: toDraft(updated) }))
       message.success(`Đã lưu quy tắc "${updated.name}"`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể lưu quy tắc cảnh báo.')
+      message.error(err instanceof Error ? err.message : 'Không thể lưu quy tắc cảnh báo.')
     } finally {
       setSavingCode(null)
     }
@@ -195,7 +197,8 @@ export function AuditAnomalyRulesTab({ actionLabel }: AuditAnomalyRulesTabProps)
 
   return (
     <>
-      {error && <Alert type="error" title={error} showIcon className="mb-4" closable onClose={() => setError(null)} />}
+      {error && <Alert type="error" title={error} showIcon className="mb-4"
+        action={<Button loading={loading} onClick={() => setRetryCount((count) => count + 1)}>Thử lại</Button>} />}
       <Table<AuditAnomalyRule>
         rowKey="code"
         loading={loading}

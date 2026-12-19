@@ -5,7 +5,8 @@ import {
   SafetyCertificateOutlined,
   SaveOutlined,
 } from '@ant-design/icons'
-import { App, Button, Modal, Spin, Switch, Typography } from 'antd'
+import { Alert, Button, Modal, Spin, Switch, Typography } from 'antd'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import { useEffect, useState } from 'react'
 import {
   getNotificationSettings,
@@ -22,9 +23,11 @@ interface Props {
 }
 
 export function NotificationSettingsModal({ open, onClose }: Props) {
-  const { message } = App.useApp()
+  const message = usePatientFeedback()
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
   const [settings, setSettings] = useState<NotificationSettings>({
     medicationReminderEnabled: true,
     journalReminderEnabled: true,
@@ -36,12 +39,13 @@ export function NotificationSettingsModal({ open, onClose }: Props) {
     if (!open) return
     let isMounted = true
     setLoading(true)
+    setLoadError(null)
     getNotificationSettings()
       .then((res) => {
         if (isMounted) setSettings(res)
       })
       .catch((err) => {
-        message.error(extractErrorMessage(err, 'Không thể tải cài đặt thông báo').message)
+        if (isMounted) setLoadError(extractErrorMessage(err, 'Không thể tải cài đặt thông báo').message)
       })
       .finally(() => {
         if (isMounted) setLoading(false)
@@ -49,9 +53,10 @@ export function NotificationSettingsModal({ open, onClose }: Props) {
     return () => {
       isMounted = false
     }
-  }, [open, message])
+  }, [open, retryCount])
 
   const handleSave = async () => {
+    if (loading || loadError || saving) return
     setSaving(true)
     try {
       const updated = await updateNotificationSettings({
@@ -89,6 +94,7 @@ export function NotificationSettingsModal({ open, onClose }: Props) {
           type="primary"
           icon={<SaveOutlined />}
           loading={saving}
+          disabled={loading || !!loadError}
           onClick={handleSave}
           className="bg-teal-600 hover:bg-teal-500"
         >
@@ -103,6 +109,13 @@ export function NotificationSettingsModal({ open, onClose }: Props) {
           <Spin />
           <Text type="secondary" className="text-xs">Đang tải cài đặt...</Text>
         </div>
+      ) : loadError ? (
+        <Alert
+          type="error"
+          title={loadError}
+          showIcon
+          action={<Button onClick={() => setRetryCount((count) => count + 1)}>Thử lại</Button>}
+        />
       ) : (
         <div className="flex flex-col gap-3 py-2">
           <Paragraph type="secondary" className="mb-1! text-xs">

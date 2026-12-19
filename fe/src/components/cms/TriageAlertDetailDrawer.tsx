@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { CheckOutlined, PhoneOutlined, RollbackOutlined, StopOutlined } from '@ant-design/icons'
 import {
   Alert,
@@ -14,7 +15,6 @@ import {
   Timeline,
   Tooltip,
   Typography,
-  message,
 } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -134,6 +134,7 @@ interface TriageAlertDetailDrawerProps {
 }
 
 export function TriageAlertDetailDrawer({ alertId, reloadKey, onClose, onAlertChanged }: TriageAlertDetailDrawerProps) {
+  const message = useAppFeedback()
   const { user } = useCmsAuth()
   const [detail, setDetail] = useState<TriageAlertDetail | null>(null)
   const [loading, setLoading] = useState(false)
@@ -294,7 +295,8 @@ export function TriageAlertDetailDrawer({ alertId, reloadKey, onClose, onAlertCh
       destroyOnHidden
     >
       <Spin spinning={loading}>
-        {loadError && <Alert type="error" showIcon title={loadError} className="mb-4" />}
+        {loadError && <Alert type="error" showIcon title={loadError} className="mb-4"
+          action={<Button loading={loading} onClick={() => { if (alertId !== null) load(alertId, false) }}>Thử lại</Button>} />}
 
         {alert && (
           <div className="flex flex-col gap-5">

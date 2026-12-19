@@ -10,7 +10,8 @@ import {
   SettingOutlined,
   UndoOutlined,
 } from '@ant-design/icons'
-import { Button, Card, Empty, message, Modal, Pagination, Segmented, Select, Skeleton, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Empty, Modal, Pagination, Segmented, Select, Skeleton, Tag, Typography } from 'antd'
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -70,6 +71,7 @@ function hasActionPage(item: AppNotification) {
 }
 
 export function NotificationCenterPage({ audience }: { audience: NotificationAudience }) {
+  const message = useAppFeedback(audience)
   const navigate = useNavigate()
   const [data, setData] = useState<NotificationPage | null>(null)
   const [page, setPage] = useState(0)
@@ -80,13 +82,16 @@ export function NotificationCenterPage({ audience }: { audience: NotificationAud
   const [answering, setAnswering] = useState<{ id: number; response: TriageCheckInResponse } | null>(null)
   const [deletingAll, setDeletingAll] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const load = useCallback(async (targetPage = page) => {
     setLoading(true)
+    setLoadError(null)
     try {
       setData(await getNotifications(audience, targetPage, PAGE_SIZE, { unreadOnly, type }))
     } catch (error) {
-      message.error(extractErrorMessage(error, 'Không thể tải danh sách thông báo').message)
+      const text = extractErrorMessage(error, 'Không thể tải danh sách thông báo').message
+      setLoadError(text)
     } finally {
       setLoading(false)
     }
@@ -151,7 +156,7 @@ export function NotificationCenterPage({ audience }: { audience: NotificationAud
       } else if (response === 'SAFE') {
         message.success('Cảm ơn bạn đã xác nhận. GastroAI sẽ không làm phiền thêm.')
       } else {
-        message.warning('Đã báo nhân sự GastroAI, chúng tôi sẽ gọi cho bạn hoặc người thân. Nặng hơn hãy gọi 115 ngay.', 8)
+        message.warning('Đã báo nhân sự GastroAI, chúng tôi sẽ gọi cho bạn hoặc người thân. Nặng hơn hãy gọi 115 ngay.', audience === 'patient' ? 0 : 8)
       }
       await markRead(item)
     } catch (error) {
@@ -310,7 +315,10 @@ export function NotificationCenterPage({ audience }: { audience: NotificationAud
         </div>
       </Card>
 
-      {loading && !data ? <Card><Skeleton active /></Card> : data?.items.length ? (
+      {loadError ? (
+        <Alert type="error" title={loadError} showIcon
+          action={<Button loading={loading} onClick={() => void load(page)}>Thử lại</Button>} />
+      ) : loading && !data ? <Card><Skeleton active /></Card> : data?.items.length ? (
         <div className="flex flex-col gap-3">
           {data.items.map((item) => (
             <Card

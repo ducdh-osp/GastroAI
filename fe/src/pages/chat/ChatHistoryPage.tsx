@@ -1,5 +1,6 @@
 import { ClockCircleOutlined, LoadingOutlined, MessageOutlined, SearchOutlined } from '@ant-design/icons'
-import { Alert, Input, Spin, Typography, message } from 'antd'
+import { Alert, Input, Spin, Typography } from 'antd'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { deleteChatSession, downloadChatSessionPdf, getChatSessionMessages, listChatSessions } from '../../api/chat'
@@ -21,6 +22,7 @@ function getSessionTimeGroup(isoString: string): 'Hôm nay' | '7 ngày qua' | 'T
 }
 
 export default function ChatHistoryPage() {
+  const message = usePatientFeedback()
   const navigate = useNavigate()
 
   // ── Danh sách phiên ──
@@ -36,7 +38,6 @@ export default function ChatHistoryPage() {
   const [loadingMessages, setLoadingMessages] = useState(false)
   const [messagesError, setMessagesError] = useState<string | null>(null)
   const [deletingSessionId, setDeletingSessionId] = useState<number | null>(null)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const [exportingId, setExportingId] = useState<number | null>(null)
   const hasLoadedRef = useRef(false)
@@ -90,9 +91,9 @@ export default function ChatHistoryPage() {
 
     const sessionId = session.id
     setDeletingSessionId(sessionId)
-    setDeleteError(null)
     try {
       await deleteChatSession(sessionId)
+      message.success('Đã xóa phiên trò chuyện.')
       setSessions((current) => current.filter((session) => session.id !== sessionId))
       if (selectedSession?.id === sessionId) {
         messageRequestSequence.current += 1
@@ -102,7 +103,7 @@ export default function ChatHistoryPage() {
         setMessagesError(null)
       }
     } catch {
-      setDeleteError('Không thể xóa phiên chat. Vui lòng thử lại.')
+      message.error('Không thể xóa phiên chat. Vui lòng thử lại.')
     } finally {
       setDeletingSessionId(null)
     }
@@ -112,6 +113,7 @@ export default function ChatHistoryPage() {
     setExportingId(session.id)
     try {
       await downloadChatSessionPdf(session.id)
+      message.success('Đã xuất PDF phiên chat.')
     } catch (error) {
       message.error(error instanceof Error ? error.message : 'Không thể xuất PDF phiên chat.')
     } finally {
@@ -141,8 +143,6 @@ export default function ChatHistoryPage() {
             Xem lại các cuộc trò chuyện với trợ lý GastroAI và tiếp tục nơi bạn dừng lại.
           </Text>
         </div>
-
-        {deleteError && <Alert type="error" message={deleteError} showIcon className="mb-4! shrink-0" />}
 
         <div className="flex min-h-0 flex-1 gap-6">
           {/* ── Cột trái: danh sách phiên ── */}

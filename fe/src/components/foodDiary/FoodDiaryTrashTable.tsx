@@ -1,5 +1,6 @@
 import { UndoOutlined } from '@ant-design/icons'
-import { Alert, Button, Spin, Table, Typography, message } from 'antd'
+import { Alert, Button, Spin, Table, Typography } from 'antd'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import type { ColumnsType } from 'antd/es/table'
 import { useEffect, useState } from 'react'
 import { listFoodDiaryTrash, restoreFoodDiaryEntry } from '../../api/foodDiary'
@@ -22,6 +23,7 @@ interface FoodDiaryTrashTableProps {
 }
 
 export function FoodDiaryTrashTable({ onRestored }: FoodDiaryTrashTableProps) {
+  const message = usePatientFeedback()
   const [items, setItems] = useState<FoodDiaryTrashItem[]>([])
   const [page, setPage] = useState(0)
   const [total, setTotal] = useState(0)

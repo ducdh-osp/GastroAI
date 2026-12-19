@@ -3,11 +3,13 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { resendVerification, verifyEmailOnce } from '../../api/auth'
 import { AuthShell } from '../../components/auth/AuthShell'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 
 const { Text } = Typography
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function VerifyEmailPage() {
+  const feedback = usePatientFeedback()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token') ?? ''
@@ -15,7 +17,6 @@ export default function VerifyEmailPage() {
   const [message, setMessage] = useState(token ? '' : 'Liên kết xác thực không có token.')
   const [email, setEmail] = useState('')
   const [resending, setResending] = useState(false)
-  const [resendNotice, setResendNotice] = useState<string | null>(null)
   const [resendError, setResendError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -51,13 +52,12 @@ export default function VerifyEmailPage() {
       return
     }
     setResending(true)
-    setResendNotice(null)
     setResendError(null)
     try {
       await resendVerification(normalizedEmail)
-      setResendNotice('Nếu email tồn tại và chưa được xác thực, hệ thống đã gửi lại link xác thực.')
+      feedback.success('Nếu email tồn tại và chưa được xác thực, hệ thống đã gửi lại link xác thực.')
     } catch {
-      setResendError('Không thể gửi lại email lúc này. Vui lòng kiểm tra email và thử lại.')
+      feedback.error('Không thể gửi lại email lúc này. Vui lòng kiểm tra email và thử lại.')
     } finally {
       setResending(false)
     }
@@ -94,7 +94,6 @@ export default function VerifyEmailPage() {
             <Button type="primary" block loading={resending} onClick={() => void onResendVerification()}>
               Gửi lại email xác thực
             </Button>
-            {resendNotice && <Alert type="info" showIcon title={resendNotice} />}
             {resendError && <Alert type="error" showIcon title={resendError} />}
             <div className="text-center">
               <Text type="secondary">Hoặc </Text>

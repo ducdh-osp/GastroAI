@@ -1,4 +1,5 @@
-import { Alert, Typography } from 'antd'
+import { Typography } from 'antd'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import { useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { createBristolLog, updateBristolLog } from '../../api/bristol'
@@ -15,6 +16,7 @@ function parseTrendDays(value: string | null): 7 | 30 | 90 {
 }
 
 export default function BristolPage() {
+  const feedback = usePatientFeedback()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const journalView = searchParams.get('view') === 'trash' ? 'trash' : 'list'
@@ -23,7 +25,6 @@ export default function BristolPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingLog, setEditingLog] = useState<BristolLog | null>(null)
   const [saving, setSaving] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
   const [reloadVersion, setReloadVersion] = useState(0)
 
   function updateSearch(changes: Record<string, string | number | null>) {
@@ -38,13 +39,11 @@ export default function BristolPage() {
   }
 
   function openCreate() {
-    setActionError(null)
     setEditingLog(null)
     setModalOpen(true)
   }
 
   function openEdit(log: BristolLog) {
-    setActionError(null)
     setEditingLog(log)
     setModalOpen(true)
   }
@@ -52,10 +51,11 @@ export default function BristolPage() {
   async function handleSubmit(payload: BristolLogRequest) {
     const isEditing = editingLog !== null
     setSaving(true)
-    setActionError(null)
     try {
       if (editingLog) await updateBristolLog(editingLog.id, payload)
       else await createBristolLog(payload)
+
+      feedback.success(isEditing ? 'Đã cập nhật ghi nhận Bristol.' : 'Đã thêm ghi nhận Bristol.')
 
       setModalOpen(false)
       setEditingLog(null)
@@ -66,7 +66,7 @@ export default function BristolPage() {
         ...(isEditing ? {} : { date: null }),
       })
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Không thể lưu ghi nhận Bristol.')
+      feedback.error(err instanceof Error ? err.message : 'Không thể lưu ghi nhận Bristol.')
     } finally {
       setSaving(false)
     }
@@ -89,17 +89,6 @@ export default function BristolPage() {
           </div>
           <JournalActions createLabel="Ghi nhận mới" onCreate={openCreate} />
         </div>
-
-        {actionError && (
-          <Alert
-            type="error"
-            message={actionError}
-            showIcon
-            closable
-            className="mb-4"
-            onClose={() => setActionError(null)}
-          />
-        )}
 
         <BristolJournalTab
           view={journalView}

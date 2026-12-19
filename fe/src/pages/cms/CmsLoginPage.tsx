@@ -1,5 +1,6 @@
 import { AuditOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons'
 import { Alert, Button, Form, Input } from 'antd'
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { cmsLogin } from '../../api/cmsAuth'
@@ -31,6 +32,7 @@ function formatRemaining(ms: number) {
 }
 
 export default function CmsLoginPage() {
+  const feedback = useAppFeedback()
   const { setUser } = useCmsAuth()
   const navigate = useNavigate()
 
@@ -69,9 +71,10 @@ export default function CmsLoginPage() {
         }
       )?.response?.data
 
-      setError(
-        response?.message ?? 'Đăng nhập thất bại, thử lại sau'
-      )
+      const text = response?.message ?? 'Đăng nhập thất bại, thử lại sau'
+      const status = (err as { response?: { status?: number } })?.response?.status
+      if (response?.lockedUntil || status === 423) setError(text)
+      else feedback.error(text)
 
       if (response?.lockedUntil) {
         setNow(Date.now())
