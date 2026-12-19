@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import {
   CheckCircleOutlined,
   DeleteOutlined,
@@ -27,7 +28,6 @@ import {
   Tag,
   Tooltip,
   Typography,
-  message,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
@@ -77,6 +77,7 @@ const REVIEW_CONFIRM_RULE = {
 }
 
 export default function CmsFaqPage() {
+  const message = useAppFeedback()
   const { user } = useCmsAuth()
   const canApprove = user?.userType !== 'CONTENT_AUTHOR'
   const [items, setItems] = useState<CmsFaqItem[]>([])
@@ -84,6 +85,7 @@ export default function CmsFaqPage() {
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   // Bộ lọc
   const [search, setSearch] = useState('')
@@ -133,6 +135,7 @@ export default function CmsFaqPage() {
   const loadData = useCallback(async () => {
     const reqId = ++loadRequestIdRef.current
     setLoading(true)
+    setLoadError(null)
     try {
       const res = await listCmsFaqs({
         q: debouncedSearch || undefined,
@@ -147,7 +150,7 @@ export default function CmsFaqPage() {
       }
     } catch {
       if (reqId === loadRequestIdRef.current) {
-        message.error('Không thể tải danh sách câu hỏi thường gặp')
+        setLoadError('Không thể tải danh sách câu hỏi thường gặp')
       }
     } finally {
       if (reqId === loadRequestIdRef.current) {
@@ -555,6 +558,8 @@ export default function CmsFaqPage() {
       </Card>
 
       {/* Table */}
+      {loadError && <Alert type="error" title={loadError} showIcon
+        action={<Button loading={loading} onClick={() => void loadData()}>Thử lại</Button>} />}
       <Card styles={{ body: { padding: 0 } }}>
         <Table
           rowKey="id"

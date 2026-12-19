@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import {
   BellOutlined,
   EyeOutlined,
@@ -57,9 +58,11 @@ function targetGroupLabel(group?: string): string {
 }
 
 export function CmsBroadcastPage() {
-  const { modal, notification } = App.useApp()
+  const { modal } = App.useApp()
+  const notification = useAppFeedback()
   const [data, setData] = useState<BroadcastAnnouncement[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
   const [totalElements, setTotalElements] = useState(0)
@@ -104,19 +107,17 @@ export function CmsBroadcastPage() {
 
   const loadData = useCallback(async (targetPage: number, targetSize: number) => {
     setLoading(true)
+    setLoadError(null)
     try {
       const res = await getBroadcastAnnouncements(targetPage, targetSize)
       setData(res.content ?? res.items ?? [])
       setTotalElements(res.totalElements ?? 0)
     } catch (err) {
-      notification.error({
-        title: 'Lỗi tải danh sách',
-        description: extractErrorMessage(err, 'Không thể tải lịch sử thông báo broadcast').message,
-      })
+      setLoadError(extractErrorMessage(err, 'Không thể tải lịch sử thông báo broadcast').message)
     } finally {
       setLoading(false)
     }
-  }, [notification])
+  }, [])
 
   useEffect(() => {
     void loadData(page, pageSize)
@@ -136,7 +137,7 @@ export function CmsBroadcastPage() {
     setSubmitting(true)
     try {
       const created = await sendBroadcastNotification(values)
-      notification.success({
+      notification.open({ type: 'success',
         title: 'Gửi broadcast thành công',
         description: `Đã gửi thông báo tới ${created.recipientCount} bệnh nhân.`,
       })
@@ -147,7 +148,7 @@ export function CmsBroadcastPage() {
         setPage(0)
       }
     } catch (err) {
-      notification.error({
+      notification.open({ type: 'error',
         title: 'Gửi thất bại',
         description: extractErrorMessage(err, 'Không thể gửi thông báo broadcast').message,
       })
@@ -320,6 +321,8 @@ export function CmsBroadcastPage() {
           </Card>
         </div>
 
+        {loadError && <Alert type="error" title={loadError} showIcon className="mb-4"
+          action={<Button loading={loading} onClick={() => void loadData(page, pageSize)}>Thử lại</Button>} />}
         {/* Announcements Table */}
         <Card className="rounded-xl border-slate-200/80 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!" styles={{ body: { padding: 0 } }}>
           <Table

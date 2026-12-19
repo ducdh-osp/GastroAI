@@ -1,4 +1,5 @@
 import { Alert, Button, Card, DatePicker, Form, Input, InputNumber, Select, Spin, Typography } from 'antd'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import { LoadingOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -10,6 +11,8 @@ import { AppShell } from '../../components/layout/AppShell'
 import { HealthReportButton } from '../../components/healthReport/HealthReportButton'
 
 const { Title, Text } = Typography
+const SAVE_NOTIFICATION_KEY = 'medical-profile-save'
+const CONTACT_FIELDS = ['emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelationship'] as const
 
 const GENDER_OPTIONS: { value: Gender; label: string }[] = [
   { value: 'MALE', label: 'Nam' },
@@ -51,12 +54,11 @@ function formatUpdatedAt(iso: string): string {
 }
 
 export default function MedicalProfilePage() {
+  const notification = usePatientFeedback()
   const [form] = Form.useForm<MedicalProfileFormValues>()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
   const [exists, setExists] = useState(false)
   const [version, setVersion] = useState<number | null>(null)
   const [updatedAt, setUpdatedAt] = useState<string | null>(null)
@@ -64,6 +66,14 @@ export default function MedicalProfilePage() {
   const [medicationOptions, setMedicationOptions] = useState<{ value: string; label: string }[]>([])
   const [catalogLoadError, setCatalogLoadError] = useState(false)
   const loadSequence = useRef(0)
+  const completeContactRule = {
+    validator: (_: unknown, value: string | undefined) => {
+      const hasContact = CONTACT_FIELDS.some((name) => form.getFieldValue(name)?.trim())
+      return hasContact && !value?.trim()
+        ? Promise.reject(new Error('Vui lòng điền đủ thông tin liên hệ khẩn cấp hoặc để trống cả ba trường.'))
+        : Promise.resolve()
+    },
+  }
 
   const loadProfile = useCallback(() => {
     const sequence = ++loadSequence.current
@@ -118,8 +128,6 @@ export default function MedicalProfilePage() {
   function retryLoad() {
     setLoading(true)
     setLoadError(null)
-    setSaveError(null)
-    setSuccess(null)
     void loadProfile()
   }
 
@@ -127,12 +135,7 @@ export default function MedicalProfilePage() {
     const contactName = values.emergencyContactName?.trim() ?? ''
     const contactPhone = values.emergencyContactPhone?.trim() ?? ''
     const contactRelationship = values.emergencyContactRelationship?.trim() ?? ''
-    if ((contactName || contactPhone || contactRelationship) && !(contactName && contactPhone && contactRelationship)) {
-      setSaveError('Vui lòng điền đủ họ tên, số điện thoại và mối quan hệ của liên hệ khẩn cấp, hoặc để trống cả ba trường.')
-      return
-    }
-    setSaveError(null)
-    setSuccess(null)
+    notification.destroy(SAVE_NOTIFICATION_KEY)
     setSaving(true)
     try {
       const profile = await updateMedicalProfile({
@@ -154,9 +157,15 @@ export default function MedicalProfilePage() {
       setExists(profile.exists)
       setVersion(profile.version)
       setUpdatedAt(profile.updatedAt)
-      setSuccess('Đã lưu hồ sơ bệnh lý.')
+      notification.success('Đã lưu hồ sơ bệnh lý.', 3, {
+        key: SAVE_NOTIFICATION_KEY,
+      })
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Không thể lưu hồ sơ bệnh lý.')
+      const title = 'Không thể lưu hồ sơ bệnh lý.'
+      notification.error(title, 6, {
+        key: SAVE_NOTIFICATION_KEY,
+        description: err instanceof Error && err.message !== title ? err.message : undefined,
+      })
     } finally {
       setSaving(false)
     }
@@ -191,15 +200,13 @@ export default function MedicalProfilePage() {
             />
           ) : (
             <>
-              {saveError && <Alert type="error" message={saveError} showIcon className="mb-4" />}
               {catalogLoadError && <Alert type="warning" message="Không tải được danh mục gợi ý; bạn vẫn có thể tự nhập nội dung." showIcon className="mb-4" />}
-              {success && <Alert type="success" message={success} showIcon className="mb-4" />}
               {exists && updatedAt && (
                 <Text type="secondary" className="mb-4 block text-xs">
                   Cập nhật lần cuối: {formatUpdatedAt(updatedAt)}
                 </Text>
               )}
-              <Form<MedicalProfileFormValues> form={form} layout="vertical" onFinish={onFinish} disabled={saving}>
+              <Form<MedicalProfileFormValues> form={form} layout="vertical" onFinish={onFinish} disabled={saving} scrollToFirstError>
                 <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
                   <Form.Item label="Ngày sinh" name="dateOfBirth">
                     <DatePicker
@@ -260,13 +267,13 @@ export default function MedicalProfilePage() {
                     Chỉ dùng khi hệ thống phát hiện dấu hiệu nguy hiểm mà không liên lạc được trực tiếp với bạn. Bạn có thể để trống mục này.
                   </Text>
                   <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-                    <Form.Item label="Họ tên người liên hệ" name="emergencyContactName" rules={[{ max: 150, message: 'Họ tên tối đa 150 ký tự' }]}>
+                    <Form.Item label="Họ tên người liên hệ" name="emergencyContactName" dependencies={['emergencyContactPhone', 'emergencyContactRelationship']} rules={[completeContactRule, { max: 150, message: 'Họ tên tối đa 150 ký tự' }]}>
                       <Input maxLength={150} autoComplete="off" placeholder="Họ tên người thân" />
                     </Form.Item>
-                    <Form.Item label="Số điện thoại" name="emergencyContactPhone" rules={[{ pattern: /^\+?\d{9,15}$/, message: 'Nhập 9–15 chữ số, có thể bắt đầu bằng +' }]}>
+                    <Form.Item label="Số điện thoại" name="emergencyContactPhone" dependencies={['emergencyContactName', 'emergencyContactRelationship']} rules={[completeContactRule, { pattern: /^\+?\d{9,15}$/, message: 'Nhập 9–15 chữ số, có thể bắt đầu bằng +' }]}>
                       <Input maxLength={16} inputMode="tel" autoComplete="off" placeholder="Ví dụ: 0901234567 hoặc +84901234567" />
                     </Form.Item>
-                    <Form.Item label="Mối quan hệ với bạn" name="emergencyContactRelationship" rules={[{ max: 80, message: 'Mối quan hệ tối đa 80 ký tự' }]}>
+                    <Form.Item label="Mối quan hệ với bạn" name="emergencyContactRelationship" dependencies={['emergencyContactName', 'emergencyContactPhone']} rules={[completeContactRule, { max: 80, message: 'Mối quan hệ tối đa 80 ký tự' }]}>
                       <Input maxLength={80} autoComplete="off" placeholder="Ví dụ: Vợ/chồng, cha/mẹ" />
                     </Form.Item>
                   </div>

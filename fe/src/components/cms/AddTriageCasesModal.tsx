@@ -1,7 +1,7 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import {
   Alert,
-  App,
   Button,
   Col,
   Divider,
@@ -347,10 +347,11 @@ export function AddTriageCasesModal({
   onCancel,
   onAdded,
 }: AddTriageCasesModalProps) {
-  const { notification } = App.useApp()
+  const notification = useAppFeedback()
   const [form] = Form.useForm<FormValues>()
   const [mode, setMode] = useState<'form' | 'batch'>('form')
   const [batchText, setBatchText] = useState('')
+  const [inputError, setInputError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [customCategories, setCustomCategories] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -364,6 +365,7 @@ export function AddTriageCasesModal({
 
   useEffect(() => {
     if (!open) return
+    setInputError(null)
     const defaultCategory = 'XUẤT HUYẾT TIÊU HÓA'
     const firstCode = generateNextCaseCode(defaultCategory, true, existingCaseCodes)
     form.setFieldsValue({
@@ -408,11 +410,17 @@ export function AddTriageCasesModal({
 
   async function handleFileSelect(file: File | undefined) {
     if (!file) return
-    const text = await file.text()
-    setBatchText(text)
+    try {
+      const text = await file.text()
+      setBatchText(text)
+      setInputError(null)
+    } catch {
+      notification.error('Không thể đọc tệp dữ liệu. Vui lòng chọn lại tệp.')
+    }
   }
 
   async function handleSubmit() {
+    setInputError(null)
     let payload: AddTriageCaseInput[] = []
     if (mode === 'form') {
       const values = await form.validateFields().catch(() => null)
@@ -426,24 +434,18 @@ export function AddTriageCasesModal({
       }))
     } else {
       if (parsedBatch.errors.length > 0) {
-        notification.error({
-          title: 'Dữ liệu nhập nhanh chưa hợp lệ',
-          description: parsedBatch.errors[0],
-        })
+        setInputError(parsedBatch.errors[0])
         return
       }
       if (parsedBatch.items.length === 0) {
-        notification.warning({
-          title: 'Chưa có câu hỏi nào để thêm',
-          description: 'Vui lòng nhập ít nhất 1 dòng hoặc chọn file dữ liệu.',
-        })
+        setInputError('Vui lòng nhập ít nhất 1 dòng hoặc chọn file dữ liệu.')
         return
       }
       payload = parsedBatch.items
     }
 
     if (payload.length === 0) {
-      notification.warning({ title: 'Vui lòng nhập ít nhất 1 câu kiểm thử.' })
+      setInputError('Vui lòng nhập ít nhất 1 câu kiểm thử.')
       return
     }
 
@@ -455,7 +457,7 @@ export function AddTriageCasesModal({
       onAdded(updated, payload.length)
     } catch (err) {
       const resolved = extractErrorMessage(err, 'Không thể thêm bộ câu hỏi kiểm chuẩn Triage.')
-      notification.error({
+      notification.open({ type: 'error',
         title: 'Thêm bộ câu hỏi thất bại',
         description: resolved.message,
       })
@@ -476,9 +478,10 @@ export function AddTriageCasesModal({
       width={840}
       destroyOnHidden
     >
+      {inputError && mode === 'form' && <Alert type="error" title={inputError} showIcon className="mb-4" />}
       <Tabs
         activeKey={mode}
-        onChange={(key) => setMode(key as 'form' | 'batch')}
+        onChange={(key) => { setMode(key as 'form' | 'batch'); setInputError(null) }}
         items={[
           {
             key: 'form',
@@ -632,7 +635,7 @@ export function AddTriageCasesModal({
                 />
 
                 <Space wrap>
-                  <Button size="small" onClick={() => setBatchText(SAMPLE_BATCH_TEXT)}>
+                  <Button size="small" onClick={() => { setBatchText(SAMPLE_BATCH_TEXT); setInputError(null) }}>
                     Chèn bộ mẫu (3 câu)
                   </Button>
                   <Button
@@ -655,12 +658,15 @@ export function AddTriageCasesModal({
                   />
                 </Space>
 
+                <Form.Item validateStatus={inputError || parsedBatch.errors.length ? 'error' : undefined}
+                  help={inputError ?? parsedBatch.errors[0]} className="mb-0!">
                 <Input.TextArea
                   rows={7}
                   value={batchText}
-                  onChange={(e) => setBatchText(e.target.value)}
+                  onChange={(e) => { setBatchText(e.target.value); setInputError(null) }}
                   placeholder={SAMPLE_BATCH_TEXT}
                 />
+                </Form.Item>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <Space>
@@ -671,9 +677,6 @@ export function AddTriageCasesModal({
                       <Tag color="error">Lỗi: {parsedBatch.errors.length} dòng</Tag>
                     )}
                   </Space>
-                  {parsedBatch.errors.length > 0 && (
-                    <Text type="danger">{parsedBatch.errors[0]}</Text>
-                  )}
                 </div>
               </div>
             ),
@@ -709,7 +712,7 @@ export function EditTriageCaseModal({
   onCancel,
   onUpdated,
 }: EditTriageCaseModalProps) {
-  const { notification } = App.useApp()
+  const notification = useAppFeedback()
   const [form] = Form.useForm<EditFormValues>()
   const [submitting, setSubmitting] = useState(false)
   const [customCategories, setCustomCategories] = useState<string[]>([])
@@ -766,7 +769,7 @@ export function EditTriageCaseModal({
       onUpdated(updated, values.id?.trim() || editingCase.id)
     } catch (err) {
       const resolved = extractErrorMessage(err, 'Không thể cập nhật câu hỏi kiểm chuẩn.')
-      notification.error({
+      notification.open({ type: 'error',
         title: 'Cập nhật thất bại',
         description: resolved.message,
       })

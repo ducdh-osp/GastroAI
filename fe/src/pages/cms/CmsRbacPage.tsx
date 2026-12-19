@@ -13,6 +13,7 @@ import {
 } from '../../api/cmsRbac'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
 import { formatDateTime } from '../../lib/format'
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 
 const { Title, Text } = Typography
 const PAGE_SIZE = 20
@@ -33,6 +34,7 @@ function accountKey(account: CmsAccount) {
 }
 
 export default function CmsRbacPage() {
+  const feedback = useAppFeedback()
   const [data, setData] = useState<CmsAccount[]>([])
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
@@ -65,8 +67,9 @@ export default function CmsRbacPage() {
     try {
       const updated = await assignCmsRole(account, role)
       setData((items) => items.map((item) => accountKey(item) === accountKey(updated) ? updated : item))
+      feedback.success('Đã cập nhật vai trò nhân sự.')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể cập nhật vai trò.')
+      feedback.error(err instanceof Error ? err.message : 'Không thể cập nhật vai trò.')
     } finally {
       setBusy((current) => {
         const next = new Set(current)
@@ -82,8 +85,9 @@ export default function CmsRbacPage() {
     try {
       const updated = account.adminLocked ? await unlockCmsAccount(account.id) : await lockCmsAccount(account.id)
       setData((items) => items.map((item) => accountKey(item) === accountKey(updated) ? updated : item))
+      feedback.success(updated.adminLocked ? 'Đã khóa tài khoản nhân sự.' : 'Đã mở khóa tài khoản nhân sự.')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể đổi trạng thái khoá.')
+      feedback.error(err instanceof Error ? err.message : 'Không thể đổi trạng thái khoá.')
     } finally {
       setBusy((current) => {
         const next = new Set(current)
@@ -171,7 +175,8 @@ export default function CmsRbacPage() {
         <Button type="primary" icon={<UserAddOutlined />}>Tạo tài khoản mới</Button>
       </Link>
     </div>
-    {error && <Alert type="error" title={error} showIcon className="mb-4" closable onClose={() => setError(null)} />}
+    {error && <Alert type="error" title={error} showIcon className="mb-4"
+      action={<Button loading={loading} onClick={() => void reload()}>Thử lại</Button>} />}
     <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
       <Space className="mb-4" wrap><Input.Search placeholder="Tìm theo tên hoặc email" allowClear value={query} onChange={(e) => setQuery(e.target.value)} onSearch={() => void reload(1)} style={{ width: 300 }} /></Space>
       <Table<CmsAccount> rowKey={(a) => a.id} loading={loading} columns={columns} dataSource={data} pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false, onChange: (next) => void reload(next) }} />

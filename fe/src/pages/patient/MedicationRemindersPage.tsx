@@ -31,6 +31,7 @@ import { usePagedList } from '../../hooks/usePagedList'
 import { formatDateTime } from '../../lib/format'
 import { getMedicationStatus, getVietnamClock } from '../../lib/medicationSchedule'
 import type { MedicationStatus } from '../../lib/medicationSchedule'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 
 const { Title, Text } = Typography
 
@@ -62,10 +63,10 @@ function reminderToRequest(reminder: MedicationReminder): MedicationReminderRequ
 }
 
 export default function MedicationRemindersPage() {
+  const feedback = usePatientFeedback()
   const [reminders, setReminders] = useState<MedicationReminder[]>([])
   const [loadingReminders, setLoadingReminders] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingReminder, setEditingReminder] = useState<MedicationReminder | null>(null)
@@ -92,6 +93,7 @@ export default function MedicationRemindersPage() {
 
   const reloadReminders = useCallback(() => {
     setLoadingReminders(true)
+    setError(null)
     listMedicationReminders()
       .then(setReminders)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Không thể tải danh sách lịch nhắc thuốc.'))
@@ -138,18 +140,16 @@ export default function MedicationRemindersPage() {
 
   async function handleCheckDue() {
     setCheckingDue(true)
-    setError(null)
-    setSuccess(null)
     try {
       const res = await checkDueMedications()
       if (res.created > 0) {
-        setSuccess(`Hệ thống đã phát hiện và gửi thông báo nhắc cho ${res.created} liều thuốc đến hạn hôm nay.`)
+        feedback.success(`Đã gửi thông báo nhắc cho ${res.created} liều thuốc đến hạn hôm nay.`)
       } else {
-        setSuccess('Tất cả các liều thuốc đến giờ hiện tại đã được nhắc hoặc đã xác nhận.')
+        feedback.info('Tất cả các liều thuốc đến giờ hiện tại đã được nhắc hoặc đã xác nhận.')
       }
       reloadReminders()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể kiểm tra liều đến giờ.')
+      feedback.error(err instanceof Error ? err.message : 'Không thể kiểm tra liều đến giờ.')
     } finally {
       setCheckingDue(false)
     }
@@ -175,13 +175,12 @@ export default function MedicationRemindersPage() {
 
   async function handleSubmit(payload: MedicationReminderRequest) {
     if (editingReminder && getMedicationStatus(editingReminder, getVietnamClock().date) === 'expired') {
-      setError('Liệu trình đã kết thúc. Hãy tạo liệu trình mới để giữ nguyên lịch sử cũ.')
+      feedback.warning('Liệu trình đã kết thúc. Hãy tạo liệu trình mới để giữ nguyên lịch sử cũ.')
       setModalOpen(false)
       reloadReminders()
       return
     }
     setSaving(true)
-    setError(null)
     try {
       if (editingReminder) {
         await updateMedicationReminder(editingReminder.id, payload)
@@ -190,10 +189,10 @@ export default function MedicationRemindersPage() {
         setReminderView('current')
       }
       setModalOpen(false)
-      setSuccess(editingReminder ? 'Đã cập nhật lịch nhắc thuốc.' : templateReminder ? 'Đã tạo liệu trình mới. Lịch sử liệu trình cũ được giữ nguyên.' : 'Đã thêm lịch nhắc thuốc.')
+      feedback.success(editingReminder ? 'Đã cập nhật lịch nhắc thuốc.' : templateReminder ? 'Đã tạo liệu trình mới. Lịch sử liệu trình cũ được giữ nguyên.' : 'Đã thêm lịch nhắc thuốc.')
       reloadReminders()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể lưu lịch nhắc thuốc.')
+      feedback.error(err instanceof Error ? err.message : 'Không thể lưu lịch nhắc thuốc.')
     } finally {
       setSaving(false)
     }
@@ -204,9 +203,10 @@ export default function MedicationRemindersPage() {
     await toggleGuard.run(reminder.id, async () => {
       try {
         await updateMedicationReminder(reminder.id, { ...reminderToRequest(reminder), active })
+        feedback.success(active ? 'Đã bật lịch nhắc thuốc.' : 'Đã tắt lịch nhắc thuốc.')
         reloadReminders()
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái.')
+        feedback.error(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái.')
       }
     })
   }
@@ -215,23 +215,22 @@ export default function MedicationRemindersPage() {
     await deleteGuard.run(reminder.id, async () => {
       try {
         await deleteMedicationReminder(reminder.id, reminder.version)
+        feedback.success('Đã xóa lịch nhắc thuốc.')
         reloadReminders()
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Không thể xoá lịch nhắc thuốc.')
+        feedback.error(err instanceof Error ? err.message : 'Không thể xoá lịch nhắc thuốc.')
       }
     })
   }
 
   async function handleConfirmDose(reminder: MedicationReminder, scheduledTime: string) {
     if (getMedicationStatus(reminder, getVietnamClock().date) !== 'active') {
-      setError('Lịch thuốc không hoạt động trong ngày hôm nay.')
+      feedback.warning('Lịch thuốc không hoạt động trong ngày hôm nay.')
       reloadReminders()
       return
     }
     const guardKey = `${reminder.id}-${scheduledTime}`
     await confirmGuard.run(guardKey, async () => {
-      setError(null)
-      setSuccess(null)
       try {
         await confirmMedicationDose(reminder.id, scheduledTime)
         setReminders((current) => current.map((item) =>
@@ -239,12 +238,12 @@ export default function MedicationRemindersPage() {
             ? { ...item, confirmedTimesToday: [...item.confirmedTimesToday, scheduledTime] }
             : item,
         ))
-        setSuccess(`Đã ghi nhận uống ${reminder.medicineName}.`)
+        feedback.success(`Đã ghi nhận uống ${reminder.medicineName}.`)
         // Chỉ gọi một trong hai: đổi về trang 0 sẽ để useEffect tải lại lịch sử.
         if (confirmationsList.page === 0) confirmationsList.reload()
         else confirmationsList.setPage(0)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Không thể ghi nhận đã uống thuốc.')
+        feedback.error(err instanceof Error ? err.message : 'Không thể ghi nhận đã uống thuốc.')
       }
     })
   }
@@ -382,7 +381,6 @@ export default function MedicationRemindersPage() {
         </div>
 
         {(error || confirmationsList.error) && <Alert type="error" message={error ?? confirmationsList.error} showIcon className="mb-4" closable onClose={() => { setError(null); confirmationsList.setError(null) }} />}
-        {success && <Alert type="success" message={success} showIcon className="mb-4" closable onClose={() => setSuccess(null)} />}
 
         {dueDosesToday.length > 0 && (
           <div className="mb-6 rounded-2xl border border-amber-300 bg-amber-50/90 p-4 shadow-xs dark:border-amber-700/60 dark:bg-amber-950/40">

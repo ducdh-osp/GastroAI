@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
@@ -23,7 +24,6 @@ import {
   Tag,
   Tooltip,
   Typography,
-  message,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -71,6 +71,7 @@ const ARTICLE_REVIEW_CONFIRM_RULE = {
 }
 
 export default function CmsArticlesPage() {
+  const message = useAppFeedback()
   const navigate = useNavigate()
   const { user } = useCmsAuth()
   const canApprove = user?.userType !== 'CONTENT_AUTHOR'
@@ -399,7 +400,8 @@ export default function CmsArticlesPage() {
           </Button>
         </div>
 
-        {error && <Alert type="error" title={error} showIcon className="mb-4!" />}
+        {error && <Alert type="error" title={error} showIcon className="mb-4!"
+          action={<Button loading={loading} onClick={load}>Thử lại</Button>} />}
 
         <div className="flex flex-col gap-4">
         <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">

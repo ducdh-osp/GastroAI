@@ -103,6 +103,7 @@ export default function CmsLoginHistoryPage() {
   const [items, setItems] = useState<LoginHistoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
   const [page, setPage] = useState(0)
   const [totalElements, setTotalElements] = useState(0)
   const [recentFailureCount, setRecentFailureCount] = useState(0)
@@ -162,7 +163,7 @@ export default function CmsLoginHistoryPage() {
         setError(msg)
       })
       .finally(() => { if (currentRequestId === requestId.current) setLoading(false) })
-  }, [page, pageSize])
+  }, [page, pageSize, retryCount])
 
   return (
     <CmsAppShell>
@@ -173,7 +174,8 @@ export default function CmsLoginHistoryPage() {
           <Text type="secondary">Các lần đăng nhập gần đây vào tài khoản quản trị của bạn.</Text>
         </div>
 
-        {error && <Alert type="error" showIcon closable onClose={() => setError(null)} title={error} className="shrink-0" />}
+        {error && <Alert type="error" showIcon title={error} className="shrink-0"
+          action={<Button loading={loading} onClick={() => setRetryCount((count) => count + 1)}>Thử lại</Button>} />}
 
         {!error && !loading && recentFailureCount > 0 && !alertDismissed && (
           <Alert

@@ -10,8 +10,6 @@ import {
   Spin,
   Tag,
   Typography,
-  message,
-  notification,
 } from 'antd'
 import { useCallback, useEffect, useRef } from 'react'
 import { deleteBristolLog, listBristolLogs, restoreBristolLog } from '../../api/bristol'
@@ -20,6 +18,7 @@ import { BRISTOL_TYPE_LABELS } from '../../constants/bristol'
 import { useInFlightGuard } from '../../hooks/useInFlightGuard'
 import { usePagedList } from '../../hooks/usePagedList'
 import { BristolTrashTable } from './BristolTrashTable'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 
 const { Text, Title } = Typography
 const VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh'
@@ -90,6 +89,7 @@ export function BristolJournalTab({
   onEdit,
   onMutated,
 }: BristolJournalTabProps) {
+  const message = usePatientFeedback()
   const fetchPage = useCallback(
     (page: number, size: number) => listBristolLogs(page, size, date),
     [date],
@@ -127,17 +127,18 @@ export function BristolJournalTab({
         await deleteBristolLog(id)
         if (items.length === 1 && page > 0) setPage(page - 1)
         onMutated()
-        notification.open({
+        message.open({
           key: `bristol-undo-${id}`,
-          message: 'Đã chuyển vào thùng rác',
+          type: 'success',
+          title: 'Đã chuyển vào thùng rác',
           description: 'Bạn có thể khôi phục ngay hoặc mở mục Thùng rác.',
-          duration: 6,
+          duration: 8,
           actions: (
             <Button
               size="small"
               type="primary"
               onClick={() => {
-                notification.destroy(`bristol-undo-${id}`)
+                message.destroy(`bristol-undo-${id}`)
                 void handleUndo(id)
               }}
             >

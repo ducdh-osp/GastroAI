@@ -13,10 +13,12 @@ import type { TriageKeyword, TriageKeywordGroup } from '../../api/cmsTriageKeywo
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
 import { useInFlightGuard } from '../../hooks/useInFlightGuard'
 import { formatDateTime } from '../../lib/format'
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 
 const { Title, Text } = Typography
 
 export default function CmsTriageKeywordsPage() {
+  const feedback = useAppFeedback()
   const [keywords, setKeywords] = useState<TriageKeyword[]>([])
   const [groups, setGroups] = useState<TriageKeywordGroup[]>([])
   const [groupFilter, setGroupFilter] = useState<string | null>(null)
@@ -26,7 +28,6 @@ export default function CmsTriageKeywordsPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<TriageKeyword | null>(null)
   const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState<string | null>(null)
   const [form] = Form.useForm<{ groupCode: string; keyword: string }>()
   const deleteGuard = useInFlightGuard<number>()
 
@@ -46,32 +47,31 @@ export default function CmsTriageKeywordsPage() {
 
   function openCreate() {
     setEditing(null)
-    setFormError(null)
     form.resetFields()
     setModalOpen(true)
   }
 
   function openEdit(keyword: TriageKeyword) {
     setEditing(keyword)
-    setFormError(null)
     form.setFieldsValue({ groupCode: keyword.groupCode, keyword: keyword.keyword })
     setModalOpen(true)
   }
 
   async function handleSubmit() {
-    const values = await form.validateFields()
-    setSaving(true)
-    setFormError(null)
     try {
+      const values = await form.validateFields()
+      setSaving(true)
       if (editing) {
         await updateTriageKeyword(editing.id, values)
       } else {
         await createTriageKeyword(values)
       }
+      feedback.success(editing ? 'Đã cập nhật từ khóa.' : 'Đã thêm từ khóa.')
       setModalOpen(false)
       reload()
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Không thể lưu từ khóa này.')
+      if (err && typeof err === 'object' && 'errorFields' in err) return
+      feedback.error(err instanceof Error ? err.message : 'Không thể lưu từ khóa này.')
     } finally {
       setSaving(false)
     }
@@ -81,9 +81,10 @@ export default function CmsTriageKeywordsPage() {
     await deleteGuard.run(keyword.id, async () => {
       try {
         await deleteTriageKeyword(keyword.id)
+        feedback.success('Đã xóa từ khóa.')
         reload()
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Không thể xóa từ khóa này.')
+        feedback.error(err instanceof Error ? err.message : 'Không thể xóa từ khóa này.')
       }
     })
   }
@@ -197,7 +198,8 @@ export default function CmsTriageKeywordsPage() {
           </div>
         </Card>
 
-        {error && <Alert type="error" message={error} showIcon closable onClose={() => setError(null)} />}
+        {error && <Alert type="error" title={error} showIcon
+          action={<Button loading={loading} onClick={reload}>Thử lại</Button>} />}
 
         <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
           <Spin spinning={loading}>
@@ -224,7 +226,6 @@ export default function CmsTriageKeywordsPage() {
         forceRender
         destroyOnHidden
       >
-        {formError && <Alert type="error" title={formError} showIcon className="mb-4!" />}
         <Form form={form} layout="vertical">
           <Form.Item
             name="groupCode"

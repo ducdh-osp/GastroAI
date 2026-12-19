@@ -3,6 +3,7 @@ import { Alert, Button, Card, Form, InputNumber, Spin, Switch, Typography } from
 import { useEffect, useState } from 'react'
 import { getRuntimeConfig, updateRuntimeConfig } from '../../api/cmsRuntimeConfig'
 import { CmsAppShell } from '../../components/cms/CmsAppShell'
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 
 const { Title, Text } = Typography
 
@@ -14,16 +15,20 @@ interface FormValues {
 }
 
 export default function CmsRuntimeConfigPage() {
+  const feedback = useAppFeedback()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
   const [form] = Form.useForm<FormValues>()
 
   useEffect(() => {
+    let active = true
     setLoading(true)
+    setError(null)
     getRuntimeConfig()
       .then((config) => {
+        if (!active) return
         form.setFieldsValue({
           ragTopK: config.ragTopK,
           similarityThresholdEnabled: config.ragSimilarityThreshold !== null,
@@ -31,15 +36,14 @@ export default function CmsRuntimeConfigPage() {
           triageRealtimeAlertsEnabled: config.triageRealtimeAlertsEnabled,
         })
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Không thể tải cấu hình hệ thống.'))
-      .finally(() => setLoading(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+      .catch((err: unknown) => { if (active) setError(err instanceof Error ? err.message : 'Không thể tải cấu hình hệ thống.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [form, retryCount])
 
   async function handleSubmit(values: FormValues) {
+    if (loading || error || saving) return
     setSaving(true)
-    setError(null)
-    setSuccess(null)
     try {
       const updated = await updateRuntimeConfig({
         ragTopK: values.ragTopK,
@@ -52,9 +56,9 @@ export default function CmsRuntimeConfigPage() {
         ragSimilarityThreshold: updated.ragSimilarityThreshold ?? 0.6,
         triageRealtimeAlertsEnabled: updated.triageRealtimeAlertsEnabled,
       })
-      setSuccess('Đã lưu cấu hình. Áp dụng ngay cho các câu hỏi/cảnh báo tiếp theo, không cần khởi động lại hệ thống.')
+      feedback.success('Đã lưu cấu hình. Áp dụng ngay cho các câu hỏi/cảnh báo tiếp theo.')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể lưu cấu hình hệ thống.')
+      feedback.error(err instanceof Error ? err.message : 'Không thể lưu cấu hình hệ thống.')
     } finally {
       setSaving(false)
     }
@@ -75,12 +79,12 @@ export default function CmsRuntimeConfigPage() {
           </Text>
         </div>
 
-        {error && <Alert type="error" message={error} showIcon className="mb-4" closable onClose={() => setError(null)} />}
-        {success && <Alert type="success" message={success} showIcon className="mb-4" closable onClose={() => setSuccess(null)} />}
+        {error && <Alert type="error" title={error} showIcon className="mb-4"
+          action={<Button loading={loading} onClick={() => setRetryCount((count) => count + 1)}>Thử lại</Button>} />}
 
         <Spin spinning={loading}>
           <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
-            <Form form={form} layout="vertical" onFinish={handleSubmit}>
+            <Form form={form} layout="vertical" onFinish={handleSubmit} disabled={loading || saving || !!error} scrollToFirstError>
               <Form.Item
                 name="ragTopK"
                 label="Số lượng đoạn tài liệu truy xuất (top-k)"

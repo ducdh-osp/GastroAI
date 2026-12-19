@@ -1,5 +1,6 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import { CheckCircleOutlined, CopyOutlined, FileSearchOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons'
-import { Alert, Button, Drawer, Empty, Popconfirm, Segmented, Spin, Switch, Tag, Typography, message } from 'antd'
+import { Alert, Button, Drawer, Empty, Popconfirm, Segmented, Spin, Switch, Tag, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -95,10 +96,12 @@ export function DocumentReviewDrawer({
   highlightQuery,
   focusChunkIndex,
 }: DocumentReviewDrawerProps) {
+  const message = useAppFeedback()
   const [review, setReview] = useState<CmsDocumentReview | null>(null)
   const [fileUrl, setFileUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
   const [approving, setApproving] = useState(false)
   // Mở từ kết quả tìm thì mặc định chỉ hiện các đoạn có từ khoá - tài liệu dài có cả trăm đoạn.
   const [onlyMatching, setOnlyMatching] = useState(true)
@@ -154,7 +157,7 @@ export function DocumentReviewDrawer({
       // Giải phóng bộ nhớ của file PDF khi đóng ngăn kéo hoặc chuyển sang tài liệu khác.
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [documentId, focusChunkIndex])
+  }, [documentId, focusChunkIndex, retryCount])
 
   async function handleApprove() {
     if (!review) return
@@ -270,7 +273,8 @@ export function DocumentReviewDrawer({
           <Spin />
         </div>
       )}
-      {error && <Alert type="error" message={error} showIcon />}
+      {error && <Alert type="error" title={error} showIcon
+        action={<Button loading={loading} onClick={() => setRetryCount((count) => count + 1)}>Thử lại</Button>} />}
       {review && !loading && awaitingApproval && review.replacesExisting && (
         <Alert
           type="warning"

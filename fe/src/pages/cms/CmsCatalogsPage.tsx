@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import {
   AppstoreOutlined,
   BookOutlined,
@@ -24,7 +25,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  notification,
   Popconfirm,
   Radio,
   Select,
@@ -112,8 +112,10 @@ function loadCustomCodeMetas(): Record<string, StandardCatalogCodeMeta & { type:
 function saveCustomCodeMetas(metas: Record<string, StandardCatalogCodeMeta & { type: CatalogType }>) {
   try {
     localStorage.setItem(CUSTOM_CODES_STORAGE_KEY, JSON.stringify(metas))
+    return true
   } catch (err) {
     console.error('Failed to save custom catalog code metas', err)
+    return false
   }
 }
 
@@ -207,6 +209,7 @@ const TYPE_CONFIG: Record<
 }
 
 export default function CmsCatalogsPage() {
+  const notification = useAppFeedback()
   const [items, setItems] = useState<CmsCatalogItem[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -226,7 +229,6 @@ export default function CmsCatalogsPage() {
   const [mergeTargetId, setMergeTargetId] = useState<number | undefined>(undefined)
   const [mergeSubmitting, setMergeSubmitting] = useState(false)
   const [modalSubmitting, setModalSubmitting] = useState(false)
-  const [modalError, setModalError] = useState<string | null>(null)
   const [form] = Form.useForm<CmsCatalogItemRequest>()
   const [defineCodeForm] = Form.useForm<{
     type: CatalogType
@@ -472,7 +474,6 @@ export default function CmsCatalogsPage() {
   // Handlers for modal
   function handleOpenCreate() {
     setEditingItem(null)
-    setModalError(null)
     setCodeSearchText('')
     setTriageSearchText('')
     const currentTabType: CatalogType = selectedTypeTab !== 'ALL' ? (selectedTypeTab as CatalogType) : 'SYMPTOM'
@@ -495,7 +496,6 @@ export default function CmsCatalogsPage() {
 
   function handleOpenEdit(record: CmsCatalogItem) {
     setEditingItem(record)
-    setModalError(null)
     setCodeSearchText('')
     setTriageSearchText('')
     form.resetFields()
@@ -560,8 +560,11 @@ export default function CmsCatalogsPage() {
         ...customMetas,
         [normalizedCode]: newMeta,
       }
+      if (!saveCustomCodeMetas(nextCustomMetas)) {
+        notification.error('Không thể lưu mã chuẩn hóa trên trình duyệt. Vui lòng thử lại.')
+        return
+      }
       setCustomMetas(nextCustomMetas)
-      saveCustomCodeMetas(nextCustomMetas)
 
       // Apply directly to parent modal form
       form.setFieldValue('type', values.type)
@@ -573,11 +576,14 @@ export default function CmsCatalogsPage() {
         form.setFieldValue('triageCode', values.defaultTriageCode)
       }
 
-      notification.success({
-        message: 'Đã thêm mã chuẩn hóa mới',
+      notification.open({ type: 'success',
+        title: 'Đã thêm mã chuẩn hóa mới',
         description: `Mã "${normalizedCode}" kèm tag [${values.source}] đã được lưu vào từ điển và chọn vào biểu mẫu.`,
       })
       setDefineCodeModalOpen(false)
+    }).catch((err: unknown) => {
+      if (err && typeof err === 'object' && 'errorFields' in err) return
+      notification.error(err instanceof Error ? err.message : 'Không thể thêm mã chuẩn hóa mới.')
     })
   }
 
@@ -585,7 +591,6 @@ export default function CmsCatalogsPage() {
     try {
       const values = await form.validateFields()
       setModalSubmitting(true)
-      setModalError(null)
 
       const payload: CmsCatalogItemRequest = {
         ...values,
@@ -596,14 +601,14 @@ export default function CmsCatalogsPage() {
 
       if (editingItem) {
         await updateCmsCatalog(editingItem.id, payload)
-        notification.success({
-          message: 'Cập nhật thành công',
+        notification.open({ type: 'success',
+          title: 'Cập nhật thành công',
           description: `Đã lưu thay đổi cho danh mục "${payload.name}".`,
         })
       } else {
         await createCmsCatalog(payload)
-        notification.success({
-          message: 'Thêm mới thành công',
+        notification.open({ type: 'success',
+          title: 'Thêm mới thành công',
           description: `Đã thêm danh mục "${payload.name}" (${payload.code}).`,
         })
       }
@@ -614,7 +619,13 @@ export default function CmsCatalogsPage() {
       if (err && typeof err === 'object' && 'errorFields' in err) {
         return // Ant Design form validation error
       }
-      setModalError(err instanceof Error ? err.message : 'Đã có lỗi xảy ra khi lưu danh mục.')
+      const text = err instanceof Error ? err.message : 'Đã có lỗi xảy ra khi lưu danh mục.'
+      if (/^Mã .+ đã tồn tại trong danh mục/.test(text)) {
+        form.setFields([{ name: 'code', errors: [text] }])
+        form.scrollToField('code', { block: 'center' })
+      } else {
+        notification.error(text)
+      }
     } finally {
       setModalSubmitting(false)
     }
@@ -625,13 +636,13 @@ export default function CmsCatalogsPage() {
       try {
         const updated = await toggleCmsCatalogActive(record.id)
         setItems((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
-        notification.success({
-          message: updated.active ? 'Đã kích hoạt' : 'Đã tắt kích hoạt',
+        notification.open({ type: 'success',
+          title: updated.active ? 'Đã kích hoạt' : 'Đã tắt kích hoạt',
           description: `Danh mục "${updated.name}" hiện ${updated.active ? 'sẽ xuất hiện' : 'sẽ ẩn'} trên hệ thống.`,
         })
       } catch (err) {
-        notification.error({
-          message: 'Thao tác thất bại',
+        notification.open({ type: 'error',
+          title: 'Thao tác thất bại',
           description: err instanceof Error ? err.message : 'Không thể thay đổi trạng thái danh mục.',
         })
       }
@@ -648,16 +659,16 @@ export default function CmsCatalogsPage() {
     setMergeSubmitting(true)
     try {
       const target = await mergeCmsCatalogs(mergeSourceItem.id, mergeTargetId)
-      notification.success({
-        message: 'Gộp danh mục thành công',
+      notification.open({ type: 'success',
+        title: 'Gộp danh mục thành công',
         description: `Đã gộp "${mergeSourceItem.name}" vào "${target.name}" và cập nhật các hồ sơ liên quan.`,
       })
       setMergeSourceItem(null)
       setMergeTargetId(undefined)
       loadData()
     } catch (err) {
-      notification.error({
-        message: 'Gộp danh mục thất bại',
+      notification.open({ type: 'error',
+        title: 'Gộp danh mục thất bại',
         description: err instanceof Error ? err.message : 'Không thể gộp 2 mục danh mục.',
       })
     } finally {
@@ -671,13 +682,13 @@ export default function CmsCatalogsPage() {
       try {
         await deleteCmsCatalog(record.id, isInUse)
         setItems((prev) => prev.filter((item) => item.id !== record.id))
-        notification.success({
-          message: 'Xóa thành công',
+        notification.open({ type: 'success',
+          title: 'Xóa thành công',
           description: `Đã xóa danh mục "${record.name}".`,
         })
       } catch (err) {
-        notification.error({
-          message: 'Xóa thất bại',
+        notification.open({ type: 'error',
+          title: 'Xóa thất bại',
           description: err instanceof Error ? err.message : 'Không thể xóa danh mục này.',
         })
       }
@@ -902,11 +913,11 @@ export default function CmsCatalogsPage() {
         {/* Global error banner */}
         {error && (
           <Alert
-            message="Không thể kết nối đến máy chủ"
+            title="Không thể tải danh mục"
             description={error}
             type="error"
             showIcon
-            closable
+            action={<Button loading={loading} onClick={() => void loadData()}>Thử lại</Button>}
           />
         )}
 
@@ -1088,9 +1099,6 @@ export default function CmsCatalogsPage() {
           destroyOnHidden
           width={600}
         >
-          {modalError && (
-            <Alert title="Không thể lưu danh mục" description={modalError} type="error" showIcon className="mb-4!" />
-          )}
 
           <Form form={form} layout="vertical" className="mt-4" initialValues={{ sortOrder: 10, active: true }}>
             <Form.Item

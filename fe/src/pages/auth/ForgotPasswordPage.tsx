@@ -3,21 +3,21 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { requestPasswordReset } from '../../api/auth'
 import { AuthShell } from '../../components/auth/AuthShell'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 
 export default function ForgotPasswordPage() {
+  const feedback = usePatientFeedback()
   const [message, setMessage] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
   async function onFinish(values: { email: string }) {
-    setError(null)
     setMessage(null)
     setLoading(true)
     try {
       const result = await requestPasswordReset(values)
       setMessage(result.message || 'Hướng dẫn đặt lại mật khẩu đã được gửi qua email.')
     } catch (err: unknown) {
-      setError(
+      feedback.error(
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
           'Không thể gửi yêu cầu đặt lại mật khẩu.',
       )
@@ -34,7 +34,6 @@ export default function ForgotPasswordPage() {
       heroTitle="Lấy lại quyền truy cập tài khoản"
       heroDescription="Chúng tôi sẽ gửi một liên kết đặt lại mật khẩu tới email bạn đã đăng ký, có hiệu lực trong 30 phút."
     >
-      {error && <Alert type="error" message={error} showIcon className="mb-4!" />}
       {message && <Alert type="success" message={message} showIcon className="mb-4!" />}
       <Form layout="vertical" onFinish={onFinish} disabled={loading}>
         <Form.Item label="Email" name="email" rules={[{ required: true, message: 'Nhập email' }, { type: 'email', message: 'Email không hợp lệ' }, { max: 255, message: 'Email tối đa 255 ký tự' }]}>

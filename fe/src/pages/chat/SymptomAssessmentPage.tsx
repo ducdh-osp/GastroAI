@@ -15,6 +15,7 @@ import {
   type WarningSign,
 } from '../../api/symptomAssessment'
 import { AppShell } from '../../components/layout/AppShell'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 
 const { Text, Title } = Typography
 
@@ -166,6 +167,7 @@ function getCareAdvice(careRecommendation?: CareRecommendation) {
 }
 
 export default function SymptomAssessmentPage() {
+  const feedback = usePatientFeedback()
   const navigate = useNavigate()
   const containerRef = useRef<HTMLDivElement>(null)
   const [step, setStep] = useState(0)
@@ -267,7 +269,7 @@ export default function SymptomAssessmentPage() {
       setResult(assessment)
       containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
     } catch {
-      showError('Không thể đánh giá lúc này. Vui lòng thử lại hoặc liên hệ nhân viên y tế nếu bạn lo lắng.')
+      feedback.error('Không thể đánh giá lúc này. Vui lòng thử lại hoặc liên hệ nhân viên y tế nếu bạn lo lắng.')
     } finally {
       setSubmitting(false)
     }

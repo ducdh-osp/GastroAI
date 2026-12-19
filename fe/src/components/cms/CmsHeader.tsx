@@ -1,3 +1,4 @@
+import { useAppFeedback } from '../../hooks/useAppFeedback'
 import {
   BulbFilled,
   BulbOutlined,
@@ -7,7 +8,7 @@ import {
   KeyOutlined,
   LogoutOutlined,
 } from '@ant-design/icons'
-import { Badge, Dropdown, message, Modal, notification, Switch } from 'antd'
+import { Badge, Dropdown, Modal, Switch } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '../brand/Logo'
@@ -42,6 +43,8 @@ function navItemLabel(title: string, interventionCount: number) {
 }
 
 export function CmsHeader() {
+  const message = useAppFeedback()
+  const notification = message
   const { user, logout } = useCmsAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -63,7 +66,7 @@ export function CmsHeader() {
   useEffect(() => {
     const flash = takeCmsFlash()
     if (flash) void message.warning(flash)
-  }, [location.pathname])
+  }, [location.pathname, message])
 
   useEffect(() => {
     if (user?.userType !== 'ADMIN') return
@@ -110,7 +113,7 @@ export function CmsHeader() {
         window.dispatchEvent(new Event('gastroai:notification-state'))
         window.dispatchEvent(new Event('gastroai:notification'))
       }
-    }, [refreshInterventionCount]),
+    }, [refreshInterventionCount, notification]),
     onConnected: refreshInterventionCount,
   })
 
@@ -123,9 +126,9 @@ export function CmsHeader() {
         // SCR-AD-13 bước 3/4: báo mọi Admin đang trực, giữ trên màn tới khi có người bấm vào/đóng.
         // Key theo ca (không theo thông báo): báo động lại cùng ca thì cập nhật popup cũ, đóng ca thì gỡ được.
         const key = `triage-intervention-${item.sourceId ?? item.id}`
-        notification.error({
+        notification.open({ type: 'error',
           key,
-          message: item.title,
+          title: item.title,
           description: (
             <div className="space-y-2">
               <p className="mb-0 text-sm">{item.message}</p>
@@ -143,10 +146,10 @@ export function CmsHeader() {
           duration: 0,
         })
       } else {
-        notification.warning({ message: item.title, description: item.message, placement: 'topRight' })
+        notification.open({ type: 'warning', title: item.title, description: item.message, placement: 'topRight' })
       }
       window.dispatchEvent(new Event('gastroai:notification'))
-    }, [navigate]),
+    }, [navigate, notification]),
   })
 
   return (

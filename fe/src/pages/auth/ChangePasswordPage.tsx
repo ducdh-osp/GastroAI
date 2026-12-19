@@ -1,4 +1,5 @@
-import { Alert, Button, Card, Form, Input, Typography } from 'antd'
+import { Button, Card, Form, Input, Typography } from 'antd'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { changePassword } from '../../api/auth'
@@ -35,10 +36,10 @@ function mapChangePasswordError(err: unknown): string {
 }
 
 export default function ChangePasswordPage() {
+  const feedback = usePatientFeedback()
   const { logout } = useAuth()
   const navigate = useNavigate()
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
+  const [changed, setChanged] = useState(false)
   const [loading, setLoading] = useState(false)
   const redirectTimerRef = useRef<number | null>(null)
 
@@ -49,19 +50,15 @@ export default function ChangePasswordPage() {
   }, [])
 
   async function onFinish(values: ChangePasswordFormValues) {
-    setError(null)
-    setSuccess(null)
-    if (values.newPassword !== values.confirmPassword) {
-      setError('Mật khẩu xác nhận không khớp.')
-      return
-    }
+    if (changed || loading) return
 
     setLoading(true)
     try {
       await changePassword({ currentPassword: values.currentPassword, newPassword: values.newPassword })
       // BE tăng tokenVersion khi đổi mật khẩu nên JWT hiện tại hết hiệu lực ngay — đăng xuất
       // luôn thay vì để lại trạng thái "tưởng còn đăng nhập" nhưng gọi API nào cũng lỗi.
-      setSuccess('Đổi mật khẩu thành công. Vui lòng đăng nhập lại...')
+      setChanged(true)
+      feedback.success('Đổi mật khẩu thành công. Vui lòng đăng nhập lại.')
       redirectTimerRef.current = window.setTimeout(() => {
         void (async () => {
           await logout()
@@ -69,7 +66,7 @@ export default function ChangePasswordPage() {
         })()
       }, 1500)
     } catch (err: unknown) {
-      setError(mapChangePasswordError(err))
+      feedback.error(mapChangePasswordError(err))
     } finally {
       setLoading(false)
     }
@@ -81,9 +78,7 @@ export default function ChangePasswordPage() {
         <Card className="rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!">
           <Title level={3} className="mb-1!">Đổi mật khẩu</Title>
           <Text type="secondary">Nhập mật khẩu hiện tại và mật khẩu mới để bảo vệ tài khoản.</Text>
-          {error && <Alert type="error" title={error} showIcon className="my-4!" />}
-          {success && <Alert type="success" title={success} showIcon className="my-4!" />}
-          <Form<ChangePasswordFormValues> layout="vertical" onFinish={onFinish} disabled={loading} className="mt-4!">
+          <Form<ChangePasswordFormValues> layout="vertical" onFinish={onFinish} disabled={loading || changed} className="mt-4!" scrollToFirstError>
             <Form.Item label="Mật khẩu hiện tại" name="currentPassword" rules={[{ required: true, message: 'Nhập mật khẩu hiện tại' }, { max: 72, message: 'Mật khẩu tối đa 72 ký tự' }, { validator: (_, value: string) => !value || isAtMostUtf8Bytes(value, 72) ? Promise.resolve() : Promise.reject(new Error('Mật khẩu tối đa 72 byte UTF-8')) }]}>
               <Input.Password maxLength={72} autoComplete="current-password" />
             </Form.Item>

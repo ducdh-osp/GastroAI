@@ -1,5 +1,6 @@
 import { CheckCircleFilled, ExclamationCircleOutlined, LockOutlined, MailOutlined, ReadOutlined } from '@ant-design/icons'
-import { Alert, Button, Form, Input, Typography } from 'antd'
+import { Button, Form, Input, Typography } from 'antd'
+import { usePatientFeedback } from '../../hooks/usePatientFeedback'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { register as registerApi, resendVerification } from '../../api/auth'
@@ -49,26 +50,26 @@ function PasswordChecklist({ value }: { value: string }) {
 }
 
 export default function RegisterPage() {
+  const feedback = usePatientFeedback()
   const [form] = Form.useForm<RegisterFormValues>()
   const passwordValue = Form.useWatch('password', form) ?? ''
-  const [error, setError] = useState<string | null>(null)
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null)
-  const [resendMessage, setResendMessage] = useState<string | null>(null)
-  const [resendError, setResendError] = useState<string | null>(null)
   const [resending, setResending] = useState(false)
   const [loading, setLoading] = useState(false)
 
   async function onFinish(values: RegisterFormValues) {
-    setError(null)
     setLoading(true)
     try {
       await registerApi(values)
       setRegisteredEmail(values.email.trim())
     } catch (err: unknown) {
-      setError(
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-          'Đăng ký thất bại, vui lòng thử lại.',
-      )
+      const text = (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+        'Đăng ký thất bại, vui lòng thử lại.'
+      feedback.error(text, 6, {
+        description: text.toLowerCase().includes('tồn tại') || text.toLowerCase().includes('đã được') ? (
+          <span>Bạn có thể <a href="/login" className="underline">Đăng nhập</a> hoặc <a href="/forgot-password" className="underline">Quên mật khẩu</a>.</span>
+        ) : undefined,
+      })
     } finally {
       setLoading(false)
     }
@@ -77,13 +78,11 @@ export default function RegisterPage() {
   async function handleResend() {
     if (!registeredEmail) return
     setResending(true)
-    setResendMessage(null)
-    setResendError(null)
     try {
       const res = await resendVerification(registeredEmail)
-      setResendMessage(res.message || 'Đã gửi lại email xác thực. Vui lòng kiểm tra hộp thư (kể cả thư rác).')
+      feedback.success(res.message || 'Đã gửi lại email xác thực. Vui lòng kiểm tra hộp thư (kể cả thư rác).')
     } catch (err: unknown) {
-      setResendError(
+      feedback.error(
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
           'Không thể gửi lại email lúc này, vui lòng thử lại sau ít phút.',
       )
@@ -117,9 +116,6 @@ export default function RegisterPage() {
             </p>
           </div>
 
-          {resendMessage && <Alert type="success" message={resendMessage} showIcon />}
-          {resendError && <Alert type="error" message={resendError} showIcon />}
-
           <Button block loading={resending} onClick={() => void handleResend()}>
             Gửi lại email xác thực
           </Button>
@@ -131,23 +127,6 @@ export default function RegisterPage() {
         </div>
       ) : (
         <>
-          {error && (
-            <Alert
-              type="error"
-              message={error}
-              description={
-                error.toLowerCase().includes('tồn tại') || error.toLowerCase().includes('đã được') ? (
-                  <span>
-                    Bạn có thể{' '}
-                    <Link to="/login" className="underline">Đăng nhập</Link> hoặc{' '}
-                    <Link to="/forgot-password" className="underline">Quên mật khẩu</Link>.
-                  </span>
-                ) : undefined
-              }
-              showIcon
-              className="mb-4!"
-            />
-          )}
           <Form<RegisterFormValues> form={form} layout="vertical" onFinish={onFinish} disabled={loading}>
             <Form.Item label="Họ và tên" name="fullName" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập họ tên của bạn' }]}>
               <Input placeholder="Nguyễn Văn A" />
