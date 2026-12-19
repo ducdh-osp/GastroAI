@@ -126,7 +126,7 @@ export function MessageBubble({ message, onRetry, onSuggestionClick, suggestions
                 type="button"
                 disabled={suggestionsDisabled}
                 onClick={() => onSuggestionClick(question)}
-                className="rounded-full border border-teal-200 bg-white px-2.5 py-1 text-xs text-teal-800 transition hover:border-teal-400 hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-teal-700 dark:bg-neutral-800 dark:text-teal-300 dark:hover:bg-neutral-700"
+                className="rounded-full border border-teal-200 bg-white px-2.5 py-1 text-left text-xs text-teal-800 transition hover:border-teal-400 hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-teal-700 dark:bg-neutral-800 dark:text-teal-300 dark:hover:bg-neutral-700"
               >
                 {question}
               </button>
