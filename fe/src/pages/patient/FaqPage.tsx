@@ -190,6 +190,7 @@ export default function FaqPage() {
                     </Tag>
                   </div>
                   <Collapse
+                    key={`${group.category}-${groupIdx === 0 ? (group.items[0]?.key ?? '') : 'rest'}`}
                     items={group.items}
                     bordered={false}
                     defaultActiveKey={hasQuery && groupIdx === 0 && group.items.length > 0 ? [group.items[0].key] : []}

@@ -354,10 +354,46 @@ export function CmsBroadcastPage() {
           }
           open={createModalOpen}
           onCancel={() => !submitting && setCreateModalOpen(false)}
-          footer={null}
+          footer={[
+            <Button key="cancel" onClick={() => setCreateModalOpen(false)} disabled={submitting}>
+              Hủy bỏ
+            </Button>,
+            <Button key="preview" icon={<EyeOutlined />} onClick={() => setPreviewModalOpen(true)} disabled={submitting}>
+              Xem trước
+            </Button>,
+            <Button
+              key="submit"
+              type="primary"
+              icon={<SendOutlined />}
+              loading={submitting}
+              className="bg-teal-600 hover:bg-teal-500"
+              onClick={() => form.submit()}
+            >
+              Gửi ngay
+            </Button>,
+          ]}
           width={720}
           destroyOnHidden
           centered
+          styles={{
+            header: {
+              paddingBottom: 12,
+              marginBottom: 0,
+              borderBottom: '1px solid rgba(148, 163, 184, 0.25)',
+            },
+            body: {
+              maxHeight: '66vh',
+              overflowY: 'auto',
+              paddingTop: 16,
+              paddingBottom: 12,
+              paddingRight: 8,
+            },
+            footer: {
+              paddingTop: 12,
+              marginTop: 0,
+              borderTop: '1px solid rgba(148, 163, 184, 0.25)',
+            },
+          }}
         >
           <Form
             form={form}
@@ -367,7 +403,6 @@ export function CmsBroadcastPage() {
               targetGroup: 'ALL',
               sendWebSocket: true,
             }}
-            className="mt-4"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Cột trái: Form nhập liệu */}
@@ -517,24 +552,6 @@ export function CmsBroadcastPage() {
                   description="Bệnh nhân đã tắt mục 'Thông báo hệ thống' trong phần Cài đặt cá nhân sẽ tự động được bỏ qua theo quy định UC0073."
                 />
               </div>
-            </div>
-
-            <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-slate-100 dark:border-white/10!">
-              <Button onClick={() => setCreateModalOpen(false)} disabled={submitting}>
-                Hủy bỏ
-              </Button>
-              <Button icon={<EyeOutlined />} onClick={() => setPreviewModalOpen(true)} disabled={submitting}>
-                Xem trước
-              </Button>
-              <Button
-                type="primary"
-                htmlType="submit"
-                icon={<SendOutlined />}
-                loading={submitting}
-                className="bg-teal-600 hover:bg-teal-500"
-              >
-                Gửi ngay
-              </Button>
             </div>
           </Form>
         </Modal>

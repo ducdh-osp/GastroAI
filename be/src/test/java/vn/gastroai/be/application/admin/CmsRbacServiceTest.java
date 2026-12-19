@@ -12,6 +12,7 @@ import vn.gastroai.be.domain.admin.Admin;
 import vn.gastroai.be.infrastructure.persistence.mysql.AdminRepository;
 
 import java.util.Optional;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -32,7 +33,7 @@ class CmsRbacServiceTest {
         admin.setId(9L);
         admin.setEmail("editor@gastroai.vn");
         when(admins.findByIdForUpdate(9L)).thenReturn(Optional.of(admin));
-        when(admins.countByRoleAndAdminLockedAtIsNull(CmsRole.ADMIN)).thenReturn(2L);
+        when(admins.findActiveAdminsForUpdate(CmsRole.ADMIN)).thenReturn(List.of(admin, new Admin()));
 
         var result = service.assignRole(9L, CmsRole.CONTENT_EDITOR);
 
@@ -58,7 +59,7 @@ class CmsRbacServiceTest {
         Admin admin = new Admin();
         admin.setId(11L);
         when(admins.findByIdForUpdate(11L)).thenReturn(Optional.of(admin));
-        when(admins.countByRoleAndAdminLockedAtIsNull(CmsRole.ADMIN)).thenReturn(2L);
+        when(admins.findActiveAdminsForUpdate(CmsRole.ADMIN)).thenReturn(List.of(admin, new Admin()));
 
         var result = service.assignRole(11L, CmsRole.OPERATIONS);
 
@@ -83,14 +84,14 @@ class CmsRbacServiceTest {
         selfAdmin.setId(1L);
         selfAdmin.setRole(CmsRole.ADMIN);
         when(admins.findByIdForUpdate(1L)).thenReturn(Optional.of(selfAdmin));
-        when(admins.countByRoleAndAdminLockedAtIsNull(CmsRole.ADMIN)).thenReturn(2L);
+        when(admins.findActiveAdminsForUpdate(CmsRole.ADMIN)).thenReturn(List.of(selfAdmin, new Admin()));
 
         assertThrows(IllegalArgumentException.class,
                 () -> service.assignRole(1L, CmsRole.CONTENT_EDITOR, 1L));
         assertThrows(IllegalArgumentException.class,
                 () -> service.lock(1L, 1L));
 
-        when(admins.countByRoleAndAdminLockedAtIsNull(CmsRole.ADMIN)).thenReturn(1L);
+        when(admins.findActiveAdminsForUpdate(CmsRole.ADMIN)).thenReturn(List.of(selfAdmin));
         assertThrows(IllegalArgumentException.class,
                 () -> service.assignRole(1L, CmsRole.CONTENT_EDITOR, 99L));
         assertThrows(IllegalArgumentException.class,
@@ -125,7 +126,7 @@ class CmsRbacServiceTest {
         admin.setId(5L);
         admin.setSessionVersion(2);
         when(admins.findByIdForUpdate(5L)).thenReturn(Optional.of(admin));
-        when(admins.countByRoleAndAdminLockedAtIsNull(CmsRole.ADMIN)).thenReturn(2L);
+        when(admins.findActiveAdminsForUpdate(CmsRole.ADMIN)).thenReturn(List.of(admin, new Admin()));
 
         var result = service.lock(5L);
 

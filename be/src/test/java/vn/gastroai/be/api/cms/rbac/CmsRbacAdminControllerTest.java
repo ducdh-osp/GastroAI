@@ -24,7 +24,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -82,5 +86,60 @@ class CmsRbacAdminControllerTest {
         mockMvc.perform(get("/api/v1/cms/rbac/accounts").session(session)).andExpect(status().isOk());
 
         assertEquals(before, session.getId());
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "ADMIN")
+    void successfulLockRevokesSocketsAfterServiceReturns() throws Exception {
+        mockMvc.perform(put("/api/v1/cms/rbac/accounts/9/lock"))
+                .andExpect(status().isOk());
+
+        var ordered = inOrder(service, webSocketSessions, auditLogService);
+        ordered.verify(service).lock(9L, 1L);
+        ordered.verify(webSocketSessions).closeSessionsOfAccount(9L);
+        ordered.verify(auditLogService).record(AuditAction.CMS_ACCOUNT_LOCK, "ADMIN", 9L, null);
+    }
+
+    @Test
+    @WithMockUser(username = "1", roles = "ADMIN")
+    void rejectedLockDoesNotCloseSockets() throws Exception {
+        doThrow(new IllegalArgumentException("Cannot lock last admin")).when(service).lock(9L, 1L);
+
+        mockMvc.perform(put("/api/v1/cms/rbac/accounts/9/lock"))
+                .andExpect(status().isBadRequest());
+
+        verify(webSocketSessions, never()).closeSessionsOfAccount(any());
+        verify(auditLogService, never()).record(any(), any(), any(), any());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void rejectsOversizedNameBeforeCreatingAccount() throws Exception {
+        mockMvc.perform(post("/api/v1/cms/rbac/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createAccountJson("a".repeat(256))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Họ và tên tối đa 255 ký tự"));
+
+        verify(service, never()).createAccount(any());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void acceptsNameAtDatabaseLengthLimit() throws Exception {
+        when(service.createAccount(any())).thenReturn(new CmsAccountResponse(
+                9L, "new@example.test", "a".repeat(255), CmsRole.OPERATIONS, java.time.Instant.now(), false));
+        mockMvc.perform(post("/api/v1/cms/rbac/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createAccountJson("a".repeat(255))))
+                .andExpect(status().isOk());
+
+        verify(service).createAccount(any());
+    }
+
+    private static String createAccountJson(String fullName) {
+        return """
+                {"fullName":"%s","email":"new@example.test","role":"OPERATIONS","password":"Str0ng!Pass"}
+                """.formatted(fullName);
     }
 }

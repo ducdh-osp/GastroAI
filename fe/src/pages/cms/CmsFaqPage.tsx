@@ -597,17 +597,38 @@ export default function CmsFaqPage() {
         }
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
-        footer={null}
+        onOk={() => form.submit()}
+        okText={editingItem ? 'Lưu thay đổi' : 'Thêm câu hỏi'}
+        cancelText="Hủy"
+        confirmLoading={submitting}
+        okButtonProps={{ className: 'bg-teal-600 hover:bg-teal-700' }}
         width={720}
         centered
         destroyOnHidden
-        styles={{ body: { maxHeight: '74vh', overflowY: 'auto', paddingRight: 4 } }}
+        styles={{
+          header: {
+            paddingBottom: 12,
+            marginBottom: 0,
+            borderBottom: '1px solid rgba(148, 163, 184, 0.25)',
+          },
+          body: {
+            maxHeight: '66vh',
+            overflowY: 'auto',
+            paddingTop: 16,
+            paddingBottom: 12,
+            paddingRight: 8,
+          },
+          footer: {
+            paddingTop: 12,
+            marginTop: 0,
+            borderTop: '1px solid rgba(148, 163, 184, 0.25)',
+          },
+        }}
       >
         <Form
           form={form}
           layout="vertical"
           onFinish={handleFormSubmit}
-          className="mt-4!"
         >
           <Form.Item
             label="Câu hỏi"
@@ -706,18 +727,6 @@ export default function CmsFaqPage() {
               )}
             </div>
           )}
-
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-            <Button
-              type="primary"
-              htmlType="submit"
-              loading={submitting}
-              className="bg-teal-600 hover:bg-teal-700"
-            >
-              {editingItem ? 'Lưu thay đổi' : 'Thêm câu hỏi'}
-            </Button>
-          </div>
         </Form>
       </Modal>
 

@@ -419,7 +419,7 @@ export default function MedicationRemindersPage() {
           </div>
         )}
 
-        <Card className="mb-6 rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!" title="Lịch nhắc thuốc">
+        <Card className="mb-6! rounded-2xl border-black/5 shadow-sm dark:border-neutral-700! dark:bg-neutral-800!" title="Lịch nhắc thuốc">
           <Tabs
             activeKey={reminderView}
             onChange={setReminderView}

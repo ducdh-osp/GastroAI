@@ -546,9 +546,7 @@ export function ChatContainer() {
             <SafetyOutlined className="shrink-0 text-amber-700 dark:text-amber-300" />
             <span>
               <strong>Lưu ý y tế:</strong> Nếu bạn đang gặp trường hợp khẩn cấp, vui lòng gọi cấp cứu{' '}
-              <a href="tel:115" className="font-bold underline">
-                115
-              </a>{' '}
+              <strong className="font-bold">115</strong>{' '}
               hoặc đến cơ sở y tế gần nhất.
             </span>
           </div>
@@ -577,9 +575,7 @@ export function ChatContainer() {
             <WarningFilled className="shrink-0 text-red-600" />
             <span>
               Phiên này có cảnh báo khẩn cấp — nếu đang gặp nguy hiểm, vui lòng gọi ngay <PhoneOutlined />{' '}
-              <a href="tel:115" className="font-bold text-red-900 underline dark:text-red-100">
-                115
-              </a>{' '}
+              <strong className="font-bold text-red-900 dark:text-red-100">115</strong>{' '}
               hoặc đến cơ sở y tế gần nhất.
             </span>
           </div>

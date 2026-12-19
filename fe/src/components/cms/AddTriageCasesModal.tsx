@@ -476,7 +476,27 @@ export function AddTriageCasesModal({
       cancelText="Huỷ"
       confirmLoading={submitting}
       width={840}
+      centered
       destroyOnHidden
+      styles={{
+        header: {
+          paddingBottom: 12,
+          marginBottom: 0,
+          borderBottom: '1px solid rgba(148, 163, 184, 0.25)',
+        },
+        body: {
+          maxHeight: '66vh',
+          overflowY: 'auto',
+          paddingTop: 12,
+          paddingBottom: 8,
+          paddingRight: 8,
+        },
+        footer: {
+          paddingTop: 12,
+          marginTop: 0,
+          borderTop: '1px solid rgba(148, 163, 184, 0.25)',
+        },
+      }}
     >
       {inputError && mode === 'form' && <Alert type="error" title={inputError} showIcon className="mb-4" />}
       <Tabs
@@ -790,9 +810,29 @@ export function EditTriageCaseModal({
       cancelText="Huỷ"
       confirmLoading={submitting}
       width={720}
+      centered
       destroyOnHidden
+      styles={{
+        header: {
+          paddingBottom: 12,
+          marginBottom: 0,
+          borderBottom: '1px solid rgba(148, 163, 184, 0.25)',
+        },
+        body: {
+          maxHeight: '66vh',
+          overflowY: 'auto',
+          paddingTop: 16,
+          paddingBottom: 8,
+          paddingRight: 8,
+        },
+        footer: {
+          paddingTop: 12,
+          marginTop: 0,
+          borderTop: '1px solid rgba(148, 163, 184, 0.25)',
+        },
+      }}
     >
-      <Form<EditFormValues> form={form} layout="vertical" className="mt-2">
+      <Form<EditFormValues> form={form} layout="vertical">
         <Row gutter={[12, 8]}>
           <Col xs={24}>
             <Form.Item

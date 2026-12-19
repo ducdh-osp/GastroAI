@@ -76,6 +76,8 @@ public class CmsRbacAdminController {
         CmsAccountResponse response = actorId != null
                 ? service.lock(accountId, actorId)
                 : service.lock(accountId);
+        // The service transaction has committed; revoke realtime access as well as HTTP sessions.
+        webSocketSessions.closeSessionsOfAccount(accountId);
         auditLogService.record(AuditAction.CMS_ACCOUNT_LOCK, AUDIT_TARGET, accountId, null);
         return response;
     }
