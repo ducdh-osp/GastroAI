@@ -7,6 +7,7 @@ import vn.gastroai.be.domain.auth.Patient;
 import vn.gastroai.be.domain.triage.CareRecommendation;
 import vn.gastroai.be.domain.triage.SymptomAssessmentInput;
 import vn.gastroai.be.domain.triage.SymptomAssessmentRecord;
+import vn.gastroai.be.infrastructure.ai.GeminiNegationConfirmationClient;
 import vn.gastroai.be.infrastructure.persistence.postgres.PatientRepository;
 import vn.gastroai.be.infrastructure.persistence.postgres.SymptomAssessmentRecordRepository;
 
@@ -34,7 +35,8 @@ class SymptomAssessmentHistoryServiceTest {
     private final PatientRepository patientRepository = mock(PatientRepository.class);
     private final TriageAlertService triageAlertService = mock(TriageAlertService.class);
     private final SymptomAssessmentHistoryService service = new SymptomAssessmentHistoryService(
-            recordRepository, patientRepository, new TriageService(new HardcodedTriageKeywordSource()),
+            recordRepository, patientRepository,
+            new TriageService(new HardcodedTriageKeywordSource(), mock(GeminiNegationConfirmationClient.class)),
             triageAlertService, new ObjectMapper());
 
     @Test
