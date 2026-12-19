@@ -1,6 +1,7 @@
 package vn.gastroai.be.application.triage;
 
 import org.junit.jupiter.api.Test;
+import vn.gastroai.be.infrastructure.ai.GeminiNegationConfirmationClient;
 import vn.gastroai.be.domain.triage.CareRecommendation;
 import vn.gastroai.be.domain.triage.StructuredTriageResult;
 import vn.gastroai.be.domain.triage.SymptomAssessmentInput;
@@ -18,14 +19,24 @@ import vn.gastroai.be.domain.triage.TriageResult;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Test thuần logic (không @SpringBootTest, không cần GEMINI_API_KEY/DB) vì TriageService chỉ
- * so khớp string, không gọi API/DB nào.
+ * so khớp string, không gọi API/DB nào - negationConfirmationClient dùng mock() nên mặc định
+ * trả về false (không xác nhận được là phủ định), tức hành vi so khớp cục bộ y hệt trước khi
+ * có lớp Gemini; test riêng bên dưới mới chỉnh khi cần giả lập Gemini xác nhận phủ định.
  */
 class TriageServiceTest {
 
-    private final TriageService triageService = new TriageService(new HardcodedTriageKeywordSource());
+    private final GeminiNegationConfirmationClient negationConfirmationClient =
+            mock(GeminiNegationConfirmationClient.class);
+    private final TriageService triageService =
+            new TriageService(new HardcodedTriageKeywordSource(), negationConfirmationClient);
 
     @Test
     void matchesEmergencyKeywordRegardlessOfDiacritics() {
@@ -70,12 +81,56 @@ class TriageServiceTest {
     }
 
     @Test
-    void stillFlagsEmergencyWhenNegationWordIsFarFromTheKeyword() {
-        // Gioi han da biet: phu dinh o qua xa cum tu khoa (ngoai pham vi vai tu truoc) van
-        // khong duoc phat hien - day la danh doi co chu dich de giu recall cao.
+    void stillFlagsEmergencyWhenNegationWordIsFarFromTheKeywordAndGeminiDoesNotConfirm() {
+        // Lop so khop cuc bo (matchesWithoutNegation) van KHONG bat duoc phu dinh o xa cum tu
+        // khoa - day la gioi han co chu dich de giu recall cao cua rieng lop do. Lop xac nhan
+        // Gemini (mock o day, luon tra ve false mac dinh) moi la noi co the bat them truong hop
+        // nay trong thuc te; test duoi dung mock tra ve true de kiem chung dung wiring do.
         TriageResult result = triageService.check(
                 "Tôi không có triệu chứng gì bất thường ngoài việc đột nhiên bị đau bụng dữ dội");
         assertTrue(result.emergency());
+    }
+
+    @Test
+    void suppressesEmergencyWhenGeminiConfidentlyConfirmsNegation() {
+        when(negationConfirmationClient.isConfidentlyNegated(anyString())).thenReturn(true);
+
+        TriageResult result = triageService.check(
+                "Tôi không có triệu chứng gì bất thường ngoài việc đột nhiên bị đau bụng dữ dội");
+
+        assertFalse(result.emergency());
+        assertFalse(result.matchedGroups().contains("DAU_BUNG_CAP_TINH"));
+    }
+
+    @Test
+    void doesNotCallGeminiWhenNoKeywordMatchedAtAll() {
+        triageService.check("Ăn nhiều rau có tốt cho tiêu hóa không?");
+
+        verify(negationConfirmationClient, never()).isConfidentlyNegated(anyString());
+    }
+
+    @Test
+    void doesNotCallGeminiWhenOnlyAlarmFeatureGroupMatchedNoEmergency() {
+        triageService.check("Gần đây tôi tự nhiên sụt cân không rõ nguyên nhân");
+
+        verify(negationConfirmationClient, never()).isConfidentlyNegated(anyString());
+    }
+
+    @Test
+    void geminiConfirmationKeepsAlarmFeatureGroupWhenOnlyEmergencyPartIsNegated() {
+        when(negationConfirmationClient.isConfidentlyNegated(anyString())).thenReturn(true);
+
+        // "khong" o cach xa cum "dau bung du doi" (ngoai pham vi 4 tu) nen lop cuc bo KHONG tu
+        // loai duoc no - emergency=true sau pha cuc bo, chi lop Gemini (mock tra ve true) moi
+        // loai duoc trong test nay. Nhom ALARM "kho nuot" o dau cau khong bi phu dinh nao anh
+        // huong nen phai con nguyen sau khi loai rieng nhom KHAN CAP.
+        TriageResult result = triageService.check(
+                "Tôi khó nuốt vài ngày nay. Tôi không có triệu chứng gì bất thường ngoài việc"
+                        + " đột nhiên bị đau bụng dữ dội");
+
+        assertFalse(result.emergency());
+        assertTrue(result.matchedGroups().contains("KHO_NUOT_DAU_KHI_NUOT"));
+        assertFalse(result.matchedGroups().contains("DAU_BUNG_CAP_TINH"));
     }
 
     @Test

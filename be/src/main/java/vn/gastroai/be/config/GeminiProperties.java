@@ -8,6 +8,7 @@ public record GeminiProperties(
         String apiKey,
         String baseUrl,
         String embeddingModel,
-        String chatModel
+        String chatModel,
+        boolean negationConfirmationEnabled
 ) {
 }

@@ -9,6 +9,7 @@ import vn.gastroai.be.application.evaluation.TriageEvaluationService.TriageTestC
 import vn.gastroai.be.application.triage.HardcodedTriageKeywordSource;
 import vn.gastroai.be.application.triage.TriageService;
 import vn.gastroai.be.domain.triage.TriageBenchmarkCase;
+import vn.gastroai.be.infrastructure.ai.GeminiNegationConfirmationClient;
 import vn.gastroai.be.infrastructure.persistence.postgres.TriageBenchmarkCaseRepository;
 
 import java.util.ArrayList;
@@ -26,7 +27,8 @@ class TriageEvaluationServiceTest {
 
     @BeforeEach
     void setUp() {
-        TriageService triageService = new TriageService(new HardcodedTriageKeywordSource());
+        TriageService triageService =
+                new TriageService(new HardcodedTriageKeywordSource(), mock(GeminiNegationConfirmationClient.class));
         evaluationService = new TriageEvaluationService(triageService);
     }
 
@@ -99,7 +101,8 @@ class TriageEvaluationServiceTest {
     @Test
     @DisplayName("Add, auto-code by category, update, and delete benchmark cases in repository")
     void testAddAndDeleteCustomCases() {
-        TriageService triageService = new TriageService(new HardcodedTriageKeywordSource());
+        TriageService triageService =
+                new TriageService(new HardcodedTriageKeywordSource(), mock(GeminiNegationConfirmationClient.class));
         TriageBenchmarkCaseRepository repo = mock(TriageBenchmarkCaseRepository.class);
         List<TriageBenchmarkCase> store = new ArrayList<>();
         store.add(new TriageBenchmarkCase("TC-XH-01", "nôn ra máu tươi", true, "XUẤT HUYẾT TIÊU HÓA", "Seeded"));
@@ -155,7 +158,8 @@ class TriageEvaluationServiceTest {
     @Test
     @DisplayName("Reject duplicate case code against existing repository cases")
     void testRejectDuplicateBuiltInCode() {
-        TriageService triageService = new TriageService(new HardcodedTriageKeywordSource());
+        TriageService triageService =
+                new TriageService(new HardcodedTriageKeywordSource(), mock(GeminiNegationConfirmationClient.class));
         TriageBenchmarkCaseRepository repo = mock(TriageBenchmarkCaseRepository.class);
         when(repo.findAllByOrderByIdAsc()).thenReturn(List.of(
                 new TriageBenchmarkCase("TC-XH-01", "nôn ra máu tươi", true, "XUẤT HUYẾT TIÊU HÓA", "Seeded")
