@@ -12,6 +12,7 @@ import vn.gastroai.be.infrastructure.ai.ImagePart;
 import vn.gastroai.be.infrastructure.rag.EmbeddingStore;
 import vn.gastroai.be.infrastructure.rag.SimilarChunk;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -143,9 +144,10 @@ public class RagQueryService {
      * Danh sach nguon hien cho nguoi dung (UC0029) - chunk goc bi cat theo so tu luc chunking
      * (UC0031/032) nen co the bat dau/ket thuc giua cau, lai cong voi loi chinh ta co san trong
      * tai lieu goc. Goi Gemini VIET LAI cho de doc hon (sua cau cut, loi chinh ta) truoc khi
-     * hien - neu buoc nay loi/tra ve sai so luong thi fallback ve chunk da che lieu nguyen van,
-     * GIONG HET pattern cua generateRelatedQuestions: khong duoc lam hong cau tra loi chinh.
-     * Tach static de StreamingRagQueryService dung lai y het.
+     * hien, dong thoi dich sang tieng Viet neu tai lieu goc la tieng Anh. Neu buoc nay loi thi
+     * chi dung lai chunk goc khi no da la tieng Viet, con khong thi hien cau thong bao - benh
+     * nhan khong bao gio thay doan trich bang ngon ngu khac. Khong duoc lam hong cau tra loi
+     * chinh. Tach static de StreamingRagQueryService dung lai y het.
      */
     public static List<RagSource> buildSources(GeminiChatClient chatClient, List<SimilarChunk> context) {
         List<SimilarChunk> topChunks = context.stream().limit(MAX_DISPLAYED_SOURCES).toList();
@@ -163,28 +165,62 @@ public class RagQueryService {
 
     private static final Pattern SOURCE_MARKER = Pattern.compile("===\\s*(\\d+)\\s*===");
 
+    static final String UNTRANSLATED_SNIPPET =
+            "Đoạn trích gốc không phải tiếng Việt và hiện chưa dịch được.";
+
     private static List<String> rewriteSnippetsForReadability(GeminiChatClient chatClient, List<String> redactedOriginals) {
         if (redactedOriginals.isEmpty()) {
             return redactedOriginals;
         }
+        List<String> rewritten = List.of();
         try {
             StringBuilder prompt = new StringBuilder();
             for (int i = 0; i < redactedOriginals.size(); i++) {
                 prompt.append("===").append(i + 1).append("===\n").append(redactedOriginals.get(i)).append('\n');
             }
             String raw = chatClient.generate(SYSTEM_PROMPT_REWRITE_SOURCES, prompt.toString());
-            List<String> rewritten = parseNumberedBlocks(raw, redactedOriginals.size());
-            if (rewritten.size() != redactedOriginals.size()) {
-                // Gemini tra ve khong du/sai dinh dang - khong doan mo, dung nguyen ban goc.
-                return redactedOriginals;
-            }
-            // Che lieu lan 2 tren chinh VAN BAN DA VIET LAI - phong truong hop Gemini vo tinh
-            // dien lai so lieu/lieu luong khi "lam muot" cau chu (xem DosageRedactor javadoc).
-            return rewritten.stream().map(DosageRedactor::redact).toList();
+            // Danh sach rong neu Gemini tra ve khong du/sai dinh dang - khong doan mo.
+            rewritten = parseNumberedBlocks(raw, redactedOriginals.size());
         } catch (RuntimeException exception) {
             GenerationCancellation.checkpoint();
-            return redactedOriginals;
         }
+
+        List<String> snippets = new ArrayList<>();
+        for (int i = 0; i < redactedOriginals.size(); i++) {
+            // Che lieu lan 2 tren chinh VAN BAN DA VIET LAI - phong truong hop Gemini vo tinh
+            // dien lai so lieu/lieu luong khi "lam muot" cau chu (xem DosageRedactor javadoc).
+            String candidate = rewritten.isEmpty() ? null : DosageRedactor.redact(rewritten.get(i));
+            if (candidate != null && isVietnamese(candidate)) {
+                snippets.add(candidate);
+            } else if (isVietnamese(redactedOriginals.get(i))) {
+                snippets.add(redactedOriginals.get(i));
+            } else {
+                snippets.add(UNTRANSLATED_SNIPPET);
+            }
+        }
+        return snippets;
+    }
+
+    private static final Pattern WORD = Pattern.compile("\\p{L}[\\p{L}\\p{M}]*");
+    private static final Pattern VIETNAMESE_MARK = Pattern.compile("[\\p{M}đĐ]");
+
+    /**
+     * Van ban tieng Viet co dau o phan lon cac tu (thuong 60-80%), tieng Anh gan nhu khong co.
+     * Nguong 40% loai duoc ca doan nua Anh nua Viet ma van chap nhan doan nhieu thuat ngu/ten
+     * thuoc tieng Anh. Khong tinh phan thong bao an lieu luong vi no luon la tieng Viet.
+     */
+    static boolean isVietnamese(String text) {
+        String decomposed = Normalizer.normalize(DosageRedactor.withoutReplacement(text), Normalizer.Form.NFD);
+        int words = 0;
+        int marked = 0;
+        Matcher matcher = WORD.matcher(decomposed);
+        while (matcher.find()) {
+            words++;
+            if (VIETNAMESE_MARK.matcher(matcher.group()).find()) {
+                marked++;
+            }
+        }
+        return words > 0 && marked * 10 >= words * 4;
     }
 
     private static List<String> parseNumberedBlocks(String raw, int expectedCount) {
@@ -267,6 +303,11 @@ public class RagQueryService {
             dien, hay dien vao bat ky thong tin y khoa/so lieu/lieu luong nao khong co san trong \
             doan goc - kem ca khi doan goc dang bi cat cut, cung KHONG duoc tu "doan" noi dung \
             con thieu. Neu 1 doan da du ro rang thi giu gan nhu nguyen van.
+
+            BẮT BUỘC: mọi đoạn trả về phải viết bằng tiếng Việt có dấu. Đoạn gốc bằng tiếng Anh \
+            hoặc ngôn ngữ khác, kể cả đoạn lẫn nhiều ngôn ngữ, phải được DỊCH TRỌN sang tiếng \
+            Việt, đúng nghĩa, không tóm tắt. Chỉ giữ nguyên tên thuốc, tên vi khuẩn và từ viết \
+            tắt y khoa (vd omeprazole, Helicobacter pylori, GERD).
 
             Tra ve DUNG so doan vua nhan, DUNG dinh dang danh so "===N===" nhu dau vao (N bat dau \
             tu 1), khong them loi dan, khong giai thich gi them ngoai noi dung da viet lai cua \
