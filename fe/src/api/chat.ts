@@ -43,6 +43,8 @@ export interface Message {
   content: string
   createdAt: string
   status: MessageStatus
+  /** Chỉ dùng ở FE: câu trả lời vừa sinh trong phiên này thì hiện chữ dần, lịch sử thì không. */
+  animate?: boolean
   attachments?: Attachment[]
   sources?: SourceRef[]
   relatedQuestions?: string[]

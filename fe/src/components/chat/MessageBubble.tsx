@@ -13,11 +13,13 @@ import {
 import { Button, Tooltip } from 'antd'
 import type { Message, RatingValue } from '../../api/chat'
 import { describeMatchedGroups } from '../../api/chat'
+import { useTypewriter } from '../../hooks/useTypewriter'
 import { MarkdownContent } from './MarkdownContent'
 import { SourceReferences } from './SourceReferences'
 
 interface MessageBubbleProps {
   message: Message
+  isLatest: boolean
   onRetry: (message: Message) => void
   onSuggestionClick: (question: string) => void
   suggestionsDisabled: boolean
@@ -36,10 +38,15 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-export function MessageBubble({ message, onRetry, onSuggestionClick, suggestionsDisabled, onRate }: MessageBubbleProps) {
+export function MessageBubble({ message, isLatest, onRetry, onSuggestionClick, suggestionsDisabled, onRate }: MessageBubbleProps) {
   const isPatient = message.sender === 'patient'
   const isFailed = message.status === 'failed'
   const matchedGroupsText = describeMatchedGroups(message.matchedGroups)
+  // Câu trả lời cấp cứu hiện ngay: không bắt người đang nguy cấp chờ chữ chạy.
+  const { text, isTyping } = useTypewriter(
+    message.content,
+    Boolean(message.animate) && isLatest && !message.emergency && !isFailed && message.status !== 'stopped',
+  )
 
   return (
     <article className={`flex items-start gap-2.5 ${isPatient ? 'justify-end' : 'justify-start'}`}>
@@ -90,7 +97,7 @@ export function MessageBubble({ message, onRetry, onSuggestionClick, suggestions
               : 'rounded-bl-md bg-slate-100 text-slate-800 dark:text-white dark:bg-neutral-700 dark:text-white'
           }`}
         >
-          <MarkdownContent content={message.content} />
+          <MarkdownContent content={text} />
 
           {message.attachments && message.attachments.length > 0 && (
             <div className={`mt-3 flex flex-wrap gap-2 border-t pt-3 ${isPatient && !isFailed ? 'border-white/20' : 'border-slate-200 dark:border-white/10'}`}>
@@ -109,7 +116,7 @@ export function MessageBubble({ message, onRetry, onSuggestionClick, suggestions
             </div>
           )}
 
-          {message.sources && message.sources.length > 0 && <SourceReferences sources={message.sources} />}
+          {!isTyping && message.sources && message.sources.length > 0 && <SourceReferences sources={message.sources} />}
 
           {!isPatient && message.status !== 'sending' && !isFailed && message.content.trim().length > 0 && (
             <p className="mt-2.5 mb-0 border-t border-slate-200/70 pt-2 text-xs italic text-slate-500 dark:border-white/10 dark:text-slate-300">
@@ -118,7 +125,7 @@ export function MessageBubble({ message, onRetry, onSuggestionClick, suggestions
           )}
         </div>
 
-        {!isPatient && message.relatedQuestions && message.relatedQuestions.length > 0 && (
+        {!isPatient && !isTyping && message.relatedQuestions && message.relatedQuestions.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {message.relatedQuestions.map((question) => (
               <button
@@ -142,7 +149,7 @@ export function MessageBubble({ message, onRetry, onSuggestionClick, suggestions
           {isFailed && <><CloseCircleOutlined className="text-red-600" /><span className="text-red-600">{isPatient ? 'Gửi lỗi' : 'Trả lời chưa hoàn tất'}</span></>}
 
           {/* Rating buttons — chỉ hiện dưới câu trả lời AI đã lưu DB */}
-          {!isPatient && message.status === 'sent' && message.dbMessageId && (
+          {!isPatient && !isTyping && message.status === 'sent' && message.dbMessageId && (
             <span className="ml-auto flex items-center gap-0.5">
               <Tooltip title={message.rating === 'HELPFUL' ? 'Bạn đã đánh giá hữu ích' : 'Hữu ích'}>
                 <button

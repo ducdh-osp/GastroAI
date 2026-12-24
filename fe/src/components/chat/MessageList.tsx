@@ -15,16 +15,41 @@ interface MessageListProps {
 
 export function MessageList({ messages, isReplying, isLoadingHistory, onQuickPrompt, onRetry, onRate }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null)
+  const sectionRef = useRef<HTMLElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  // Bám theo cuối hội thoại, trừ khi người dùng tự cuộn lên đọc lại.
+  const followRef = useRef(true)
+  const lastScrollTopRef = useRef(0)
+  const lastMessage = messages[messages.length - 1]
 
   useEffect(() => {
+    followRef.current = true
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-  }, [messages, isReplying])
-  const lastMessage = messages[messages.length - 1]
+  }, [lastMessage?.id])
+
+  // Chữ hiện dần làm khung chat cao lên mà `messages` không đổi, nên phải theo dõi kích thước.
+  useEffect(() => {
+    if (!contentRef.current) return
+    const observer = new ResizeObserver(() => {
+      if (followRef.current) bottomRef.current?.scrollIntoView({ block: 'nearest' })
+    })
+    observer.observe(contentRef.current)
+    return () => observer.disconnect()
+  }, [])
+
+  function handleScroll() {
+    const section = sectionRef.current
+    if (!section) return
+    if (section.scrollHeight - section.scrollTop - section.clientHeight < 40) followRef.current = true
+    else if (section.scrollTop < lastScrollTopRef.current) followRef.current = false
+    lastScrollTopRef.current = section.scrollTop
+  }
+
   const hasStreamingAssistantBubble =
   lastMessage?.sender === 'assistant' && lastMessage?.status === 'replying' && lastMessage.content.length > 0
   return (
-    <section className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6" aria-label="Nội dung hội thoại" aria-live="polite">
-      <div className="mx-auto flex max-w-3xl flex-col gap-5">
+    <section ref={sectionRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6" aria-label="Nội dung hội thoại" aria-live="polite">
+      <div ref={contentRef} className="mx-auto flex max-w-3xl flex-col gap-5">
         {isLoadingHistory && (
           <div className="flex min-h-72 items-center justify-center text-sm text-slate-500 dark:text-white" role="status">
             Đang tải lịch sử cuộc trò chuyện…
@@ -50,6 +75,7 @@ export function MessageList({ messages, isReplying, isLoadingHistory, onQuickPro
           <MessageBubble
             key={message.id}
             message={message}
+            isLatest={message.id === lastMessage?.id}
             onRetry={onRetry}
             onSuggestionClick={onQuickPrompt}
             suggestionsDisabled={isLoadingHistory}
