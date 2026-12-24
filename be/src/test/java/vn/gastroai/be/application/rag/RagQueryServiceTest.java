@@ -33,7 +33,7 @@ class RagQueryServiceTest {
         float[] queryVector = {0.1f, 0.2f};
         when(embeddingClient.embed("Lam sao de giam tao bon?")).thenReturn(queryVector);
         when(embeddingStore.findTopK(queryVector, 5)).thenReturn(List.of(
-                new SimilarChunk(1L, 10L, "Cam nang tieu hoa", "Uong nhieu nuoc va an nhieu chat xo.", 0.05, null)));
+                new SimilarChunk(1L, 10L, "Cam nang tieu hoa", "Uống nhiều nước và ăn nhiều chất xơ.", 0.05, null)));
         when(chatClient.generate(anyString(), anyString(), any())).thenReturn("Ban nen uong nhieu nuoc.");
 
         RagQueryService ragQueryService = ragQueryServiceWithTopK(embeddingClient, embeddingStore, chatClient, 5);
@@ -43,7 +43,7 @@ class RagQueryServiceTest {
         assertEquals("Ban nen uong nhieu nuoc.", result.answer());
         assertEquals(1, result.sources().size());
         assertEquals("Cam nang tieu hoa", result.sources().get(0).documentTitle());
-        assertEquals("Uong nhieu nuoc va an nhieu chat xo.", result.sources().get(0).snippet());
+        assertEquals("Uống nhiều nước và ăn nhiều chất xơ.", result.sources().get(0).snippet());
     }
 
     @Test
@@ -145,16 +145,16 @@ class RagQueryServiceTest {
         float[] queryVector = {0.1f, 0.2f};
         when(embeddingClient.embed(anyString())).thenReturn(queryVector);
         when(embeddingStore.findTopK(queryVector, 5)).thenReturn(List.of(
-                new SimilarChunk(1L, 10L, "Cam nang tieu hoa", "trieu chung kho chiu vi tri thuong gap", 0.05, null)));
+                new SimilarChunk(1L, 10L, "Cam nang tieu hoa", "triệu chứng khó chịu vị trí thường gặp", 0.05, null)));
         when(chatClient.generate(anyString(), anyString(), any())).thenReturn("Ban nen di kham.");
-        when(chatClient.generate(anyString(), eq("===1===\ntrieu chung kho chiu vi tri thuong gap\n")))
-                .thenReturn("===1===\nTrieu chung kho chiu o vi tri thuong gap.\n");
+        when(chatClient.generate(anyString(), eq("===1===\ntriệu chứng khó chịu vị trí thường gặp\n")))
+                .thenReturn("===1===\nTriệu chứng khó chịu ở vị trí thường gặp.\n");
 
         RagQueryService ragQueryService = ragQueryServiceWithTopK(embeddingClient, embeddingStore, chatClient, 5);
 
         RagAnswer result = ragQueryService.answerWithSources("Dau bung la sao?");
 
-        assertEquals("Trieu chung kho chiu o vi tri thuong gap.", result.sources().get(0).snippet());
+        assertEquals("Triệu chứng khó chịu ở vị trí thường gặp.", result.sources().get(0).snippet());
     }
 
     @Test
@@ -166,17 +166,17 @@ class RagQueryServiceTest {
         float[] queryVector = {0.1f, 0.2f};
         when(embeddingClient.embed(anyString())).thenReturn(queryVector);
         when(embeddingStore.findTopK(queryVector, 5)).thenReturn(List.of(
-                new SimilarChunk(1L, 10L, "Cam nang tieu hoa", "noi dung goc khong bi doi", 0.05, null)));
+                new SimilarChunk(1L, 10L, "Cam nang tieu hoa", "nội dung gốc không bị đổi", 0.05, null)));
         when(chatClient.generate(anyString(), anyString(), any())).thenReturn("Ban nen di kham.");
         // Thieu dung dinh dang "===N===" - phai giu nguyen ban goc, khong doan mo noi dung.
-        when(chatClient.generate(anyString(), eq("===1===\nnoi dung goc khong bi doi\n")))
+        when(chatClient.generate(anyString(), eq("===1===\nnội dung gốc không bị đổi\n")))
                 .thenReturn("Xin loi, toi khong hieu yeu cau.");
 
         RagQueryService ragQueryService = ragQueryServiceWithTopK(embeddingClient, embeddingStore, chatClient, 5);
 
         RagAnswer result = ragQueryService.answerWithSources("Dau bung la sao?");
 
-        assertEquals("noi dung goc khong bi doi", result.sources().get(0).snippet());
+        assertEquals("nội dung gốc không bị đổi", result.sources().get(0).snippet());
     }
 
     @Test
@@ -188,19 +188,64 @@ class RagQueryServiceTest {
         float[] queryVector = {0.1f, 0.2f};
         when(embeddingClient.embed(anyString())).thenReturn(queryVector);
         when(embeddingStore.findTopK(queryVector, 5)).thenReturn(List.of(
-                new SimilarChunk(1L, 10L, "Phac do dieu tri", "uong thuoc theo chi dinh", 0.05, null)));
+                new SimilarChunk(1L, 10L, "Phac do dieu tri", "uống thuốc theo chỉ định", 0.05, null)));
         when(chatClient.generate(anyString(), anyString(), any())).thenReturn("Ban nen di kham.");
         // Gia lap truong hop Gemini "lam muot" cau chu nhung lo dien lai lieu luong - phong ngua
         // bang cach che lieu LAN NUA tren chinh van ban da viet lai, khong chi tin ban goc da
         // sach la xong.
-        when(chatClient.generate(anyString(), eq("===1===\nuong thuoc theo chi dinh\n")))
-                .thenReturn("===1===\nUong 25mg moi ngay theo chi dinh.\n");
+        when(chatClient.generate(anyString(), eq("===1===\nuống thuốc theo chỉ định\n")))
+                .thenReturn("===1===\nUống 25mg mỗi ngày theo chỉ định.\n");
 
         RagQueryService ragQueryService = ragQueryServiceWithTopK(embeddingClient, embeddingStore, chatClient, 5);
 
         RagAnswer result = ragQueryService.answerWithSources("Thuoc nay uong the nao?");
 
         assertFalse(result.sources().get(0).snippet().contains("25mg"));
+    }
+
+    @Test
+    void englishSourceIsShownTranslatedIntoVietnamese() {
+        assertEquals("Người bệnh nên ăn thành nhiều bữa nhỏ.",
+                snippetForEnglishChunk("===1===\nNgười bệnh nên ăn thành nhiều bữa nhỏ.\n"));
+    }
+
+    @Test
+    void englishSourceIsNeverShownWhenTheModelDoesNotTranslateIt() {
+        // Sai dinh dang, hoac viet lai nhung van de tieng Anh (ke ca chi mot nua).
+        for (String raw : List.of(
+                "Sorry, I cannot help with that.",
+                "===1===\nPatients should eat small, frequent meals.\n",
+                "===1===\nNgười bệnh nên ăn ít. Patients should eat small frequent meals and avoid lying down after eating.\n")) {
+            assertEquals(RagQueryService.UNTRANSLATED_SNIPPET, snippetForEnglishChunk(raw), raw);
+        }
+    }
+
+    @Test
+    void vietnameseWithDrugNamesAndRedactionNoticeStillCountsAsVietnamese() {
+        assertTrue(RagQueryService.isVietnamese(
+                "Bác sĩ có thể kê omeprazole hoặc esomeprazole cho người bệnh GERD."));
+        assertTrue(RagQueryService.isVietnamese(DosageRedactor.redact("Dùng omeprazole 20mg trước ăn sáng.")));
+        // Cau thong bao an lieu la tieng Viet nhung khong duoc "keo" doan tieng Anh thanh tieng Viet.
+        assertFalse(RagQueryService.isVietnamese(DosageRedactor.redact("Take 20mg daily.")));
+    }
+
+    /** Doan trich hien cho benh nhan khi chunk goc la tieng Anh va buoc viet lai tra ve rewriteReply. */
+    private static String snippetForEnglishChunk(String rewriteReply) {
+        GeminiEmbeddingClient embeddingClient = mock(GeminiEmbeddingClient.class);
+        EmbeddingStore embeddingStore = mock(EmbeddingStore.class);
+        GeminiChatClient chatClient = mock(GeminiChatClient.class);
+
+        float[] queryVector = {0.1f, 0.2f};
+        when(embeddingClient.embed(anyString())).thenReturn(queryVector);
+        when(embeddingStore.findTopK(queryVector, 5)).thenReturn(List.of(
+                new SimilarChunk(1L, 10L, "GERD guideline", "Patients should eat small, frequent meals.", 0.05, null)));
+        when(chatClient.generate(anyString(), anyString(), any())).thenReturn("Bạn nên đi khám.");
+        when(chatClient.generate(anyString(), eq("===1===\nPatients should eat small, frequent meals.\n")))
+                .thenReturn(rewriteReply);
+
+        return ragQueryServiceWithTopK(embeddingClient, embeddingStore, chatClient, 5)
+                .answerWithSources("Trào ngược thì ăn thế nào?")
+                .sources().get(0).snippet();
     }
 
     /** UC0059 - topK gio doc tu AppRuntimeConfigService (co the doi qua CMS) thay vi hardcode -
