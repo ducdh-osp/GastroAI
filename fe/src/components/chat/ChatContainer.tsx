@@ -282,7 +282,7 @@ export function ChatContainer() {
         ? stopped.map(item => item.id === patientMessage.id ? patientMessage : item)
         : [...stopped, patientMessage]
       return [...next, { id: assistantMessageId, replyTo: patientMessage.id, sender: 'assistant', content: '',
-        createdAt: new Date().toISOString(), status: 'replying' }]
+        createdAt: new Date().toISOString(), status: 'replying', animate: true }]
     })
     setIsReplying(true)
 
