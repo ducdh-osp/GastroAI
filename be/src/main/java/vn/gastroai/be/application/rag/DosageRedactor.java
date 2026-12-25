@@ -34,6 +34,11 @@ final class DosageRedactor {
     private DosageRedactor() {
     }
 
+    /** Bo cau thong bao an lieu - dung khi can xet noi dung that cua doan (vd nhan dien ngon ngu). */
+    static String withoutReplacement(String text) {
+        return text.replace(REPLACEMENT, " ");
+    }
+
     static String redact(String text) {
         if (text == null || text.isBlank()) return text;
         String result = DOSE_WITH_UNIT.matcher(text).replaceAll(REPLACEMENT);

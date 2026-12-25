@@ -80,6 +80,26 @@ class TriageServiceTest {
         assertEquals(0, triageService.check("Giờ đã hết đau bụng dữ dội rồi").matchedGroups().size());
     }
 
+    /**
+     * Lo hong phat hien thuc te: "khong/chua/het" quet xuyen menh de nen phu dinh mot VIEC KHAC
+     * (khong phai trieu chung) van bi tinh nham la phu dinh trieu chung, bo sot ca khan cap that
+     * - nguy hiem hon bao nham. Ca 4 cau duoi day truoc khi sua se bi tinh SAI la "khong canh
+     * bao"; "Tôi không bị đau bụng dữ dội" la doi chung de dam bao fix khong lam mat kha nang
+     * nhan phu dinh THAT.
+     */
+    @Test
+    void stillFlagsEmergencyWhenNegationWordDeniesADifferentClause() {
+        assertTrue(triageService.check("Tôi không chịu nổi, đau bụng dữ dội").emergency());
+        assertTrue(triageService.check("Tôi không ngủ được vì đau bụng dữ dội").emergency());
+        assertTrue(triageService.check("Uống thuốc không đỡ, đau bụng dữ dội").emergency());
+        assertTrue(triageService.check("Từ tối qua vẫn chưa hết đau bụng dữ dội").emergency());
+    }
+
+    @Test
+    void stillSuppressesRealNegationRightBeforeTheKeyword() {
+        assertFalse(triageService.check("Tôi không bị đau bụng dữ dội").emergency());
+    }
+
     @Test
     void stillFlagsEmergencyWhenNegationWordIsFarFromTheKeywordAndGeminiDoesNotConfirm() {
         // Lop so khop cuc bo (matchesWithoutNegation) van KHONG bat duoc phu dinh o xa cum tu
