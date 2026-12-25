@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -249,6 +250,20 @@ public class TriageService {
     private static final int NEGATION_LOOKBACK_WORDS = 4;
 
     /**
+     * Tu noi mo dau menh de ly do ("vi" = "vì"/"bởi vì"). Phu dinh o menh de TRUOC tu nay khong
+     * duoc tinh cho cum tu khoa o menh de SAU no - vd "khong ngu duoc VI dau bung du doi" la
+     * trieu chung dang la LY DO (khang dinh), khong phai phu dinh trieu chung.
+     */
+    private static final String CLAUSE_CONNECTOR_WORD = "vi";
+
+    /**
+     * Dau cham cau ket thuc menh de. Phu dinh o menh de truoc dau nay khong duoc tinh cho menh
+     * de sau - vd "khong chiu noi, dau bung du doi" la 2 menh de doc lap (phu dinh viec "chiu
+     * noi", khong phai phu dinh trieu chung "dau bung du doi").
+     */
+    private static final Pattern CLAUSE_BOUNDARY = Pattern.compile("[,.;!?]");
+
+    /**
      * Khop chuoi con nhu truoc day, nhung bo qua neu ngay truoc cum tu khoa (trong pham vi vai
      * tu) co tu phu dinh (khong/chua/het) - vd "khong bi dau bung du doi" se KHONG tinh la khop,
      * tranh bao nham khi benh nhan tu khai la KHONG co trieu chung. Van uu tien recall cao nhu
@@ -266,13 +281,35 @@ public class TriageService {
         return false;
     }
 
+    /**
+     * Quet nguoc tu gan cum tu khoa ra xa (toi da NEGATION_LOOKBACK_WORDS tu), dung lai ngay khi
+     * gap ranh gioi menh de (dau cau hoac tu noi CLAUSE_CONNECTOR_WORD) vi phu dinh o menh de
+     * khac khong anh huong cum tu khoa dang xet - xem lo hong thuc te da phat hien: truoc day
+     * quet xuyen menh de nen "khong chiu noi, dau bung du doi" va "khong ngu duoc vi dau bung du
+     * doi" bi coi nham la phu dinh trieu chung that.
+     *
+     * "chua het" ngay truoc trieu chung la mot ngoai le rieng: nghia la trieu chung VAN CON
+     * (chua ket thuc), tuc KHANG DINH chu khong phu dinh - vd "van chua het dau bung du doi".
+     * Rieng "het" dung mot minh (khong co "chua" ngay truoc) van la phu dinh binh thuong, vd "da
+     * het dau bung du doi roi" dung nghia la trieu chung da cham dut.
+     */
     private static boolean isNegatedBefore(String normalized, int matchIndex) {
         String[] precedingWords = normalized.substring(0, matchIndex).trim().split("\\s+");
         int start = Math.max(0, precedingWords.length - NEGATION_LOOKBACK_WORDS);
-        for (int i = start; i < precedingWords.length; i++) {
-            if (NEGATION_WORDS.contains(precedingWords[i])) {
+        int i = precedingWords.length - 1;
+        while (i >= start) {
+            String word = precedingWords[i];
+            if (CLAUSE_BOUNDARY.matcher(word).find() || word.equals(CLAUSE_CONNECTOR_WORD)) {
+                break;
+            }
+            if (word.equals("het") && i > 0 && precedingWords[i - 1].equals("chua")) {
+                i -= 2;
+                continue;
+            }
+            if (NEGATION_WORDS.contains(word)) {
                 return true;
             }
+            i--;
         }
         return false;
     }
